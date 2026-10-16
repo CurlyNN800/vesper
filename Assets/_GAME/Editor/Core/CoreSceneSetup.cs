@@ -18,23 +18,27 @@ namespace Vesper.EditorSetup
         private const float MoveSpeed = 1.5f;
 
         [MenuItem("Vesper/Setup Core", priority = 0)]
-        private static void Setup()
+        private static void SetupMenu() => Setup();
+
+        public static bool Setup()
         {
             if (!GrayboxKit.PrepareScenes(SceneName))
-                return;
+                return false;
 
             var rigPrefab = LoadPrefab(XROriginPrefabGuid, "XR Origin (XR Rig)");
             var simulatorPrefab = LoadPrefab(DeviceSimulatorPrefabGuid, "XR Device Simulator");
             if (rigPrefab == null || simulatorPrefab == null)
-                return;
+                return false;
 
             Undo.IncrementCurrentGroup();
             Undo.SetCurrentGroupName("Setup Core");
             var group = Undo.GetCurrentGroup();
             try
             {
-                var layout = GrayboxKit.LoadLayout();
+                // Сначала сцена, потом layout: OpenScene(Single) выгружает неиспользуемые ассеты,
+                // и загруженный раньше LevelLayout становится «мёртвой» ссылкой → в сцену пишется None.
                 var scene = GrayboxKit.OpenScene(SceneName, false);
+                var layout = GrayboxKit.LoadLayout();
                 var root = GrayboxKit.BeginRoot(scene, RootName);
                 var t = root.transform;
 
@@ -56,15 +60,57 @@ namespace Vesper.EditorSetup
                 serialized.FindProperty("progressSource").objectReferenceValue = mover;
                 serialized.ApplyModifiedPropertiesWithoutUndo();
 
+                if (!AssignLayout(root))
+                    return false;
+
                 GrayboxKit.EndRoot(scene, root);
                 OrderBuildSettings(layout);
                 Debug.Log("[Core] Core.unity собрана.");
+                return true;
             }
             finally
             {
                 Undo.CollapseUndoOperations(group);
                 EditorUtility.ClearProgressBar();
             }
+        }
+
+        private const string LayoutPropertyType = "PPtr<$" + nameof(LevelLayout) + ">";
+
+        private static bool AssignLayout(GameObject root)
+        {
+            var layout = AssetDatabase.LoadAssetAtPath<LevelLayout>(GrayboxKit.LayoutPath);
+            if (layout == null)
+            {
+                Debug.LogError($"[Core] Не найден {GrayboxKit.LayoutPath}.");
+                return false;
+            }
+
+            var missing = 0;
+            foreach (var component in root.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (component == null)
+                    continue;
+
+                var serialized = new SerializedObject(component);
+                var property = serialized.GetIterator();
+                while (property.NextVisible(true))
+                {
+                    if (property.propertyType != SerializedPropertyType.ObjectReference || property.type != LayoutPropertyType)
+                        continue;
+                    if (property.objectReferenceValue == null)
+                        property.objectReferenceValue = layout;
+                    if (property.objectReferenceValue == null)
+                    {
+                        missing++;
+                        Debug.LogError($"[Core] {component.GetType().Name}.{property.propertyPath}: не удалось назначить LevelLayout.", component);
+                    }
+                }
+
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            return missing == 0;
         }
 
         private static GameObject LoadPrefab(string guid, string label)

@@ -31,6 +31,13 @@ namespace Vesper.EditorSetup
                 return;
 
             Refresh();
+            if (!CoreExists() && OnlyLocationsOpen())
+            {
+                EditorApplication.isPlaying = false;
+                EditorApplication.delayCall += OfferCoreSetup;
+                return;
+            }
+
             if (EditorSceneManager.playModeStartScene == null)
                 return;
 
@@ -42,6 +49,22 @@ namespace Vesper.EditorSetup
 
             Debug.Log("[Core] Открыта локация без Core — Play запускается из Core.unity, локации загрузит LevelStreamer.");
         }
+
+        private static void OfferCoreSetup()
+        {
+            Debug.LogWarning("[Core] Core.unity не найдена — в локациях нет камеры (\"No cameras rendering\"). Запустите Vesper → Setup Core.");
+            if (!EditorUtility.DisplayDialog("Vesper",
+                    "Core.unity не найдена: в локациях нет XR Origin и камеры, Play покажет «No cameras rendering».\n\n" +
+                    "Собрать Core сейчас (Vesper → Setup Core) и запустить Play?",
+                    "Собрать и запустить", "Отмена"))
+                return;
+
+            if (CoreSceneSetup.Setup())
+                EditorApplication.isPlaying = true;
+        }
+
+        private static bool CoreExists() =>
+            AssetDatabase.LoadAssetAtPath<SceneAsset>(GrayboxKit.ScenePath(CoreSceneSetup.SceneName)) != null;
 
         private static void Refresh()
         {

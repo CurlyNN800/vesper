@@ -15,7 +15,7 @@ namespace Vesper.Graybox
             var draisine = GrayboxKit.Frame(parent, "Draisine", pose.position, pose.Rotation);
             var t = draisine.transform;
 
-            GrayboxKit.Box(t, "Deck", new Vector3(0f, 0.62f, 0f), new Vector3(1.9f, 0.12f, 2.4f), GrayMat.Wood, false);
+            GrayboxKit.Box(t, "Deck", new Vector3(0f, 0.62f, 0f), new Vector3(1.9f, 0.12f, 2.4f), GrayMat.Wood);
             GrayboxKit.Box(t, "Frame_L", new Vector3(-GrayboxTrack.RailHalfGauge, 0.5f, 0f), new Vector3(0.12f, 0.15f, 2.4f), GrayMat.Metal, false);
             GrayboxKit.Box(t, "Frame_R", new Vector3(GrayboxTrack.RailHalfGauge, 0.5f, 0f), new Vector3(0.12f, 0.15f, 2.4f), GrayMat.Metal, false);
 
