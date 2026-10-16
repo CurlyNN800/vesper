@@ -1,5 +1,4 @@
 using Unity.Mathematics;
-using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Splines;
@@ -14,6 +13,8 @@ namespace Vesper.Debugging
 
         [Header("Скорость")]
         [SerializeField, Min(0f)] private float maxSpeed = 8f;
+        [Tooltip("Скорость, с которой дрезина трогается сама после старта. 0 — стоять до PageUp.")]
+        [SerializeField, Min(0f)] private float startSpeed = 3f;
         [SerializeField, Min(0.1f)] private float speedStep = 1f;
         [SerializeField, Min(0.1f)] private float acceleration = 1.5f;
         [SerializeField, Min(0.1f)] private float brakeDeceleration = 4f;
@@ -23,11 +24,6 @@ namespace Vesper.Debugging
         [SerializeField] private Key slowerKey = Key.PageDown;
         [SerializeField] private Key brakeKey = Key.End;
 
-        [Header("Наездник")]
-        [SerializeField] private Transform rigAnchor;
-        [SerializeField] private bool attachXROrigin = true;
-        [SerializeField] private GameObject fallbackCamera;
-
         [Header("Подсказка")]
         [SerializeField] private bool showHint = true;
 
@@ -36,6 +32,7 @@ namespace Vesper.Debugging
         private float speed;
         private float targetSpeed;
         private bool braking;
+        private bool launched;
         private float nextLookupTime;
         private GUIStyle hintStyle;
 
@@ -64,12 +61,19 @@ namespace Vesper.Debugging
 
         private void Start()
         {
-            AttachRider();
+            EnsureSeat();
             ApplyPose();
         }
 
         private void Update()
         {
+            if (!launched)
+            {
+                // Не в Start: LevelStreamer.Start → PlaceAt обнуляет скорость.
+                launched = true;
+                targetSpeed = Mathf.Min(startSpeed, maxSpeed);
+            }
+
             ReadInput();
             var rate = braking ? brakeDeceleration : acceleration;
             speed = Mathf.MoveTowards(speed, targetSpeed, rate * Time.deltaTime);
@@ -146,26 +150,15 @@ namespace Vesper.Debugging
             return null;
         }
 
-        private void AttachRider()
+        private void EnsureSeat()
         {
-            var anchor = rigAnchor != null ? rigAnchor : transform;
+            if (GetComponentInChildren<DraisineSeat>(true) != null)
+                return;
 
-            if (attachXROrigin)
-            {
-                var origin = FindFirstObjectByType<XROrigin>();
-                if (origin != null)
-                {
-                    origin.transform.SetParent(anchor, false);
-                    origin.transform.localPosition = Vector3.zero;
-                    origin.transform.localRotation = Quaternion.identity;
-                    if (fallbackCamera != null)
-                        fallbackCamera.SetActive(false);
-                    return;
-                }
-            }
-
-            if (fallbackCamera != null)
-                fallbackCamera.SetActive(Camera.main == null);
+            // Core.unity собрана до появления DraisineSeat — сажаем игрока на лету.
+            var anchor = transform.Find("RigAnchor");
+            (anchor != null ? anchor : transform).gameObject.AddComponent<DraisineSeat>();
+            Debug.LogWarning("[DraisineDebugMover] На дрезине не было DraisineSeat — добавлен в Play. Перезапустите Vesper → Setup Core, чтобы сохранить его в сцене.", this);
         }
 
         private void OnGUI()

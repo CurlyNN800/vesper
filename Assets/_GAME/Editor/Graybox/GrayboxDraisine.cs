@@ -44,11 +44,14 @@ namespace Vesper.Graybox
             cameraGo.AddComponent<AudioListener>();
             cameraGo.SetActive(false);
 
+            var seat = rigAnchor.gameObject.AddComponent<DraisineSeat>();
+            var serializedSeat = new SerializedObject(seat);
+            serializedSeat.FindProperty("fallbackCamera").objectReferenceValue = cameraGo;
+            serializedSeat.ApplyModifiedPropertiesWithoutUndo();
+
             var mover = draisine.AddComponent<DraisineDebugMover>();
             var serialized = new SerializedObject(mover);
             serialized.FindProperty("layout").objectReferenceValue = layout;
-            serialized.FindProperty("rigAnchor").objectReferenceValue = rigAnchor;
-            serialized.FindProperty("fallbackCamera").objectReferenceValue = cameraGo;
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
             return mover;
