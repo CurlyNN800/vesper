@@ -8,6 +8,15 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_GAME/Scenes/TestScene.unity
     guid: 0ee3f258a07bea641b27280e39dd4f0d
+  - enabled: 1
+    path: Assets/_GAME/Scenes/Forest.unity
+    guid: 4c85e69b5638290419d7392e08bc48dc
+  - enabled: 1
+    path: Assets/_GAME/Scenes/Metro.unity
+    guid: 0d2cae405d6030a4fa116e86f97955f7
+  - enabled: 1
+    path: Assets/_GAME/Scenes/Base.unity
+    guid: 53c4b247f4ae77145bcd4445e1084066
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 7d9339bc2cd1c44489cfac4038bfd69f, type: 2}

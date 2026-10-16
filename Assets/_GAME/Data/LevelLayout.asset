@@ -1,0 +1,106 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7576476413213c4fa21fd0a1d0ad1dc, type: 3}
+  m_Name: LevelLayout
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Level.LevelLayout
+  origin: {x: 0, y: 0, z: 0}
+  originYaw: 0
+  knotSpacing: 5
+  forest:
+    trackName: Forest_Track
+    legs:
+    - length: 120
+      turn: 0
+      rise: 0
+    - length: 140
+      turn: 18
+      rise: 0
+    - length: 140
+      turn: 0
+      rise: 3
+    - length: 160
+      turn: 0
+      rise: 0
+    - length: 140
+      turn: -22
+      rise: -3
+    - length: 100
+      turn: 0
+      rise: 0
+    start: {x: 0, y: 0, z: 0}
+    startYaw: 0
+    end: {x: 124.497406, y: 0, z: 780.88617}
+    endYaw: -4
+    length: 800
+  metro:
+    trackName: Metro_Track
+    legs:
+    - length: 60
+      turn: 0
+      rise: 0
+    - length: 100
+      turn: 10
+      rise: -3
+    - length: 70
+      turn: 0
+      rise: 0
+    - length: 150
+      turn: -12
+      rise: -2
+    - length: 20
+      turn: 0
+      rise: 0
+    - length: 60
+      turn: 0
+      rise: 0
+    - length: 40
+      turn: 0
+      rise: -0.5
+    start: {x: 124.497406, y: 0, z: 780.88617}
+    startYaw: -4
+    end: {x: 116.82863, y: -5.5, z: 1279.283}
+    endYaw: -6
+    length: 500
+  baseTrack:
+    trackName: Base_Track
+    legs:
+    - length: 38
+      turn: 0
+      rise: 0
+    start: {x: 116.82863, y: -5.5, z: 1279.283}
+    startYaw: -6
+    end: {x: 112.856544, y: -5.5, z: 1317.0748}
+    endYaw: -6
+    length: 38
+  forestBridgeCenter: 480
+  forestBridgeLength: 30
+  forestRavineDepth: 12
+  forestGroundHalfWidth: 70
+  forestGroundBehindStart: 40
+  forestTreeCount: 300
+  forestTreeSeed: 1608
+  forestTreeMinRailDistance: 3
+  forestClearingStart: 8
+  forestClearingEnd: 48
+  forestMutantSpawn1: 300
+  forestMutantSpawn2: 520
+  forestMutantSpawn3: 650
+  forestMutantSpawn4: 760
+  metroModuleLength: 10
+  metroStationStart: 160
+  metroStationLength: 70
+  metroAmbushStart: 230
+  metroAmbushLength: 150
+  metroDarkHourStop: 385
+  metroLoopStart: 400
+  metroLoopLength: 60
+  baseHangarLength: 40
