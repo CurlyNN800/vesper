@@ -1,16 +1,10 @@
 using UnityEngine;
 
-public class FlashLight : MonoBehaviour
+public class FlashLight: MonoBehaviour
 {
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
+    [SerializeField] private Light beam;
+    public void Toggle()
     {
-        
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-        
+        beam.enabled = !beam.enabled;
     }
 }
