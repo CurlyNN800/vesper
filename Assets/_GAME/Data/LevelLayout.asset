@@ -104,3 +104,8 @@ MonoBehaviour:
   metroLoopStart: 400
   metroLoopLength: 60
   baseHangarLength: 40
+  forestScene: Forest
+  metroScene: Metro
+  baseScene: Base
+  streamPreloadDistance: 150
+  streamUnloadDistance: 100

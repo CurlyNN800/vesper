@@ -1,8 +1,6 @@
 using System.Collections.Generic;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using Vesper.Debugging;
 using Vesper.Level;
 
 namespace Vesper.Graybox
@@ -51,12 +49,11 @@ namespace Vesper.Graybox
             BuildPortal(t, layout);
             BuildSun(t);
 
-            var draisine = BuildDraisine(t, layout, out var rigAnchor);
-            BuildMarkers(t, layout, rigAnchor);
+            BuildMarkers(t, layout);
 
             foreach (Transform child in t)
             {
-                if (child.name is "Markers" || child.gameObject == draisine || child.GetComponent<Light>() != null)
+                if (child.name is "Markers" || child.GetComponent<Light>() != null)
                     continue;
                 GrayboxKit.MarkStatic(child.gameObject);
             }
@@ -298,51 +295,7 @@ namespace Vesper.Graybox
             light.shadows = LightShadows.Soft;
         }
 
-        private static GameObject BuildDraisine(Transform parent, LevelLayout layout, out Transform rigAnchor)
-        {
-            var pose = layout.Evaluate(layout.forest, 0f);
-            var draisine = GrayboxKit.Frame(parent, "Draisine", pose.position, pose.Rotation);
-            var t = draisine.transform;
-
-            GrayboxKit.Box(t, "Deck", new Vector3(0f, 0.62f, 0f), new Vector3(1.9f, 0.12f, 2.4f), GrayMat.Wood, false);
-            GrayboxKit.Box(t, "Frame_L", new Vector3(-GrayboxTrack.RailHalfGauge, 0.5f, 0f), new Vector3(0.12f, 0.15f, 2.4f), GrayMat.Metal, false);
-            GrayboxKit.Box(t, "Frame_R", new Vector3(GrayboxTrack.RailHalfGauge, 0.5f, 0f), new Vector3(0.12f, 0.15f, 2.4f), GrayMat.Metal, false);
-
-            var wheelRotation = Quaternion.Euler(0f, 0f, 90f);
-            var wheel = 0;
-            for (var x = -1; x <= 1; x += 2)
-            for (var z = -1; z <= 1; z += 2)
-                GrayboxKit.Cylinder(t, $"Wheel_{wheel++}", new Vector3(x * GrayboxTrack.RailHalfGauge, 0.3f, z * 0.8f), 0.3f, 0.08f,
-                    GrayMat.Metal, false, wheelRotation);
-
-            GrayboxKit.Box(t, "Bench", new Vector3(0f, 0.905f, -0.75f), new Vector3(1.6f, 0.45f, 0.5f), GrayMat.Wood, false);
-            GrayboxKit.Cylinder(t, "Lever_Post", new Vector3(0f, 1.13f, 0.25f), 0.06f, 0.9f, GrayMat.Metal, false);
-            GrayboxKit.Box(t, "Lever_Beam", new Vector3(0f, 1.6f, 0.25f), new Vector3(0.08f, 0.08f, 1.6f), GrayMat.Metal, false);
-            GrayboxKit.Box(t, "Lever_Handle_F", new Vector3(0f, 1.6f, 1.05f), new Vector3(1f, 0.05f, 0.05f), GrayMat.Metal, false);
-            GrayboxKit.Box(t, "Lever_Handle_B", new Vector3(0f, 1.6f, -0.55f), new Vector3(1f, 0.05f, 0.05f), GrayMat.Metal, false);
-
-            rigAnchor = GrayboxKit.Group(t, "RigAnchor").transform;
-            rigAnchor.localPosition = new Vector3(0f, 0.68f, -0.75f);
-
-            var cameraGo = GrayboxKit.Group(rigAnchor, "FallbackCamera");
-            cameraGo.transform.localPosition = new Vector3(0f, 1.15f, 0f);
-            cameraGo.tag = "MainCamera";
-            var camera = cameraGo.AddComponent<Camera>();
-            camera.nearClipPlane = 0.05f;
-            camera.farClipPlane = 600f;
-            cameraGo.AddComponent<AudioListener>();
-            cameraGo.SetActive(false);
-
-            var mover = draisine.AddComponent<DraisineDebugMover>();
-            var serialized = new SerializedObject(mover);
-            serialized.FindProperty("rigAnchor").objectReferenceValue = rigAnchor;
-            serialized.FindProperty("fallbackCamera").objectReferenceValue = cameraGo;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-
-            return draisine;
-        }
-
-        private static void BuildMarkers(Transform parent, LevelLayout layout, Transform rigAnchor)
+        private static void BuildMarkers(Transform parent, LevelLayout layout)
         {
             var segment = layout.forest;
             var markers = GrayboxKit.Group(parent, "Markers").transform;
@@ -351,7 +304,9 @@ namespace Vesper.Graybox
             var prologue = GroundPoint(layout, BigTreeDistance, BigTreeLateral - BigTreeRadius - 0.45f);
             GrayboxKit.Marker(markers, "Marker_Prologue", prologue, Quaternion.LookRotation(-treePose.Right));
 
-            GrayboxKit.Marker(markers, "Marker_WakeUp", rigAnchor.position, layout.Evaluate(segment, 0f).FlatRotation);
+            var start = layout.Evaluate(segment, 0f);
+            GrayboxKit.Marker(markers, "Marker_DraisineStart", start.position, start.FlatRotation);
+            GrayboxKit.Marker(markers, "Marker_WakeUp", start.position + start.Rotation * GrayboxDraisine.RigAnchorLocal, start.FlatRotation);
 
             var gravePose = layout.Evaluate(segment, GraveDistance);
             GrayboxKit.Marker(markers, "Marker_Grave", GroundPoint(layout, GraveDistance, GraveLateral - 1.3f), Quaternion.LookRotation(gravePose.Right));

@@ -1,17 +1,16 @@
-using System.Collections.Generic;
 using Unity.Mathematics;
 using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Splines;
+using Vesper.Level;
 
 namespace Vesper.Debugging
 {
-    public class DraisineDebugMover : MonoBehaviour
+    public class DraisineDebugMover : MonoBehaviour, ITrackProgress
     {
-        [Header("Пути (по порядку)")]
-        [SerializeField] private string[] trackNames = { "Forest_Track", "Metro_Track", "Base_Track" };
-        [SerializeField, Min(0f)] private float startDistance;
+        [Header("Путь")]
+        [SerializeField] private LevelLayout layout;
 
         [Header("Скорость")]
         [SerializeField, Min(0f)] private float maxSpeed = 8f;
@@ -32,21 +31,40 @@ namespace Vesper.Debugging
         [Header("Подсказка")]
         [SerializeField] private bool showHint = true;
 
-        private readonly List<SplineContainer> tracks = new List<SplineContainer>();
-        private readonly List<float> lengths = new List<float>();
-        private int trackIndex;
+        private readonly SplineContainer[] tracks = new SplineContainer[LevelLayout.LocationCount];
         private float distance;
         private float speed;
         private float targetSpeed;
         private bool braking;
+        private float nextLookupTime;
         private GUIStyle hintStyle;
+
+        public float GlobalDistance => distance;
+
+        public void PlaceAt(float globalDistance)
+        {
+            distance = Mathf.Clamp(globalDistance, 0f, layout != null ? layout.TotalLength : 0f);
+            speed = 0f;
+            targetSpeed = 0f;
+            nextLookupTime = 0f;
+            ApplyPose();
+        }
+
+        private void Awake()
+        {
+            if (layout == null)
+            {
+                Debug.LogError("[DraisineDebugMover] Не задан LevelLayout.", this);
+                enabled = false;
+                return;
+            }
+
+            layout.Recalculate();
+        }
 
         private void Start()
         {
-            ResolveTracks();
-            distance = startDistance;
             AttachRider();
-            Advance(0f);
             ApplyPose();
         }
 
@@ -55,7 +73,15 @@ namespace Vesper.Debugging
             ReadInput();
             var rate = braking ? brakeDeceleration : acceleration;
             speed = Mathf.MoveTowards(speed, targetSpeed, rate * Time.deltaTime);
-            Advance(speed * Time.deltaTime);
+            distance += speed * Time.deltaTime;
+
+            if (distance >= layout.TotalLength)
+            {
+                distance = layout.TotalLength;
+                speed = 0f;
+                targetSpeed = 0f;
+            }
+
             ApplyPose();
         }
 
@@ -75,76 +101,49 @@ namespace Vesper.Debugging
                 targetSpeed = 0f;
         }
 
-        private void ResolveTracks()
-        {
-            tracks.Clear();
-            lengths.Clear();
-
-            var found = FindObjectsByType<SplineContainer>(FindObjectsSortMode.None);
-            foreach (var trackName in trackNames)
-            {
-                SplineContainer match = null;
-                foreach (var container in found)
-                {
-                    if (container.name == trackName && container.Spline != null && container.Spline.Count > 1)
-                    {
-                        match = container;
-                        break;
-                    }
-                }
-
-                if (match == null)
-                    break;
-
-                tracks.Add(match);
-                lengths.Add(match.Spline.GetLength());
-            }
-
-            if (tracks.Count == 0)
-                Debug.LogWarning("[DraisineDebugMover] Не найден ни один путь. Откройте сцену Forest (и при желании Metro, Base).", this);
-
-            trackIndex = Mathf.Clamp(trackIndex, 0, Mathf.Max(0, tracks.Count - 1));
-        }
-
-        private void Advance(float delta)
-        {
-            if (tracks.Count == 0)
-                return;
-
-            distance += delta;
-            while (distance > lengths[trackIndex])
-            {
-                if (trackIndex + 1 >= tracks.Count)
-                    ResolveTracks();
-
-                if (trackIndex + 1 >= tracks.Count)
-                {
-                    distance = lengths[trackIndex];
-                    speed = 0f;
-                    targetSpeed = 0f;
-                    return;
-                }
-
-                distance -= lengths[trackIndex];
-                trackIndex++;
-            }
-        }
-
         private void ApplyPose()
         {
-            if (tracks.Count == 0 || tracks[trackIndex] == null)
+            if (layout == null)
                 return;
 
-            var track = tracks[trackIndex];
-            var t = track.Spline.ConvertIndexUnit(distance, PathIndexUnit.Distance, PathIndexUnit.Normalized);
-            if (!track.Evaluate(t, out float3 position, out float3 tangent, out float3 up))
-                return;
+            var index = layout.Locate(distance, out var local);
+            var track = FindTrack(index);
 
-            Vector3 forward = tangent;
-            if (forward.sqrMagnitude < 1e-6f)
-                return;
+            if (track != null && track.Spline != null && track.Spline.Count > 1)
+            {
+                var length = track.Spline.GetLength();
+                var t = track.Spline.ConvertIndexUnit(Mathf.Min(local, length), PathIndexUnit.Distance, PathIndexUnit.Normalized);
+                if (track.Evaluate(t, out float3 position, out float3 tangent, out float3 up) && math.lengthsq(tangent) > 1e-6f)
+                {
+                    transform.SetPositionAndRotation(position, Quaternion.LookRotation(tangent, up));
+                    return;
+                }
+            }
 
-            transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward, up));
+            var pose = layout.Evaluate(layout.GetSegment(index), local);
+            transform.SetPositionAndRotation(pose.position, pose.Rotation);
+        }
+
+        private SplineContainer FindTrack(int index)
+        {
+            if (tracks[index] != null)
+                return tracks[index];
+
+            if (Time.unscaledTime < nextLookupTime)
+                return null;
+
+            nextLookupTime = Time.unscaledTime + 0.5f;
+            var trackName = layout.GetSegment(index).trackName;
+            foreach (var container in FindObjectsByType<SplineContainer>(FindObjectsSortMode.None))
+            {
+                if (container.name == trackName)
+                {
+                    tracks[index] = container;
+                    return container;
+                }
+            }
+
+            return null;
         }
 
         private void AttachRider()
@@ -171,7 +170,7 @@ namespace Vesper.Debugging
 
         private void OnGUI()
         {
-            if (!showHint)
+            if (!showHint || layout == null)
                 return;
 
             hintStyle ??= new GUIStyle(GUI.skin.box)
@@ -181,12 +180,14 @@ namespace Vesper.Debugging
                 padding = new RectOffset(8, 8, 6, 6)
             };
 
-            var trackLabel = tracks.Count > 0 && tracks[trackIndex] != null ? tracks[trackIndex].name : "нет пути";
-            var trackLength = tracks.Count > 0 ? lengths[trackIndex] : 0f;
+            var index = layout.Locate(distance, out var local);
+            var segment = layout.GetSegment(index);
+            var source = tracks[index] != null ? "сплайн" : "LevelLayout";
             var text = $"Дрезина: {speed:0.0} м/с (цель {targetSpeed:0}){(braking ? "  ТОРМОЗ" : "")}\n" +
-                       $"{trackLabel}: {distance:0} / {trackLength:0} м\n" +
+                       $"{segment.trackName}: {local:0} / {segment.length:0} м ({source})\n" +
+                       $"Всего: {distance:0} / {layout.TotalLength:0} м\n" +
                        $"{fasterKey} / {slowerKey} — скорость, {brakeKey} — тормоз";
-            GUI.Box(new Rect(Screen.width - 330f, 10f, 320f, 64f), text, hintStyle);
+            GUI.Box(new Rect(Screen.width - 330f, 10f, 320f, 82f), text, hintStyle);
         }
 
         private static bool IsPressed(Keyboard keyboard, Key key) => key != Key.None && keyboard[key].isPressed;

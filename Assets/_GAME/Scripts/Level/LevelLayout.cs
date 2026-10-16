@@ -124,6 +124,73 @@ namespace Vesper.Level
         [Header("База")]
         public float baseHangarLength = 40f;
 
+        [Header("Сцены локаций")]
+        public string forestScene = "Forest";
+        public string metroScene = "Metro";
+        public string baseScene = "Base";
+
+        [Header("Стриминг")]
+        [Tooltip("За сколько метров до конца текущего пути начинать грузить следующую локацию")]
+        [Min(0f)] public float streamPreloadDistance = 150f;
+        [Tooltip("Через сколько метров после перехода выгружать предыдущую локацию")]
+        [Min(0f)] public float streamUnloadDistance = 100f;
+
+        public const int LocationCount = 3;
+
+        public float TotalLength => forest.length + metro.length + baseTrack.length;
+
+        public TrackSegment GetSegment(int index) => index switch
+        {
+            0 => forest,
+            1 => metro,
+            _ => baseTrack
+        };
+
+        public string GetSceneName(int index) => index switch
+        {
+            0 => forestScene,
+            1 => metroScene,
+            _ => baseScene
+        };
+
+        public int IndexOfScene(string sceneName)
+        {
+            for (var i = 0; i < LocationCount; i++)
+            {
+                if (GetSceneName(i) == sceneName)
+                    return i;
+            }
+
+            return -1;
+        }
+
+        public float GetSegmentOffset(int index)
+        {
+            var offset = 0f;
+            for (var i = 0; i < index && i < LocationCount; i++)
+                offset += GetSegment(i).length;
+            return offset;
+        }
+
+        public int Locate(float globalDistance, out float localDistance)
+        {
+            var offset = 0f;
+            for (var i = 0; i < LocationCount; i++)
+            {
+                var length = GetSegment(i).length;
+                if (globalDistance < offset + length || i == LocationCount - 1)
+                {
+                    localDistance = Mathf.Max(0f, globalDistance - offset);
+                    return i;
+                }
+
+                offset += length;
+            }
+
+            localDistance = 0f;
+            return 0;
+        }
+
         public float ForestBridgeStart => forestBridgeCenter - forestBridgeLength * 0.5f;
         public float ForestBridgeEnd => forestBridgeCenter + forestBridgeLength * 0.5f;
         public float MetroStationEnd => metroStationStart + metroStationLength;
