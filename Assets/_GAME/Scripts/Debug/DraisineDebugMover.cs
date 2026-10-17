@@ -35,6 +35,7 @@ namespace Vesper.Debugging
         private bool launched;
         private float nextLookupTime;
         private GUIStyle hintStyle;
+        private DraisineSeat seat;
 
         public float GlobalDistance => distance;
 
@@ -152,12 +153,12 @@ namespace Vesper.Debugging
 
         private void EnsureSeat()
         {
-            if (GetComponentInChildren<DraisineSeat>(true) != null)
+            seat = GetComponentInChildren<DraisineSeat>(true);
+            if (seat != null)
                 return;
 
-            // Core.unity собрана до появления DraisineSeat — сажаем игрока на лету.
             var anchor = transform.Find("RigAnchor");
-            (anchor != null ? anchor : transform).gameObject.AddComponent<DraisineSeat>();
+            seat = (anchor != null ? anchor : transform).gameObject.AddComponent<DraisineSeat>();
             Debug.LogWarning("[DraisineDebugMover] На дрезине не было DraisineSeat — добавлен в Play. Перезапустите Vesper → Setup Core, чтобы сохранить его в сцене.", this);
         }
 
@@ -179,8 +180,18 @@ namespace Vesper.Debugging
             var text = $"Дрезина: {speed:0.0} м/с (цель {targetSpeed:0}){(braking ? "  ТОРМОЗ" : "")}\n" +
                        $"{segment.trackName}: {local:0} / {segment.length:0} м ({source})\n" +
                        $"Всего: {distance:0} / {layout.TotalLength:0} м\n" +
-                       $"{fasterKey} / {slowerKey} — скорость, {brakeKey} — тормоз";
-            GUI.Box(new Rect(Screen.width - 330f, 10f, 320f, 82f), text, hintStyle);
+                       $"{fasterKey} / {slowerKey} — скорость, {brakeKey} — тормоз\n" +
+                       $"Игрок: {SeatStatus()}";
+            GUI.Box(new Rect(Screen.width - 330f, 10f, 320f, 100f), text, hintStyle);
+        }
+
+        private string SeatStatus()
+        {
+            if (seat == null)
+                return "нет DraisineSeat";
+            if (!seat.IsMounted)
+                return "пешком";
+            return seat.ReattachCount > 0 ? $"на дрезине (возвращён {seat.ReattachCount} раз)" : "на дрезине";
         }
 
         private static bool IsPressed(Keyboard keyboard, Key key) => key != Key.None && keyboard[key].isPressed;

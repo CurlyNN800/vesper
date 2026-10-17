@@ -5,10 +5,7 @@ using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 
 namespace Vesper.Level
 {
-    /// <summary>
-    /// Место на дрезине: держит XR Origin дочерним объектом и выключает его собственную локомоцию,
-    /// пока игрок едет. Трекинг головы и контроллеров не трогается.
-    /// </summary>
+    [DefaultExecutionOrder(-50)]
     public class DraisineSeat : MonoBehaviour
     {
         [SerializeField] private bool mountOnStart = true;
@@ -16,18 +13,21 @@ namespace Vesper.Level
         [Tooltip("Камера на случай, если в сцене нет XR Origin.")]
         [SerializeField] private GameObject fallbackCamera;
 
-        [Tooltip("Насколько голова может уйти от сиденья по горизонтали, м. Дальше риг сдвигается за ней обратно. 0 — без ограничения.")]
+        [Tooltip("Насколько голова может уйти от сиденья по горизонтали, м. 0 — без ограничения.")]
         [SerializeField, Min(0f)] private float maxHeadOffset = 0.35f;
 
         private readonly List<Behaviour> disabledBehaviours = new List<Behaviour>();
         private CharacterController disabledController;
         private XROrigin rider;
         private Vector3 cameraOffsetLocal;
+        private bool autoMount;
+        private int reattachCount;
 
         public XROrigin Rider => rider;
         public bool IsMounted => rider != null;
+        public int ReattachCount => reattachCount;
 
-        private void Start()
+        private void Awake()
         {
             if (fallbackCamera == null)
             {
@@ -36,29 +36,35 @@ namespace Vesper.Level
                     fallbackCamera = childCamera.gameObject;
             }
 
-            if (mountOnStart && !IsMounted)
+            autoMount = mountOnStart;
+        }
+
+        private void OnEnable() => Application.onBeforeRender += ClampHead;
+
+        private void OnDisable() => Application.onBeforeRender -= ClampHead;
+
+        private void Start()
+        {
+            if (autoMount && !IsMounted)
                 Mount();
         }
 
         private void LateUpdate()
         {
-            if (!IsMounted || maxHeadOffset <= 0f || rider.Camera == null || rider.CameraFloorOffsetObject == null)
+            if (!IsMounted)
+            {
+                if (autoMount && Time.frameCount % 30 == 0 && FindFirstObjectByType<XROrigin>() != null)
+                    Mount();
                 return;
+            }
 
-            // Голова (трекинг HMD или WASD симулятора) не уходит с сиденья: лишнее смещение гасим сдвигом Camera Offset.
-            var origin = rider.transform;
-            var head = origin.InverseTransformPoint(rider.Camera.transform.position);
-            var flat = new Vector2(head.x, head.z);
-            if (flat.magnitude <= maxHeadOffset)
-                return;
-
-            var excess = flat - flat.normalized * maxHeadOffset;
-            var offset = rider.CameraFloorOffsetObject.transform;
-            offset.position -= origin.TransformVector(new Vector3(excess.x, 0f, excess.y));
+            KeepSeated();
+            ClampHead();
         }
 
-        /// <summary>Сажает XR Origin на дрезину. Без аргумента берёт первый XR Origin в сценах.</summary>
-        public bool Mount(XROrigin origin = null)
+        public bool Mount() => Mount(null);
+
+        public bool Mount(XROrigin origin)
         {
             if (origin == null)
                 origin = FindFirstObjectByType<XROrigin>();
@@ -75,14 +81,13 @@ namespace Vesper.Level
                 return true;
             if (IsMounted)
                 Dismount();
+            autoMount = true;
 
             rider = origin;
             if (origin.CameraFloorOffsetObject != null)
                 cameraOffsetLocal = origin.CameraFloorOffsetObject.transform.localPosition;
             DisableLocomotion(origin);
-            origin.transform.SetParent(transform, false);
-            origin.transform.localPosition = Vector3.zero;
-            origin.transform.localRotation = Quaternion.identity;
+            AttachRig();
 
             if (fallbackCamera != null)
                 fallbackCamera.SetActive(false);
@@ -91,12 +96,11 @@ namespace Vesper.Level
             return true;
         }
 
-        /// <summary>
-        /// Снимает игрока с дрезины и возвращает локомоцию рига.
-        /// <paramref name="exitPoint"/> — куда поставить риг; без него риг остаётся на месте, выровненный по горизонту.
-        /// </summary>
-        public void Dismount(Transform exitPoint = null)
+        public void Dismount() => Dismount(null);
+
+        public void Dismount(Transform exitPoint)
         {
+            autoMount = false;
             if (!IsMounted)
                 return;
 
@@ -107,17 +111,63 @@ namespace Vesper.Level
 
             t.SetParent(null, true);
             t.SetPositionAndRotation(position, rotation);
-            Physics.SyncTransforms();
             if (rider.CameraFloorOffsetObject != null)
             {
                 var offset = rider.CameraFloorOffsetObject.transform;
                 offset.localPosition = new Vector3(cameraOffsetLocal.x, offset.localPosition.y, cameraOffsetLocal.z);
             }
 
+            Physics.SyncTransforms();
             RestoreLocomotion();
 
             Debug.Log($"[DraisineSeat] {rider.name} сошёл с дрезины.", this);
             rider = null;
+        }
+
+        private void AttachRig()
+        {
+            var t = rider.transform;
+            if (t.parent != transform)
+                t.SetParent(transform, false);
+            t.localPosition = Vector3.zero;
+            t.localRotation = Quaternion.identity;
+        }
+
+        private void KeepSeated()
+        {
+            var t = rider.transform;
+            if (t.parent != transform || t.localPosition.sqrMagnitude > 1e-6f || Quaternion.Angle(t.localRotation, Quaternion.identity) > 0.01f)
+            {
+                reattachCount++;
+                if (reattachCount <= 5)
+                    Debug.LogWarning($"[DraisineSeat] {rider.name} сдвинулся/отцепился от дрезины (родитель: {(t.parent != null ? t.parent.name : "нет")}) — возвращаю на место.", this);
+                AttachRig();
+            }
+
+            if (disabledController != null && disabledController.enabled)
+                disabledController.enabled = false;
+
+            foreach (var behaviour in disabledBehaviours)
+            {
+                if (behaviour != null && behaviour.enabled)
+                    behaviour.enabled = false;
+            }
+        }
+
+        private void ClampHead()
+        {
+            if (!IsMounted || maxHeadOffset <= 0f || rider.Camera == null || rider.CameraFloorOffsetObject == null)
+                return;
+
+            var origin = rider.transform;
+            var head = origin.InverseTransformPoint(rider.Camera.transform.position);
+            var flat = new Vector2(head.x, head.z);
+            if (flat.magnitude <= maxHeadOffset)
+                return;
+
+            var excess = flat - flat.normalized * maxHeadOffset;
+            var offset = rider.CameraFloorOffsetObject.transform;
+            offset.position -= origin.TransformVector(new Vector3(excess.x, 0f, excess.y));
         }
 
         private void DisableLocomotion(XROrigin origin)
