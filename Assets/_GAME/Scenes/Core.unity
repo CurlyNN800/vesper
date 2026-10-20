@@ -15,14 +15,14 @@ RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
   m_Fog: 1
-  m_FogColor: {r: 0.06, g: 0.075, b: 0.1, a: 1}
+  m_FogColor: {r: 0.05, g: 0.06, b: 0.075, a: 1}
   m_FogMode: 3
-  m_FogDensity: 0.02
+  m_FogDensity: 0.028
   m_LinearFogStart: 0
   m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.28, g: 0.31, b: 0.42, a: 1}
-  m_AmbientEquatorColor: {r: 0.17, g: 0.19, b: 0.25, a: 1}
-  m_AmbientGroundColor: {r: 0.07, g: 0.075, b: 0.09, a: 1}
+  m_AmbientSkyColor: {r: 0.24, g: 0.27, b: 0.36, a: 1}
+  m_AmbientEquatorColor: {r: 0.15, g: 0.16, b: 0.21, a: 1}
+  m_AmbientGroundColor: {r: 0.055, g: 0.06, b: 0.07, a: 1}
   m_AmbientIntensity: 1
   m_AmbientMode: 1
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
@@ -35,7 +35,7 @@ RenderSettings:
   m_DefaultReflectionMode: 1
   m_DefaultReflectionResolution: 128
   m_ReflectionBounces: 1
-  m_ReflectionIntensity: 0.15
+  m_ReflectionIntensity: 0.12
   m_CustomReflection: {fileID: 8900000, guid: 714a809647e75b344b9fc2163460d142, type: 2}
   m_Sun: {fileID: 0}
   m_UseRadianceAmbientProbe: 0
@@ -521,64 +521,6 @@ Camera:
   m_OcclusionCulling: 1
   m_StereoConvergence: 10
   m_StereoSeparation: 0.022
---- !u!1 &409939720
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 409939722}
-  - component: {fileID: 409939721}
-  m_Layer: 0
-  m_Name: Atmosphere
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &409939721
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 409939720}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d98190d3d1ab5174ebe3e5e0b5de4500, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Atmosphere.TimeOfDayController
-  dusk: {fileID: 11400000, guid: 4df3492989a855944ace1571f9dd34de, type: 2}
-  night: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
-  deadHour: {fileID: 11400000, guid: 8a46006602ded1b4f88a183c0fad2407, type: 2}
-  startPreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
-  skyMaterial: {fileID: 2100000, guid: b2b34267391374c4a99ed363425ed101, type: 2}
-  reflection: {fileID: 8900000, guid: 714a809647e75b344b9fc2163460d142, type: 2}
-  blendSeconds: 6
-  blinkFadeOut: 0.4
-  blinkHold: 0.3
-  blinkFadeIn: 0.8
-  duskKey: 98
-  nightKey: 99
-  deadHourKey: 100
-  showHint: 1
---- !u!4 &409939722
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 409939720}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &455433197
 GameObject:
   m_ObjectHideFlags: 0
@@ -1081,6 +1023,64 @@ Transform:
   - {fileID: 136951986}
   - {fileID: 1626708194}
   m_Father: {fileID: 1736588884}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1318449951
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1318449953}
+  - component: {fileID: 1318449952}
+  m_Layer: 0
+  m_Name: Atmosphere
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1318449952
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1318449951}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d98190d3d1ab5174ebe3e5e0b5de4500, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Atmosphere.TimeOfDayController
+  dusk: {fileID: 11400000, guid: 4df3492989a855944ace1571f9dd34de, type: 2}
+  night: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
+  deadHour: {fileID: 11400000, guid: 8a46006602ded1b4f88a183c0fad2407, type: 2}
+  startPreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
+  skyMaterial: {fileID: 2100000, guid: b2b34267391374c4a99ed363425ed101, type: 2}
+  reflection: {fileID: 8900000, guid: 714a809647e75b344b9fc2163460d142, type: 2}
+  blendSeconds: 6
+  blinkFadeOut: 0.4
+  blinkHold: 0.3
+  blinkFadeIn: 0.8
+  duskKey: 98
+  nightKey: 99
+  deadHourKey: 100
+  showHint: 1
+--- !u!4 &1318449953
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1318449951}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1345359770
 GameObject:
@@ -1901,4 +1901,4 @@ SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 1736588884}
-  - {fileID: 409939722}
+  - {fileID: 1318449953}

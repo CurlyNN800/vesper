@@ -32,13 +32,14 @@ MonoBehaviour:
   metroPreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
   basePreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
   forestTuning:
-    skyScale: 1
+    skyScale: 0.85
     lightScale: 1
-    ambientScale: 1
+    ambientScale: 1.05
     fogColorScale: 1
-    fogDensityScale: 1
+    fogDensityScale: 1.15
     exposureOffset: 0
-    vignetteOffset: 0
+    vignetteOffset: 0.05
+    groundFogScale: 1
   metroTuning:
     skyScale: 0
     lightScale: 0
@@ -47,11 +48,13 @@ MonoBehaviour:
     fogDensityScale: 1.8
     exposureOffset: -0.1
     vignetteOffset: 0.1
+    groundFogScale: 0
   baseTuning:
-    skyScale: 0.6
-    lightScale: 0
-    ambientScale: 1
-    fogColorScale: 0.5
-    fogDensityScale: 1.2
+    skyScale: 1
+    lightScale: 1
+    ambientScale: 0.9
+    fogColorScale: 1
+    fogDensityScale: 0.28
     exposureOffset: 0
     vignetteOffset: 0.05
+    groundFogScale: 1

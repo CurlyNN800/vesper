@@ -26,6 +26,8 @@ namespace Vesper.Atmosphere
         [Header("Туман")]
         public Color fogColor;
         [Min(0f)] public float fogDensity;
+        [Tooltip("Плотность низкого стелющегося тумана (слои над землёй)")]
+        [Range(0f, 1f)] public float groundFog;
 
         [Header("Окружение")]
         [ColorUsage(false, true)] public Color ambientSky;
@@ -64,6 +66,7 @@ namespace Vesper.Atmosphere
             shadowStrength = 0.8f,
             fogColor = new Color(0.06f, 0.075f, 0.1f),
             fogDensity = 0.02f,
+            groundFog = 0.6f,
             ambientSky = new Color(0.2f, 0.23f, 0.32f),
             ambientEquator = new Color(0.12f, 0.14f, 0.19f),
             ambientGround = new Color(0.05f, 0.055f, 0.07f),
@@ -100,6 +103,7 @@ namespace Vesper.Atmosphere
                 shadowStrength = Mathf.Lerp(a.shadowStrength, b.shadowStrength, t),
                 fogColor = Color.Lerp(a.fogColor, b.fogColor, t),
                 fogDensity = Mathf.Lerp(a.fogDensity, b.fogDensity, t),
+                groundFog = Mathf.Lerp(a.groundFog, b.groundFog, t),
                 ambientSky = Color.Lerp(a.ambientSky, b.ambientSky, t),
                 ambientEquator = Color.Lerp(a.ambientEquator, b.ambientEquator, t),
                 ambientGround = Color.Lerp(a.ambientGround, b.ambientGround, t),
@@ -124,6 +128,7 @@ namespace Vesper.Atmosphere
             result.lightIntensity *= tuning.lightScale;
             result.fogColor = Scale(fogColor, tuning.fogColorScale);
             result.fogDensity *= tuning.fogDensityScale;
+            result.groundFog = Mathf.Clamp01(groundFog * tuning.groundFogScale);
             result.ambientSky = Scale(ambientSky, tuning.ambientScale);
             result.ambientEquator = Scale(ambientEquator, tuning.ambientScale);
             result.ambientGround = Scale(ambientGround, tuning.ambientScale);
@@ -148,6 +153,7 @@ namespace Vesper.Atmosphere
         [Min(0f)] public float fogDensityScale;
         public float exposureOffset;
         [Range(-1f, 1f)] public float vignetteOffset;
+        [Min(0f)] public float groundFogScale;
 
         public static LocationTuning Outdoor => new LocationTuning
         {
@@ -155,7 +161,8 @@ namespace Vesper.Atmosphere
             lightScale = 1f,
             ambientScale = 1f,
             fogColorScale = 1f,
-            fogDensityScale = 1f
+            fogDensityScale = 1f,
+            groundFogScale = 1f
         };
     }
 }

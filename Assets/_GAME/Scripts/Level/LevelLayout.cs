@@ -92,7 +92,14 @@ namespace Vesper.Level
         public TrackSegment baseTrack = new TrackSegment
         {
             trackName = "Base_Track",
-            legs = new List<TrackLeg> { new TrackLeg(38f) }
+            legs = new List<TrackLeg>
+            {
+                new TrackLeg(16f),
+                new TrackLeg(110f, -8f, 2.9f),
+                new TrackLeg(54f, 7f, 1.4f),
+                new TrackLeg(32f),
+                new TrackLeg(38f)
+            }
         };
 
         [Header("Лес")]
@@ -123,6 +130,10 @@ namespace Vesper.Level
 
         [Header("База")]
         public float baseHangarLength = 40f;
+        [Tooltip("Где путь выходит из тоннеля на поверхность, м от начала базового пути")]
+        public float basePortalDistance = 14f;
+        [Tooltip("За сколько метров до ангара стоят ворота периметра")]
+        public float baseGateOffset = 20f;
 
         [Header("Сцены локаций")]
         public string forestScene = "Forest";
@@ -196,6 +207,8 @@ namespace Vesper.Level
         public float MetroStationEnd => metroStationStart + metroStationLength;
         public float MetroAmbushEnd => metroAmbushStart + metroAmbushLength;
         public float MetroLoopEnd => metroLoopStart + metroLoopLength;
+        public float BaseHangarStart => baseTrack.length - (baseHangarLength - 2f);
+        public float BaseGateDistance => BaseHangarStart - baseGateOffset;
 
         public IEnumerable<TrackSegment> Segments
         {

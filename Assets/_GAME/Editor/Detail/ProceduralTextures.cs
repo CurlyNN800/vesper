@@ -17,7 +17,8 @@ namespace Vesper.Detail
         Metal,
         Rock,
         Foliage,
-        Fabric
+        Fabric,
+        FogNoise
     }
 
     internal static class ProceduralTextures
@@ -85,6 +86,7 @@ namespace Vesper.Detail
             DetailTex.Metal => new Spec { recipe = Metal, normalStrength = 1.5f },
             DetailTex.Rock => new Spec { recipe = Rock, normalStrength = 4f },
             DetailTex.Foliage => new Spec { recipe = Foliage, normalStrength = 4f },
+            DetailTex.FogNoise => new Spec { recipe = FogNoise, normalStrength = 1f },
             _ => new Spec { recipe = Fabric, normalStrength = 2f }
         };
 
@@ -373,6 +375,14 @@ namespace Vesper.Detail
             color = Color.Lerp(Rgb(0.04f, 0.07f, 0.04f), Color.Lerp(Rgb(0.09f, 0.15f, 0.07f), Rgb(0.17f, 0.2f, 0.09f), n) * tone, leaf);
             color.a = 1f;
             height = leaf * 0.8f + n * 0.2f;
+        }
+
+        private static void FogNoise(float u, float v, int seed, out Color color, out float height)
+        {
+            var n = Fbm(u, v, 3, 5, seed) * 0.7f + Fbm(u, v, 8, 3, seed + 1) * 0.3f;
+            var d = Smooth(0.32f, 0.78f, n);
+            color = new Color(d, d, d, 1f);
+            height = d;
         }
 
         private static void Fabric(float u, float v, int seed, out Color color, out float height)

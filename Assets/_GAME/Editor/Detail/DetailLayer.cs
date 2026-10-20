@@ -37,6 +37,8 @@ namespace Vesper.Detail
             else
             {
                 DetailKit.RemoveRoot(scene, DetailRootName(name));
+                if (name == ForestGraybox.SceneName)
+                    ForestDetail.SetGrayboxTrees(scene, true);
             }
 
             var swapped = DetailMaterials.SwapGraybox(scene, textured);

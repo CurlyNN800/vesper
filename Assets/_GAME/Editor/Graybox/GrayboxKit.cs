@@ -20,7 +20,9 @@ namespace Vesper.Graybox
         Metal,
         Wood,
         Props,
-        Marker
+        Marker,
+        Beacon,
+        Lamp
     }
 
     internal static class GrayboxKit
@@ -30,6 +32,9 @@ namespace Vesper.Graybox
         public const string MaterialFolder = "Assets/_GAME/Materials/Graybox";
         public const string MeshFolder = "Assets/_GAME/Models/Graybox";
         public const string SceneFolder = "Assets/_GAME/Scenes";
+        public const string GeneratedFolder = "Assets/_GAME/Generated";
+
+        private static readonly HashSet<string> ClaimedMeshes = new HashSet<string>();
 
         private const StaticEditorFlags EnvironmentFlags =
             StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic;
@@ -40,6 +45,7 @@ namespace Vesper.Graybox
             public float smoothness;
             public float metallic;
             public bool instanced;
+            public Color emission;
         }
 
         private static readonly Dictionary<GrayMat, MatSpec> Specs = new Dictionary<GrayMat, MatSpec>
@@ -53,7 +59,9 @@ namespace Vesper.Graybox
             { GrayMat.Metal, new MatSpec { color = new Color(0.3f, 0.36f, 0.42f), smoothness = 0.45f, metallic = 0.7f, instanced = true } },
             { GrayMat.Wood, new MatSpec { color = new Color(0.55f, 0.4f, 0.26f), smoothness = 0.15f, instanced = true } },
             { GrayMat.Props, new MatSpec { color = new Color(0.78f, 0.74f, 0.66f), smoothness = 0.2f, instanced = true } },
-            { GrayMat.Marker, new MatSpec { color = new Color(1f, 0.15f, 0.75f), smoothness = 0.3f, instanced = true } }
+            { GrayMat.Marker, new MatSpec { color = new Color(1f, 0.15f, 0.75f), smoothness = 0.3f, instanced = true } },
+            { GrayMat.Beacon, new MatSpec { color = new Color(0.6f, 0.05f, 0.04f), smoothness = 0.6f, emission = new Color(12f, 0.6f, 0.4f) } },
+            { GrayMat.Lamp, new MatSpec { color = new Color(1f, 0.92f, 0.75f), smoothness = 0.5f, instanced = true, emission = new Color(4f, 3.3f, 2.4f) } }
         };
 
         private static readonly Dictionary<GrayMat, Material> MaterialCache = new Dictionary<GrayMat, Material>();
@@ -102,11 +110,54 @@ namespace Vesper.Graybox
                 material.SetFloat("_Smoothness", spec.smoothness);
                 material.SetFloat("_Metallic", spec.metallic);
                 material.enableInstancing = spec.instanced;
+                if (spec.emission.maxColorComponent > 0f)
+                {
+                    material.SetColor("_EmissionColor", spec.emission);
+                    material.EnableKeyword("_EMISSION");
+                    material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                }
+
                 AssetDatabase.CreateAsset(material, path);
             }
 
             MaterialCache[type] = material;
             return material;
+        }
+
+        public static Material GlowMat(string name, Color color, float size, float fogKeep)
+        {
+            var path = $"{MaterialFolder}/Glow_{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var shader = Shader.Find("Vesper/Glow");
+            if (material == null)
+            {
+                EnsureFolder(MaterialFolder);
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            material.shader = shader;
+            material.enableInstancing = true;
+            material.SetColor("_Color", color);
+            material.SetFloat("_Size", size);
+            material.SetFloat("_FogKeep", fogKeep);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        public static MeshRenderer Halo(Transform parent, string name, Vector3 position, Material material, float size)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.position = position;
+            go.transform.localScale = Vector3.one * size;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return renderer;
         }
 
         public static Mesh Cone()
@@ -257,6 +308,7 @@ namespace Vesper.Graybox
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = position;
+            mesh = StoreMesh(mesh, go.transform);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterials = materials;
@@ -264,6 +316,70 @@ namespace Vesper.Graybox
             if (collider)
                 go.AddComponent<MeshCollider>().sharedMesh = mesh;
             return go;
+        }
+
+        public static Mesh StoreMesh(Mesh mesh, Transform owner)
+        {
+            var sceneName = owner.gameObject.scene.name;
+            if (string.IsNullOrEmpty(sceneName))
+                return mesh;
+
+            var parts = new List<string>();
+            for (var t = owner; t != null; t = t.parent)
+                parts.Insert(0, t.name);
+            var fileName = Sanitize(string.Join("__", parts));
+            var folder = $"{GeneratedFolder}/{sceneName}";
+            var path = $"{folder}/{fileName}.asset";
+            for (var i = 2; ClaimedMeshes.Contains(path); i++)
+                path = $"{folder}/{fileName}_{i}.asset";
+            ClaimedMeshes.Add(path);
+
+            mesh.name = System.IO.Path.GetFileNameWithoutExtension(path);
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing != null)
+            {
+                EditorUtility.CopySerialized(mesh, existing);
+                existing.name = mesh.name;
+                Object.DestroyImmediate(mesh);
+                EditorUtility.SetDirty(existing);
+                return existing;
+            }
+
+            EnsureFolder(folder);
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+
+        public static void DeleteGeneratedMeshes(string sceneName, string rootName, bool keepClaimed)
+        {
+            var folder = $"{GeneratedFolder}/{sceneName}";
+            if (!AssetDatabase.IsValidFolder(folder))
+                return;
+
+            var prefix = $"{folder}/{Sanitize(rootName)}__";
+            var stale = new List<string>();
+            foreach (var guid in AssetDatabase.FindAssets("t:Mesh", new[] { folder }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (path.StartsWith(prefix) && !(keepClaimed && ClaimedMeshes.Contains(path)))
+                    stale.Add(path);
+            }
+
+            if (stale.Count > 0)
+                AssetDatabase.DeleteAssets(stale.ToArray(), new List<string>());
+            ClaimedMeshes.RemoveWhere(p => p.StartsWith(prefix));
+        }
+
+        private static string Sanitize(string value)
+        {
+            var chars = value.ToCharArray();
+            for (var i = 0; i < chars.Length; i++)
+            {
+                if (System.Array.IndexOf(System.IO.Path.GetInvalidFileNameChars(), chars[i]) >= 0 || chars[i] == ' ')
+                    chars[i] = '_';
+            }
+
+            return new string(chars);
         }
 
         public static void MarkStatic(GameObject go)
@@ -368,6 +484,7 @@ namespace Vesper.Graybox
                     Undo.DestroyObjectImmediate(existing);
             }
 
+            ClaimedMeshes.RemoveWhere(p => p.StartsWith($"{GeneratedFolder}/{scene.name}/{Sanitize(rootName)}__"));
             var root = new GameObject(rootName);
             SceneManager.MoveGameObjectToScene(root, scene);
             return root;
@@ -375,6 +492,8 @@ namespace Vesper.Graybox
 
         public static void EndRoot(Scene scene, GameObject root)
         {
+            DeleteGeneratedMeshes(scene.name, root.name, true);
+            AssetDatabase.SaveAssets();
             Undo.RegisterCreatedObjectUndo(root, $"Build {root.name}");
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
@@ -386,7 +505,7 @@ namespace Vesper.Graybox
             EditorUtility.DisplayProgressBar(title, info, progress);
         }
 
-        private static GameObject Primitive(PrimitiveType type, Transform parent, string name, GrayMat mat, bool collider)
+        public static GameObject Primitive(PrimitiveType type, Transform parent, string name, GrayMat mat, bool collider)
         {
             var go = GameObject.CreatePrimitive(type);
             go.name = name;

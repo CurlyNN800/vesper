@@ -27,7 +27,11 @@ namespace Vesper.Detail
         Puddle,
         LampGlow,
         DialGlow,
-        Sign
+        Sign,
+        Ash,
+        Cloth,
+        GroundFog,
+        GroundFogHigh
     }
 
     internal static class DetailMaterials
@@ -74,6 +78,8 @@ namespace Vesper.Detail
             DetailMat.DarkPaint => new Spec { tex = DetailTex.Metal, tint = new Color(0.3f, 0.3f, 0.3f), tiling = 1f, specular = 0.2f, smoothness = 0.35f },
             DetailMat.Puddle => new Spec { tint = new Color(0.02f, 0.024f, 0.03f), tiling = 1f, smoothness = 0.93f, lit = true },
             DetailMat.LampGlow => new Spec { tint = new Color(1f, 0.92f, 0.75f), tiling = 1f, emission = LampGlowColor },
+            DetailMat.Ash => new Spec { tex = DetailTex.Concrete, tint = new Color(0.16f, 0.15f, 0.14f), tiling = 1f, specular = 0.02f, smoothness = 0.05f },
+            DetailMat.Cloth => new Spec { tex = DetailTex.Fabric, tint = new Color(1.6f, 1.5f, 1.35f), tiling = 2f, specular = 0.02f, smoothness = 0.1f },
             DetailMat.DialGlow => new Spec { tint = new Color(0.3f, 0.6f, 0.35f), tiling = 1f, emission = new Color(0.25f, 1.1f, 0.35f) },
             _ => new Spec { tint = Color.white, tiling = 1f, specular = 0.1f, smoothness = 0.3f }
         };
@@ -82,6 +88,9 @@ namespace Vesper.Detail
         {
             if (Cache.TryGetValue(mat, out var cached) && cached != null)
                 return cached;
+
+            if (mat == DetailMat.GroundFog || mat == DetailMat.GroundFogHigh)
+                return Fog(mat);
 
             var path = $"{Folder}/Detail_{mat}.mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -104,6 +113,12 @@ namespace Vesper.Detail
             TexturedCache.Clear();
             foreach (DetailMat mat in System.Enum.GetValues(typeof(DetailMat)))
             {
+                if (mat == DetailMat.GroundFog || mat == DetailMat.GroundFogHigh)
+                {
+                    Get(mat);
+                    continue;
+                }
+
                 var material = Get(mat);
                 Configure(material, mat, SpecOf(mat));
                 EditorUtility.SetDirty(material);
@@ -115,6 +130,33 @@ namespace Vesper.Detail
                 if (material != null)
                     EditorUtility.SetDirty(material);
             }
+        }
+
+        private static Material Fog(DetailMat mat)
+        {
+            var path = $"{Folder}/Detail_{mat}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var shader = Shader.Find("Vesper/GroundFog");
+            if (material == null)
+            {
+                GrayboxKit.EnsureFolder(Folder);
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            var high = mat == DetailMat.GroundFogHigh;
+            material.shader = shader;
+            material.enableInstancing = true;
+            material.SetTexture("_NoiseTex", ProceduralTextures.Albedo(DetailTex.FogNoise));
+            material.SetFloat("_Scale", high ? 0.022f : 0.04f);
+            material.SetFloat("_Opacity", high ? 0.32f : 0.6f);
+            material.SetVector("_Wind", high ? new Vector4(-0.4f, 0.5f, 0f, 0f) : new Vector4(0.6f, 0.25f, 0f, 0f));
+            material.SetFloat("_SoftDepth", high ? 2f : 1.2f);
+            material.SetFloat("_NearFade", high ? 4f : 2.5f);
+            material.renderQueue = high ? 2989 : 2990;
+            EditorUtility.SetDirty(material);
+            Cache[mat] = material;
+            return material;
         }
 
         private static void Configure(Material material, DetailMat mat, Spec spec)

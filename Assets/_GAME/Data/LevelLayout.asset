@@ -73,14 +73,26 @@ MonoBehaviour:
   baseTrack:
     trackName: Base_Track
     legs:
+    - length: 16
+      turn: 0
+      rise: 0
+    - length: 110
+      turn: -8
+      rise: 2.9
+    - length: 54
+      turn: 7
+      rise: 1.4
+    - length: 32
+      turn: 0
+      rise: 0
     - length: 38
       turn: 0
       rise: 0
     start: {x: 116.82863, y: -5.5, z: 1279.283}
     startYaw: -6
-    end: {x: 112.856544, y: -5.5, z: 1317.0748}
-    endYaw: -6
-    length: 38
+    end: {x: 77.704926, y: -1.1999999, z: 1525.9772}
+    endYaw: -7
+    length: 250
   forestBridgeCenter: 480
   forestBridgeLength: 30
   forestRavineDepth: 12
@@ -104,6 +116,8 @@ MonoBehaviour:
   metroLoopStart: 400
   metroLoopLength: 60
   baseHangarLength: 40
+  basePortalDistance: 14
+  baseGateOffset: 20
   forestScene: Forest
   metroScene: Metro
   baseScene: Base

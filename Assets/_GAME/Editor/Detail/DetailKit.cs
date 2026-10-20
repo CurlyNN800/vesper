@@ -45,19 +45,47 @@ namespace Vesper.Detail
 
     internal class Keepout
     {
-        private readonly List<Vector4> zones = new List<Vector4>();
+        private const float CellSize = 8f;
+        private readonly Dictionary<long, List<Vector3>> grid = new Dictionary<long, List<Vector3>>();
+        private float maxRadius;
 
-        public void Add(Vector3 position, float radius) => zones.Add(new Vector4(position.x, position.y, position.z, radius));
+        private static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+
+        public void Add(Vector3 position, float radius)
+        {
+            maxRadius = Mathf.Max(maxRadius, radius);
+            var key = Key(Mathf.FloorToInt(position.x / CellSize), Mathf.FloorToInt(position.z / CellSize));
+            if (!grid.TryGetValue(key, out var list))
+            {
+                list = new List<Vector3>();
+                grid[key] = list;
+            }
+
+            list.Add(new Vector3(position.x, radius, position.z));
+        }
 
         public bool Blocked(Vector3 position, float radius)
         {
-            foreach (var z in zones)
+            var reach = radius + maxRadius;
+            var x0 = Mathf.FloorToInt((position.x - reach) / CellSize);
+            var x1 = Mathf.FloorToInt((position.x + reach) / CellSize);
+            var z0 = Mathf.FloorToInt((position.z - reach) / CellSize);
+            var z1 = Mathf.FloorToInt((position.z + reach) / CellSize);
+            for (var x = x0; x <= x1; x++)
             {
-                var dx = position.x - z.x;
-                var dz = position.z - z.z;
-                var r = radius + z.w;
-                if (dx * dx + dz * dz < r * r)
-                    return true;
+                for (var z = z0; z <= z1; z++)
+                {
+                    if (!grid.TryGetValue(Key(x, z), out var list))
+                        continue;
+                    foreach (var zone in list)
+                    {
+                        var dx = position.x - zone.x;
+                        var dz = position.z - zone.z;
+                        var r = radius + zone.y;
+                        if (dx * dx + dz * dz < r * r)
+                            return true;
+                    }
+                }
             }
 
             return false;
@@ -114,6 +142,7 @@ namespace Vesper.Detail
                     continue;
                 Undo.DestroyObjectImmediate(root);
                 removed = true;
+                GrayboxKit.DeleteGeneratedMeshes(scene.name, rootName, false);
             }
 
             return removed;

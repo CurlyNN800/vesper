@@ -1,7 +1,14 @@
 fileFormatVersion: 2
 guid: 45ef1708f3745d3448f8b0f74f4c0763
+AssetOrigin:
+  serializedVersion: 1
+  productId: 293680
+  packageName: Free-FlashLight
+  packageVersion: 1.0
+  assetPath: Assets/Free-FlashLight/Models/FlashLight.fbx
+  uploadId: 685706
 ModelImporter:
-  serializedVersion: 22200
+  serializedVersion: 24200
   internalIDToNameTable: []
   externalObjects: {}
   materials:
@@ -16,8 +23,6 @@ ModelImporter:
     optimizeGameObjects: 0
     removeConstantScaleCurves: 0
     motionNodeName: 
-    rigImportErrors: 
-    rigImportWarnings: 
     animationImportErrors: 
     animationImportWarnings: 
     animationRetargetingWarnings: 
@@ -58,6 +63,9 @@ ModelImporter:
     maxBonesPerVertex: 4
     minBoneWeight: 0.001
     optimizeBones: 1
+    generateMeshLods: 0
+    meshLodGenerationFlags: 0
+    maximumMeshLod: -1
     meshOptimizationFlags: -1
     indexFormat: 0
     secondaryUVAngleDistortion: 8
@@ -107,10 +115,3 @@ ModelImporter:
   userData: 
   assetBundleName: 
   assetBundleVariant: 
-AssetOrigin:
-  serializedVersion: 1
-  productId: 293680
-  packageName: Free-FlashLight
-  packageVersion: 1.0
-  assetPath: Assets/Free-FlashLight/Models/FlashLight.fbx
-  uploadId: 685706

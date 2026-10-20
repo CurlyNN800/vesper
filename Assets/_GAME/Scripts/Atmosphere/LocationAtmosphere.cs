@@ -75,6 +75,12 @@ namespace Vesper.Atmosphere
             Changed?.Invoke();
         }
 
+        private void Start()
+        {
+            if (TimeOfDayController.Instance == null)
+                AtmosphereApplier.ApplyGlobals((defaultPreset != null ? defaultPreset.values : AtmosphereValues.Default).ForLocation(tuning));
+        }
+
         private void OnDisable()
         {
             Instances.Remove(this);

@@ -25,15 +25,15 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Exposure: 1
-    - _MoonSize: 0.035
-    - _StarBrightness: 1.2
-    - _StarDensity: 0.5
+    - _Exposure: 0.7
+    - _MoonSize: 0.03
+    - _StarBrightness: 0.8
+    - _StarDensity: 0.3
     m_Colors:
-    - _GroundColor: {r: 0.02, g: 0.022, b: 0.028, a: 1}
-    - _HorizonColor: {r: 0.07, g: 0.085, b: 0.115, a: 1}
-    - _MoonColor: {r: 1.1, g: 1.2, b: 1.5, a: 1}
+    - _GroundColor: {r: 0.015, g: 0.017, b: 0.022, a: 1}
+    - _HorizonColor: {r: 0.05, g: 0.06, b: 0.08, a: 1}
+    - _MoonColor: {r: 0.9, g: 1, b: 1.25, a: 1}
     - _MoonDirection: {r: 0.409576, g: 0.5735764, b: -0.7094065, a: 0}
-    - _ZenithColor: {r: 0.02, g: 0.03, b: 0.07, a: 1}
+    - _ZenithColor: {r: 0.012, g: 0.018, b: 0.04, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

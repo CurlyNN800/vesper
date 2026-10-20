@@ -16,8 +16,20 @@ namespace Vesper.Atmosphere
         private static readonly int MoonSizeId = Shader.PropertyToID("_MoonSize");
         private static readonly int MoonDirectionId = Shader.PropertyToID("_MoonDirection");
 
+        private static readonly int GroundFogColorId = Shader.PropertyToID("_VesperGroundFogColor");
+        private static readonly int GroundFogId = Shader.PropertyToID("_VesperGroundFog");
+
+        public static void ApplyGlobals(in AtmosphereValues v)
+        {
+            var mist = v.fogColor * 1.7f + v.ambientSky * 0.25f;
+            mist.a = 1f;
+            Shader.SetGlobalColor(GroundFogColorId, mist);
+            Shader.SetGlobalFloat(GroundFogId, v.groundFog);
+        }
+
         public static void ApplyRender(in AtmosphereValues v, Material sky, Light moon, Texture reflection)
         {
+            ApplyGlobals(v);
             RenderSettings.fog = v.fogDensity > 0f;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = v.fogColor;

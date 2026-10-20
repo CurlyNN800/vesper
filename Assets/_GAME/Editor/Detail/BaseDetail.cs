@@ -31,7 +31,7 @@ namespace Vesper.Detail
         public static void Build(Scene scene, LevelLayout layout, GrayboxDetailSettings settings)
         {
             var root = GrayboxKit.BeginRoot(scene, RootName);
-            var pose = layout.Evaluate(layout.baseTrack, 0f);
+            var pose = layout.Evaluate(layout.baseTrack, layout.BaseHangarStart);
             var c = new Context
             {
                 origin = pose.position,
@@ -52,8 +52,12 @@ namespace Vesper.Detail
             BuildClutter(c, settings.density);
 
             GrayboxKit.Progress(Title, "Meshes", 0.9f);
-            DetailKit.Emit(root.transform, "Props", c.mesh, false);
-            GrayboxKit.MarkStatic(root);
+            var props = DetailKit.Emit(root.transform, "Props", c.mesh, false);
+            GrayboxKit.MarkStatic(props);
+            GrayboxKit.MarkStatic(c.colliders.gameObject);
+
+            GrayboxKit.Progress(Title, "Approach", 0.95f);
+            BaseApproachDetail.Build(root.transform, scene, layout, settings);
             GrayboxKit.EndRoot(scene, root);
         }
 
@@ -175,10 +179,10 @@ namespace Vesper.Detail
             Crate(c, -5.1f, 37f, cube, 0f);
             Crate(c, -5.1f, 37f, new Vector3(1f, 0.7f, 1f), -15f, 1.2f);
 
-            Barrel(c, -4.6f, 39f);
-            Barrel(c, -3.9f, 39.2f);
-            Barrel(c, -4.3f, 38.4f);
-            Barrel(c, -2.9f, 37.4f, true, 80f);
+            Barrel(c, -5.1f, 39f);
+            Barrel(c, -4.4f, 39.2f);
+            Barrel(c, -4.8f, 38.4f);
+            Barrel(c, -4.5f, 36.2f, true, 80f);
 
             Crate(c, 11.2f, 3f, cube, 0f);
             Crate(c, 11.2f, 3f, new Vector3(0.8f, 0.8f, 0.8f), 30f, 1.2f);
@@ -295,7 +299,7 @@ namespace Vesper.Detail
             {
                 var x = DetailKit.Range(c.random, -5.5f, 11.5f);
                 var z = DetailKit.Range(c.random, 1f, 39.5f);
-                if (Mathf.Abs(x) < 1.6f)
+                if (Mathf.Abs(x) < GrayboxTrack.RailHalfGauge + 4.1f)
                     continue;
                 var position = c.P(x, 0f, z);
                 if (c.keepout.Blocked(position, 0.3f))
@@ -320,7 +324,7 @@ namespace Vesper.Detail
             for (var i = 0; i < 3; i++)
             {
                 var position = c.P(DetailKit.Range(c.random, -4.5f, 9f), 0.003f, DetailKit.Range(c.random, 1.5f, 6f));
-                if (Mathf.Abs(Vector3.Dot(position - c.origin, c.rotation * Vector3.right)) < 1.6f)
+                if (Mathf.Abs(Vector3.Dot(position - c.origin, c.rotation * Vector3.right)) < GrayboxTrack.RailHalfGauge + 4.4f)
                     continue;
                 c.mesh.Disc(DetailMat.Puddle, position, DetailKit.Range(c.random, 0.5f, 1.2f), DetailKit.Range(c.random, 0.4f, 0.8f),
                     DetailKit.Range(c.random, 0f, 180f), c.random.Next());

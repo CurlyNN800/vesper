@@ -1511,7 +1511,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1dcc92a22ea82e945a80b086b472c418, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  pitchLimit: 15
+  pitchMin: -21
+  pitchMax: 15
   rollLimit: 15
   maxSpeed: 30
   maxAcceleration: 120

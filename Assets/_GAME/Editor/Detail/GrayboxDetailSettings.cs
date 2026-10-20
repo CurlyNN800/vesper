@@ -40,7 +40,17 @@ namespace Vesper.Detail
         public TimeOfDayPreset basePreset;
 
         [Header("Атмосфера: поправки локаций")]
-        public LocationTuning forestTuning = LocationTuning.Outdoor;
+        public LocationTuning forestTuning = new LocationTuning
+        {
+            skyScale = 0.85f,
+            lightScale = 1f,
+            ambientScale = 1.05f,
+            fogColorScale = 1f,
+            fogDensityScale = 1.15f,
+            exposureOffset = 0f,
+            vignetteOffset = 0.05f,
+            groundFogScale = 1f
+        };
         public LocationTuning metroTuning = new LocationTuning
         {
             skyScale = 0f,
@@ -49,17 +59,19 @@ namespace Vesper.Detail
             fogColorScale = 0.4f,
             fogDensityScale = 1.8f,
             exposureOffset = -0.1f,
-            vignetteOffset = 0.1f
+            vignetteOffset = 0.1f,
+            groundFogScale = 0f
         };
         public LocationTuning baseTuning = new LocationTuning
         {
-            skyScale = 0.6f,
-            lightScale = 0f,
-            ambientScale = 1f,
-            fogColorScale = 0.5f,
-            fogDensityScale = 1.2f,
+            skyScale = 1f,
+            lightScale = 1f,
+            ambientScale = 0.9f,
+            fogColorScale = 1f,
+            fogDensityScale = 0.28f,
             exposureOffset = 0f,
-            vignetteOffset = 0.05f
+            vignetteOffset = 0.05f,
+            groundFogScale = 1f
         };
 
         public static GrayboxDetailSettings Load()
