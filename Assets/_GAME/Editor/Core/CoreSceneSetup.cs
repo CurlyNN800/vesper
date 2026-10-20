@@ -2,6 +2,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using Vesper.Detail;
 using Vesper.Graybox;
 using Vesper.Level;
 using Vesper.Platform;
@@ -64,6 +65,7 @@ namespace Vesper.EditorSetup
                     return false;
 
                 GrayboxKit.EndRoot(scene, root);
+                DetailLayer.SyncCoreScene(scene);
                 OrderBuildSettings(layout);
                 Debug.Log("[Core] Core.unity собрана.");
                 return true;

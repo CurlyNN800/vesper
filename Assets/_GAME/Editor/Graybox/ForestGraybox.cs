@@ -61,7 +61,7 @@ namespace Vesper.Graybox
             GrayboxKit.EndRoot(scene, root);
         }
 
-        private static Vector3 GroundPoint(LevelLayout layout, float s, float lateral)
+        internal static Vector3 GroundPoint(LevelLayout layout, float s, float lateral)
         {
             var segment = layout.forest;
             var pose = layout.Evaluate(segment, s);
@@ -213,7 +213,7 @@ namespace Vesper.Graybox
                 Debug.LogWarning($"[Graybox] Поставлено деревьев: {placed} из {layout.forestTreeCount}.");
         }
 
-        private static bool IsTreeExcluded(LevelLayout layout, float s, float lateral)
+        internal static bool IsTreeExcluded(LevelLayout layout, float s, float lateral)
         {
             var abs = Mathf.Abs(lateral);
             if (s > layout.ForestBridgeStart - 12f && s < layout.ForestBridgeEnd + 12f)

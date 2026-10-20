@@ -14,29 +14,29 @@ OcclusionCullingSettings:
 RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
-  m_Fog: 0
-  m_FogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+  m_Fog: 1
+  m_FogColor: {r: 0.06, g: 0.075, b: 0.1, a: 1}
   m_FogMode: 3
-  m_FogDensity: 0.01
+  m_FogDensity: 0.02
   m_LinearFogStart: 0
   m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.212, g: 0.227, b: 0.259, a: 1}
-  m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
-  m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
+  m_AmbientSkyColor: {r: 0.28, g: 0.31, b: 0.42, a: 1}
+  m_AmbientEquatorColor: {r: 0.17, g: 0.19, b: 0.25, a: 1}
+  m_AmbientGroundColor: {r: 0.07, g: 0.075, b: 0.09, a: 1}
   m_AmbientIntensity: 1
-  m_AmbientMode: 0
+  m_AmbientMode: 1
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 10304, guid: 0000000000000000f000000000000000, type: 0}
+  m_SkyboxMaterial: {fileID: 2100000, guid: b2b34267391374c4a99ed363425ed101, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
   m_HaloTexture: {fileID: 0}
   m_SpotCookie: {fileID: 10001, guid: 0000000000000000e000000000000000, type: 0}
-  m_DefaultReflectionMode: 0
+  m_DefaultReflectionMode: 1
   m_DefaultReflectionResolution: 128
   m_ReflectionBounces: 1
-  m_ReflectionIntensity: 1
-  m_CustomReflection: {fileID: 0}
+  m_ReflectionIntensity: 0.15
+  m_CustomReflection: {fileID: 8900000, guid: 714a809647e75b344b9fc2163460d142, type: 2}
   m_Sun: {fileID: 0}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
@@ -1026,6 +1026,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Vesper.Level.DraisineSeat
   mountOnStart: 1
   fallbackCamera: {fileID: 803894169}
+  maxHeadOffset: 0.35
 --- !u!1 &976182712
 GameObject:
   m_ObjectHideFlags: 0
@@ -1116,6 +1117,64 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 976182712}
   m_Mesh: {fileID: 10206, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1004583499
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1004583501}
+  - component: {fileID: 1004583500}
+  m_Layer: 0
+  m_Name: Atmosphere
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1004583500
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1004583499}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d98190d3d1ab5174ebe3e5e0b5de4500, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Atmosphere.TimeOfDayController
+  dusk: {fileID: 11400000, guid: 4df3492989a855944ace1571f9dd34de, type: 2}
+  night: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
+  deadHour: {fileID: 11400000, guid: 8a46006602ded1b4f88a183c0fad2407, type: 2}
+  startPreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
+  skyMaterial: {fileID: 2100000, guid: b2b34267391374c4a99ed363425ed101, type: 2}
+  reflection: {fileID: 8900000, guid: 714a809647e75b344b9fc2163460d142, type: 2}
+  blendSeconds: 6
+  blinkFadeOut: 0.4
+  blinkHold: 0.3
+  blinkFadeIn: 0.8
+  duskKey: 98
+  nightKey: 99
+  deadHourKey: 100
+  showHint: 1
+--- !u!4 &1004583501
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1004583499}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1099624557
 GameObject:
   m_ObjectHideFlags: 0
@@ -1691,6 +1750,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Vesper.Debugging.DraisineDebugMover
   layout: {fileID: 11400000, guid: 4abb37c9731525141a3cdebecd692343, type: 2}
   maxSpeed: 8
+  startSpeed: 3
   speedStep: 1
   acceleration: 1.5
   brakeDeceleration: 4
@@ -1778,3 +1838,4 @@ SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 215145589}
+  - {fileID: 1004583501}

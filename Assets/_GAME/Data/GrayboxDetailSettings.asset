@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 833f1cfc5ef88234692aad24d029103a, type: 3}
+  m_Name: GrayboxDetailSettings
+  m_EditorClassIdentifier: Assembly-CSharp-Editor::Vesper.Detail.GrayboxDetailSettings
+  buildDetails: 1
+  forest: 1
+  metro: 1
+  baseDetails: 1
+  buildAtmosphere: 1
+  texturedMaterials: 1
+  seed: 4242
+  density: 1
+  textureSize: 512
+  stationName: "\u0417\u0410\u0420\u0415\u0427\u041D\u0410\u042F"
+  lampSpacing: 20
+  lampLightRatio: 1
+  flickerChance: 0.2
+  lampRange: 10
+  lampIntensity: 4
+  corePreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
+  forestPreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
+  metroPreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
+  basePreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
+  forestTuning:
+    skyScale: 1
+    lightScale: 1
+    ambientScale: 1
+    fogColorScale: 1
+    fogDensityScale: 1
+    exposureOffset: 0
+    vignetteOffset: 0
+  metroTuning:
+    skyScale: 0
+    lightScale: 0
+    ambientScale: 0.6
+    fogColorScale: 0.4
+    fogDensityScale: 1.8
+    exposureOffset: -0.1
+    vignetteOffset: 0.1
+  baseTuning:
+    skyScale: 0.6
+    lightScale: 0
+    ambientScale: 1
+    fogColorScale: 0.5
+    fogDensityScale: 1.2
+    exposureOffset: 0
+    vignetteOffset: 0.05

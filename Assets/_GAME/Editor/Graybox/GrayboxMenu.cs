@@ -3,6 +3,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Vesper.Detail;
 using Vesper.Level;
 
 namespace Vesper.Graybox
@@ -32,6 +33,10 @@ namespace Vesper.Graybox
                 ForestGraybox.Build(scenes[0], layout);
                 MetroGraybox.Build(scenes[1], layout);
                 BaseGraybox.Build(scenes[2], layout);
+                DetailLayer.Apply(scenes[0], layout);
+                DetailLayer.Apply(scenes[1], layout);
+                DetailLayer.Apply(scenes[2], layout);
+                DetailLayer.SyncCore();
                 SceneManager.SetActiveScene(scenes[0]);
             });
         }
@@ -66,7 +71,12 @@ namespace Vesper.Graybox
             if (!GrayboxKit.PrepareScenes(sceneName))
                 return;
 
-            Run($"Build {sceneName} Graybox", layout => build(GrayboxKit.OpenScene(sceneName, false), layout));
+            Run($"Build {sceneName} Graybox", layout =>
+            {
+                var scene = GrayboxKit.OpenScene(sceneName, false);
+                build(scene, layout);
+                DetailLayer.Apply(scene, layout);
+            });
         }
 
         private static void Run(string label, Action<LevelLayout> action)
