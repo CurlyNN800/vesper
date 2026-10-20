@@ -1,0 +1,286 @@
+using System;
+using System.Collections;
+using System.Threading;
+using System.Threading.Tasks;
+using Futurift;
+using Futurift.DataSenders;
+using Futurift.Options;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Vesper.Platform
+{
+    public class FuturiftOutput : MonoBehaviour, IPlatformOutput
+    {
+        public const float OfficialPitchMin = -15f;
+        public const float OfficialPitchMax = 21f;
+        public const float OfficialRollLimit = 18f;
+
+        [Header("Подключение (UDP)")]
+        [SerializeField] private string ip = "127.0.0.1";
+        [SerializeField, Range(1, 65535)] private int port = 6065;
+        [Tooltip("Период отправки пакетов, мс. Официально 100")]
+        [SerializeField, Range(20, 1000)] private int intervalMs = 100;
+
+        [Header("Пределы на платформе, градусы (не шире официальных)")]
+        [SerializeField, Range(OfficialPitchMin, 0f)] private float pitchMin = OfficialPitchMin;
+        [SerializeField, Range(0f, OfficialPitchMax)] private float pitchMax = OfficialPitchMax;
+        [SerializeField, Range(0f, OfficialRollLimit)] private float rollLimit = OfficialRollLimit;
+
+        [Header("Динамика")]
+        [Tooltip("Максимальная скорость изменения наклона, °/с")]
+        [SerializeField, Min(0.5f)] private float maxRate = 20f;
+        [Tooltip("Скорость возврата в ноль при выключении и аварийном выравнивании, °/с")]
+        [SerializeField, Min(0.5f)] private float returnRate = 10f;
+        [Tooltip("Сколько секунд слать 0/0 после возврата, прежде чем остановить отправку")]
+        [SerializeField, Min(0f)] private float zeroHoldSeconds = 1f;
+
+        [Header("Направление (игра: + нос вверх, + крен вправо)")]
+        [Tooltip("По SimpleController из плагина: у FutuRift + тангаж = вперёд (нос вниз). Проверить тестовым свипом")]
+        [SerializeField] private bool invertPitch = true;
+        [Tooltip("По SimpleController из плагина: у FutuRift + крен = влево. Проверить тестовым свипом")]
+        [SerializeField] private bool invertRoll = true;
+
+        [Header("Аварийное выравнивание")]
+        [Tooltip("Нажатие — плавно в 0/0 и игнорировать игру. Повторное нажатие — вернуть управление")]
+        [SerializeField] private Key levelKey = Key.Home;
+
+        [Header("Тестовый свип")]
+        [SerializeField, Range(0.5f, 6f)] private float sweepAmplitude = 3f;
+        [SerializeField, Range(0.5f, 10f)] private float sweepRate = 2f;
+        [SerializeField, Min(0f)] private float sweepHold = 1.5f;
+
+        [Header("Индикатор")]
+        [SerializeField] private bool showOverlay = true;
+
+        private FutuRiftController controller;
+        private float requestedPitch;
+        private float requestedRoll;
+        private float sentPitch;
+        private float sentRoll;
+        private bool leveling;
+        private bool quitting;
+        private Coroutine sweep;
+        private string sweepStep;
+        private string status = "выключен";
+        private GUIStyle style;
+
+        public bool IsRunning => controller != null;
+        public bool IsLeveling => leveling;
+        public float SentPitch => sentPitch;
+        public float SentRoll => sentRoll;
+
+        public void SetTargetTilt(float pitchDegrees, float rollDegrees)
+        {
+            if (!float.IsFinite(pitchDegrees) || !float.IsFinite(rollDegrees))
+                return;
+            requestedPitch = pitchDegrees;
+            requestedRoll = rollDegrees;
+        }
+
+        public void ReturnToLevel(bool level)
+        {
+            leveling = level;
+            if (level && sweep != null)
+                StopSweep();
+            Debug.Log(level ? "[Futurift] Аварийное выравнивание: плавно в 0/0, команды игры игнорируются." : "[Futurift] Управление возвращено игре.", this);
+        }
+
+        [ContextMenu("Test Sweep (lab)")]
+        public void StartTestSweep()
+        {
+            if (!Application.isPlaying || !IsRunning)
+            {
+                Debug.LogWarning("[Futurift] Тестовый свип работает только в Play при включённом FuturiftOutput.", this);
+                return;
+            }
+
+            leveling = false;
+            if (sweep != null)
+                StopCoroutine(sweep);
+            sweep = StartCoroutine(SweepRoutine());
+        }
+
+        [ContextMenu("Stop Test Sweep")]
+        public void StopTestSweep() => StopSweep();
+
+        private void StopSweep()
+        {
+            if (sweep != null)
+                StopCoroutine(sweep);
+            sweep = null;
+            sweepStep = null;
+        }
+
+        private void OnEnable()
+        {
+            quitting = false;
+            Application.quitting += OnQuitting;
+            try
+            {
+                var sender = new UdpPortSender(new UdpOptions { ip = ip, port = port });
+                controller = new FutuRiftController(sender, new FutuRiftOptions { interval = intervalMs });
+                controller.Pitch = 0f;
+                controller.Roll = 0f;
+                sentPitch = 0f;
+                sentRoll = 0f;
+                controller.Start();
+                status = $"UDP {ip}:{port}, {intervalMs} мс";
+                Debug.Log($"[Futurift] Отправка запущена: {status}. Аварийное выравнивание — {levelKey}.", this);
+            }
+            catch (Exception e)
+            {
+                controller = null;
+                status = "ошибка: " + e.Message;
+                Debug.LogError($"[Futurift] Не удалось запустить отправку на {ip}:{port}: {e.Message}", this);
+                enabled = false;
+            }
+        }
+
+        private void OnDisable()
+        {
+            Application.quitting -= OnQuitting;
+            StopSweep();
+            if (controller == null)
+                return;
+
+            var blocking = quitting && !Application.isEditor;
+            ShutDown(controller, sentPitch, sentRoll, returnRate, zeroHoldSeconds, blocking);
+            controller = null;
+            status = "выключен";
+        }
+
+        private void OnApplicationQuit() => quitting = true;
+
+        private void OnQuitting() => quitting = true;
+
+        private void Update()
+        {
+            var keyboard = Keyboard.current;
+            if (keyboard != null && levelKey != Key.None && keyboard[levelKey].wasPressedThisFrame)
+                ReturnToLevel(!leveling);
+
+            if (controller == null)
+                return;
+
+            float targetPitch;
+            float targetRoll;
+            float rate;
+            if (leveling)
+            {
+                targetPitch = 0f;
+                targetRoll = 0f;
+                rate = returnRate;
+            }
+            else if (sweep != null)
+            {
+                targetPitch = sweepPitch;
+                targetRoll = sweepRoll;
+                rate = Mathf.Min(maxRate, sweepRate);
+            }
+            else
+            {
+                targetPitch = requestedPitch;
+                targetRoll = requestedRoll;
+                rate = maxRate;
+            }
+
+            var platform = ToPlatform(targetPitch, targetRoll);
+            var step = rate * Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            sentPitch = Mathf.MoveTowards(sentPitch, platform.x, step);
+            sentRoll = Mathf.MoveTowards(sentRoll, platform.y, step);
+            controller.Pitch = sentPitch;
+            controller.Roll = sentRoll;
+        }
+
+        private Vector2 ToPlatform(float gamePitch, float gameRoll)
+        {
+            var pitch = Mathf.Clamp(invertPitch ? -gamePitch : gamePitch, Mathf.Max(pitchMin, OfficialPitchMin), Mathf.Min(pitchMax, OfficialPitchMax));
+            var limit = Mathf.Min(rollLimit, OfficialRollLimit);
+            var roll = Mathf.Clamp(invertRoll ? -gameRoll : gameRoll, -limit, limit);
+            return new Vector2(pitch, roll);
+        }
+
+        private float sweepPitch;
+        private float sweepRoll;
+
+        private IEnumerator SweepRoutine()
+        {
+            var a = sweepAmplitude;
+            var steps = new[]
+            {
+                ("тангаж вперёд (нос вниз)", -a, 0f),
+                ("тангаж в ноль", 0f, 0f),
+                ("крен влево", 0f, -a),
+                ("крен вправо", 0f, a),
+                ("крен в ноль", 0f, 0f)
+            };
+
+            Debug.Log($"[Futurift] Тестовый свип: ±{a:0.#}°, {sweepRate:0.#}°/с. Аварийная остановка — {levelKey}.", this);
+            foreach (var (label, pitch, roll) in steps)
+            {
+                sweepStep = label;
+                sweepPitch = pitch;
+                sweepRoll = roll;
+                var expected = ToPlatform(pitch, roll);
+                var expectedPitch = expected.x;
+                var expectedRoll = expected.y;
+                Debug.Log($"[Futurift] Свип: {label} — в игре pitch {pitch:+0.0;-0.0;0.0}° roll {roll:+0.0;-0.0;0.0}°, на платформу pitch {expectedPitch:+0.0;-0.0;0.0}° roll {expectedRoll:+0.0;-0.0;0.0}°", this);
+
+                while (!Mathf.Approximately(sentPitch, expectedPitch) || !Mathf.Approximately(sentRoll, expectedRoll))
+                    yield return null;
+                yield return new WaitForSecondsRealtime(sweepHold);
+            }
+
+            Debug.Log("[Futurift] Тестовый свип завершён.", this);
+            sweep = null;
+            sweepStep = null;
+        }
+
+        private static void ShutDown(FutuRiftController target, float pitch, float roll, float rate, float hold, bool blocking)
+        {
+            void Run()
+            {
+                const int stepMs = 20;
+                var step = rate * stepMs / 1000f;
+                try
+                {
+                    while (Mathf.Abs(pitch) > 0.001f || Mathf.Abs(roll) > 0.001f)
+                    {
+                        pitch = Mathf.MoveTowards(pitch, 0f, step);
+                        roll = Mathf.MoveTowards(roll, 0f, step);
+                        target.Pitch = pitch;
+                        target.Roll = roll;
+                        Thread.Sleep(stepMs);
+                    }
+
+                    target.Pitch = 0f;
+                    target.Roll = 0f;
+                    Thread.Sleep(Mathf.RoundToInt(hold * 1000f));
+                }
+                finally
+                {
+                    target.Stop();
+                }
+            }
+
+            Debug.Log($"[Futurift] Возврат в 0/0 с {pitch:0.0}°/{roll:0.0}°, затем {hold:0.#} с нулей и остановка{(blocking ? " (блокирующе, выход из приложения)" : "")}.");
+            if (blocking)
+                Run();
+            else
+                Task.Run(Run);
+        }
+
+        private void OnGUI()
+        {
+            if (!showOverlay || Event.current.type != EventType.Repaint)
+                return;
+
+            style ??= new GUIStyle(GUI.skin.box) { alignment = TextAnchor.UpperLeft, fontSize = 12, wordWrap = false };
+            var mode = leveling ? "ВЫРАВНИВАНИЕ" : sweepStep != null ? $"свип: {sweepStep}" : "игра";
+            var text = $"FutuRift: {status}\nрежим: {mode}\nна платформу: pitch {sentPitch:+0.0;-0.0;0.0}°  roll {sentRoll:+0.0;-0.0;0.0}°\n{levelKey} — выровнять / вернуть";
+            var size = style.CalcSize(new GUIContent(text));
+            GUI.Box(new Rect(Screen.width - size.x - 10f, Screen.height - size.y - 10f, size.x, size.y), text, style);
+        }
+    }
+}

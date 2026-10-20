@@ -160,11 +160,15 @@ namespace Vesper.EditorSetup
             var broadcaster = platform.AddComponent<PlatformOutputBroadcaster>();
             var keyboard = platform.AddComponent<PlatformEmulatorKeyboard>();
             var emulator = GrayboxKit.Group(platform.transform, "PlatformEmulator").AddComponent<PlatformEmulator>();
+            var futuriftGo = GrayboxKit.Group(platform.transform, "FuturiftOutput");
+            var futurift = futuriftGo.AddComponent<FuturiftOutput>();
+            futuriftGo.SetActive(false);
 
             var serializedBroadcaster = new SerializedObject(broadcaster);
             var outputs = serializedBroadcaster.FindProperty("outputs");
-            outputs.arraySize = 1;
+            outputs.arraySize = 2;
             outputs.GetArrayElementAtIndex(0).objectReferenceValue = emulator;
+            outputs.GetArrayElementAtIndex(1).objectReferenceValue = futurift;
             serializedBroadcaster.ApplyModifiedPropertiesWithoutUndo();
 
             var serializedKeyboard = new SerializedObject(keyboard);

@@ -289,7 +289,7 @@ namespace Vesper.Atmosphere
                 state += $" ({blendTime / blendDuration:P0})";
             var text = $"Время суток: {state}. {duskKey}/{nightKey}/{deadHourKey} — плавно, Shift+ — через моргание";
             var size = hintStyle.CalcSize(new GUIContent(text));
-            GUI.Box(new Rect(Screen.width - size.x - 10f, 10f, size.x, size.y), text, hintStyle);
+            GUI.Box(new Rect(Screen.width - size.x - 10f, 120f, size.x, size.y), text, hintStyle);
         }
 
         private static bool WasPressed(Keyboard keyboard, Key key) => key != Key.None && keyboard[key].wasPressedThisFrame;

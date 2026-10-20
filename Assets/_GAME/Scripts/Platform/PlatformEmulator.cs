@@ -4,9 +4,12 @@ namespace Vesper.Platform
 {
     public class PlatformEmulator : MonoBehaviour, IPlatformOutput
     {
-        [Header("Пределы, ±градусы")]
-        [SerializeField, Min(0f)] private float pitchLimit = 15f;
-        [SerializeField, Min(0f)] private float rollLimit = 15f;
+        [Header("Пределы FutuRift, градусы (в системе игры: + нос вверх, + крен вправо)")]
+        [Tooltip("Наклон носом вниз. Официально платформа: +21° вперёд")]
+        [SerializeField, Range(-21f, 0f)] private float pitchMin = -21f;
+        [Tooltip("Наклон носом вверх. Официально платформа: −15° назад")]
+        [SerializeField, Range(0f, 15f)] private float pitchMax = 15f;
+        [SerializeField, Range(0f, 18f)] private float rollLimit = 18f;
 
         [Header("Динамика")]
         [SerializeField, Min(0.01f)] private float maxSpeed = 30f;
@@ -41,7 +44,8 @@ namespace Vesper.Platform
         public float CurrentRoll => roll.Current;
         public float TargetPitch => pitch.Target;
         public float TargetRoll => roll.Target;
-        public float PitchLimit => pitchLimit;
+        public float PitchMin => pitchMin;
+        public float PitchMax => pitchMax;
         public float RollLimit => rollLimit;
 
         public void SetTargetTilt(float pitchDegrees, float rollDegrees)
@@ -55,13 +59,13 @@ namespace Vesper.Platform
             requestedPitch = pitchDegrees;
             requestedRoll = rollDegrees;
 
-            bool pitchOut = Mathf.Abs(pitchDegrees) > pitchLimit;
+            bool pitchOut = pitchDegrees < pitchMin || pitchDegrees > pitchMax;
             bool rollOut = Mathf.Abs(rollDegrees) > rollLimit;
             if ((pitchOut || rollOut) && Time.unscaledTime >= nextWarningTime)
             {
                 nextWarningTime = Time.unscaledTime + warningInterval;
                 Debug.LogWarning(
-                    $"[PlatformEmulator] Наклон за пределами: pitch={pitchDegrees:0.0}° (±{pitchLimit:0.0}°), roll={rollDegrees:0.0}° (±{rollLimit:0.0}°). Значение обрезано.",
+                    $"[PlatformEmulator] Наклон за пределами: pitch={pitchDegrees:0.0}° ({pitchMin:0.#}…{pitchMax:0.#}°), roll={rollDegrees:0.0}° (±{rollLimit:0.0}°). Значение обрезано.",
                     this);
             }
         }
@@ -70,13 +74,13 @@ namespace Vesper.Platform
         {
             float dt = Time.unscaledDeltaTime;
 
-            pitch.Target = Mathf.Clamp(requestedPitch, -pitchLimit, pitchLimit);
+            pitch.Target = Mathf.Clamp(requestedPitch, pitchMin, pitchMax);
             roll.Target = Mathf.Clamp(requestedRoll, -rollLimit, rollLimit);
 
             pitch.Step(dt, maxSpeed, maxAcceleration);
             roll.Step(dt, maxSpeed, maxAcceleration);
 
-            pitch.Current = Mathf.Clamp(pitch.Current, -pitchLimit, pitchLimit);
+            pitch.Current = Mathf.Clamp(pitch.Current, pitchMin, pitchMax);
             roll.Current = Mathf.Clamp(roll.Current, -rollLimit, rollLimit);
         }
 
@@ -105,27 +109,27 @@ namespace Vesper.Platform
 
             Rect pitchView = new Rect(pitchTitle.x, pitchTitle.yMax, view, view);
             Rect rollView = new Rect(rollTitle.x, rollTitle.yMax, view, view);
-            DrawView(pitchView, -pitch.Current, -pitch.Target, pitchLimit, true);
-            DrawView(rollView, roll.Current, roll.Target, rollLimit, false);
+            DrawView(pitchView, -pitch.Current, -pitch.Target, -pitchMax, -pitchMin, true);
+            DrawView(rollView, roll.Current, roll.Target, -rollLimit, rollLimit, false);
 
-            DrawNumbers(new Rect(pitchView.x, pitchView.yMax, view, lineHeight), pitch, requestedPitch, pitchLimit);
-            DrawNumbers(new Rect(rollView.x, rollView.yMax, view, lineHeight), roll, requestedRoll, rollLimit);
+            DrawNumbers(new Rect(pitchView.x, pitchView.yMax, view, lineHeight), pitch, requestedPitch, pitchMin, pitchMax);
+            DrawNumbers(new Rect(rollView.x, rollView.yMax, view, lineHeight), roll, requestedRoll, -rollLimit, rollLimit);
 
             Rect footer = new Rect(panel.x + pad, pitchView.yMax + lineHeight * 3f, width - pad * 2f, lineHeight);
             DrawLabel(footer, $"Скорость ≤ {maxSpeed:0}°/с, ускорение ≤ {(maxAcceleration > 0f ? $"{maxAcceleration:0}°/с²" : "∞")}", HorizonColor);
         }
 
-        private void DrawNumbers(Rect line, Axis axis, float requested, float limit)
+        private void DrawNumbers(Rect line, Axis axis, float requested, float min, float max)
         {
             DrawLabel(line, $"тек.  {FormatAngle(axis.Current)}", CapsuleColor);
             line.y += line.height;
-            DrawLabel(line, $"цель {FormatAngle(axis.Target)}  (±{limit:0.#}°)", TargetColor);
+            DrawLabel(line, $"цель {FormatAngle(axis.Target)}  ({min:0.#}…{max:0.#}°)", TargetColor);
             line.y += line.height;
-            if (Mathf.Abs(requested) > limit)
+            if (requested < min || requested > max)
                 DrawLabel(line, $"запрос {FormatAngle(requested)} обрезан", WarningTextColor);
         }
 
-        private void DrawView(Rect area, float currentScreenAngle, float targetScreenAngle, float limit, bool sideView)
+        private void DrawView(Rect area, float currentScreenAngle, float targetScreenAngle, float limitA, float limitB, bool sideView)
         {
             DrawRect(area, ViewColor);
 
@@ -140,8 +144,8 @@ namespace Vesper.Platform
             DrawRect(horizon, HorizonColor);
 
             Rect limitLine = new Rect(pivot.x - size * 0.45f, pivot.y - 0.5f, size * 0.9f, 1f);
-            DrawRotated(limitLine, pivot, limit, LimitColor);
-            DrawRotated(limitLine, pivot, -limit, LimitColor);
+            DrawRotated(limitLine, pivot, limitA, LimitColor);
+            DrawRotated(limitLine, pivot, limitB, LimitColor);
 
             float bodyWidth = size * 0.6f;
             float bodyHeight = size * 0.14f;

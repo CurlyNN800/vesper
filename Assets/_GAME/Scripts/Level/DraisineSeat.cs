@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.XR.CoreUtils;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 
 namespace Vesper.Level
@@ -39,9 +40,23 @@ namespace Vesper.Level
             autoMount = mountOnStart;
         }
 
-        private void OnEnable() => Application.onBeforeRender += ClampHead;
+        private void OnEnable()
+        {
+            Application.onBeforeRender += ClampHead;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
 
-        private void OnDisable() => Application.onBeforeRender -= ClampHead;
+        private void OnDisable()
+        {
+            Application.onBeforeRender -= ClampHead;
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+        }
+
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (IsMounted)
+                DisableExtraRigs();
+        }
 
         private void Start()
         {
@@ -53,11 +68,13 @@ namespace Vesper.Level
         {
             if (!IsMounted)
             {
-                if (autoMount && Time.frameCount % 30 == 0 && FindFirstObjectByType<XROrigin>() != null)
+                if (autoMount && Time.frameCount % 30 == 0 && FindRider() != null)
                     Mount();
                 return;
             }
 
+            if (Time.frameCount % 30 == 0)
+                DisableExtraRigs();
             KeepSeated();
             ClampHead();
         }
@@ -67,7 +84,7 @@ namespace Vesper.Level
         public bool Mount(XROrigin origin)
         {
             if (origin == null)
-                origin = FindFirstObjectByType<XROrigin>();
+                origin = FindRider();
 
             if (origin == null)
             {
@@ -88,6 +105,7 @@ namespace Vesper.Level
                 cameraOffsetLocal = origin.CameraFloorOffsetObject.transform.localPosition;
             DisableLocomotion(origin);
             AttachRig();
+            DisableExtraRigs();
 
             if (fallbackCamera != null)
                 fallbackCamera.SetActive(false);
@@ -122,6 +140,29 @@ namespace Vesper.Level
 
             Debug.Log($"[DraisineSeat] {rider.name} сошёл с дрезины.", this);
             rider = null;
+        }
+
+        private XROrigin FindRider()
+        {
+            var origins = FindObjectsByType<XROrigin>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            foreach (var candidate in origins)
+            {
+                if (candidate.gameObject.scene == gameObject.scene)
+                    return candidate;
+            }
+
+            return origins.Length > 0 ? origins[0] : null;
+        }
+
+        private void DisableExtraRigs()
+        {
+            foreach (var other in FindObjectsByType<XROrigin>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (other == rider)
+                    continue;
+                Debug.LogWarning($"[DraisineSeat] Лишний XR Origin «{other.name}» в сцене {other.gameObject.scene.name} — выключен, игрок едет на дрезине.", other);
+                other.gameObject.SetActive(false);
+            }
         }
 
         private void AttachRig()
