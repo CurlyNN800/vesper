@@ -67,7 +67,7 @@ namespace Vesper.Graybox
             var metal = GrayboxKit.Mat(GrayMat.Metal);
             var hot = Vesper.EditorEnemies.MutantPrefabBuilder.Mat("Turret_Barrel", new Color(0.22f, 0.22f, 0.24f), Color.black);
             var root = GrayboxKit.Group(draisine, "Turret").transform;
-            root.localPosition = new Vector3(0.35f, 0.68f, 0.05f);
+            root.localPosition = new Vector3(0.75f, 0.68f, 0.2f);
             GrayboxKit.Cylinder(root, "Post", new Vector3(0f, 0.26f, 0f), 0.05f, 0.52f, GrayMat.Metal, false);
             GrayboxKit.Cylinder(root, "Base", new Vector3(0f, 0.02f, 0f), 0.16f, 0.04f, GrayMat.Metal, false);
 

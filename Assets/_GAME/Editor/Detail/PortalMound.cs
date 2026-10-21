@@ -23,6 +23,26 @@ namespace Vesper.Detail
 
         public static GameObject Build(Transform parent, string name, Transform portal, float direction, float groundY, System.Random random, LodCells cells, float s)
         {
+            var go = BuildSurface(parent, name, portal, direction, groundY);
+            Decorate(portal, direction, groundY, random, cells, s);
+            return go;
+        }
+
+        private static float Height(float x, float z)
+        {
+            const float halfWidth = 66f;
+            const float depth = 58f;
+            var ax = Mathf.Abs(x);
+            var top = 11.5f - 1.5f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(20f, 48f, ax));
+            var front = ax < 8.6f ? (z >= -0.5f ? 1f : 0f) : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-7f, 2.5f, z));
+            var back = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(40f, depth, z));
+            var side = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(48f, halfWidth, ax));
+            var wobble = (Mathf.PerlinNoise(x * 0.06f + 7f, z * 0.06f + 3f) - 0.5f) * 3f;
+            return Mathf.Max(0f, (top + wobble * front) * front * back * side);
+        }
+
+        public static GameObject BuildSurface(Transform parent, string name, Transform portal, float direction, float groundY)
+        {
             const float halfWidth = 66f;
             const float depth = 58f;
             const float step = 3f;
@@ -30,16 +50,6 @@ namespace Vesper.Detail
             var rows = Mathf.CeilToInt((depth + 8f) / step) + 1;
             var points = new Vector3[rows, columns];
             var origin = portal.position;
-            float Height(float x, float z)
-            {
-                var ax = Mathf.Abs(x);
-                var top = 11.5f - 1.5f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(20f, 48f, ax));
-                var front = ax < 8.6f ? (z >= -0.5f ? 1f : 0f) : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-7f, 2.5f, z));
-                var back = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(40f, depth, z));
-                var side = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(48f, halfWidth, ax));
-                var wobble = (Mathf.PerlinNoise(x * 0.06f + 7f, z * 0.06f + 3f) - 0.5f) * 3f;
-                return Mathf.Max(0f, (top + wobble * front) * front * back * side);
-            }
 
             for (var i = 0; i < rows; i++)
             {
@@ -54,7 +64,7 @@ namespace Vesper.Detail
             }
 
             var builder = new MeshBuilder(1);
-            builder.AddGrid(0, points);
+            builder.AddGrid(0, points, (i, j) => Mathf.Abs(-halfWidth + (j + 0.5f) * step) < 9.5f && -8f + i * step < 1f);
             var mesh = builder.ToMesh(name, true);
             var material = DetailMaterials.Textured(GrayMat.Ground) ?? GrayboxKit.Mat(GrayMat.Ground);
             var go = GrayboxKit.MeshObject(parent, name, origin, mesh, new[] { material }, true, false);
@@ -70,7 +80,13 @@ namespace Vesper.Detail
             var stub = DetailKit.Emit(go.transform, name + "_Stub", walls, false);
             stub.AddComponent<MeshCollider>().sharedMesh = stub.GetComponent<MeshFilter>().sharedMesh;
             GrayboxKit.MarkStatic(stub);
+            return go;
+        }
 
+        private static void Decorate(Transform portal, float direction, float groundY, System.Random random, LodCells cells, float s)
+        {
+            const float halfWidth = 66f;
+            const float depth = 58f;
             for (var k = 0; k < 70; k++)
             {
                 var x = DetailKit.Range(random, -halfWidth + 6f, halfWidth - 6f);
@@ -111,8 +127,6 @@ namespace Vesper.Detail
                 var ground = portal.TransformPoint(new Vector3(x, groundY + h, z * direction));
                 TreeKit.Grass(cells.At(s + z, x, ground).small, random, ground, DetailKit.Range(random, 0.35f, 0.8f), TreeKit.GrassTint(random));
             }
-
-            return go;
         }
     }
 }

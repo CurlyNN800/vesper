@@ -16,7 +16,7 @@ namespace Vesper.EditorSetup
 
         private const string XROriginPrefabGuid = "f6336ac4ac8b4d34bc5072418cdc62a0";
         private const string DeviceSimulatorPrefabGuid = "18ddb545287c546e19cc77dc9fbb2189";
-        private const float MoveSpeed = 1.5f;
+        private const float MoveSpeed = 3f;
 
         [MenuItem("Vesper/Setup Core", priority = 0)]
         private static void SetupMenu() => Setup();

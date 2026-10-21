@@ -81,8 +81,8 @@ namespace Vesper.Level
             {
                 new TrackLeg(60f),
                 new TrackLeg(100f, 10f, -3f),
-                new TrackLeg(70f),
-                new TrackLeg(150f, -12f, -2f),
+                new TrackLeg(100f),
+                new TrackLeg(120f, -12f, -2f),
                 new TrackLeg(20f),
                 new TrackLeg(60f),
                 new TrackLeg(40f, 0f, -0.5f)
@@ -120,9 +120,9 @@ namespace Vesper.Level
         [Header("Метро")]
         public float metroModuleLength = 10f;
         public float metroStationStart = 160f;
-        public float metroStationLength = 70f;
-        public float metroAmbushStart = 230f;
-        public float metroAmbushLength = 150f;
+        public float metroStationLength = 100f;
+        public float metroAmbushStart = 260f;
+        public float metroAmbushLength = 120f;
         public float metroDarkHourStop = 385f;
         public float metroLoopStart = 400f;
         public float metroLoopLength = 60f;

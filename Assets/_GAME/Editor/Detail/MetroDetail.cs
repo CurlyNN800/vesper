@@ -20,7 +20,7 @@ namespace Vesper.Detail
         private const float CableY = 3.9f;
         private const float LampY = 3.6f;
         private const float PlatformTop = 0.9f;
-        private const float HallRight = 9f;
+        private const float HallRight = 150f;
         private const float HallTop = 6f;
 
         private static readonly Color LampColor = new Color(1f, 0.74f, 0.45f);
@@ -348,6 +348,47 @@ namespace Vesper.Detail
                     if (lit)
                         small.Box(DetailMat.LampGlow, S(5.6f + side * 0.43f, PlatformTop + 2.9f, z), rotation, new Vector3(0.02f, 0.22f, 0.14f));
                 }
+            }
+
+            for (var i = 0; i < 6; i++)
+            {
+                var bx = 6f + i * 9f;
+                var bz = 20f + (i % 3) * 25f;
+                var yaw = rotation * Quaternion.Euler(0f, i * 37f, 0f);
+                for (var row = 0; row < 3; row++)
+                for (var k = 0; k < 7; k++)
+                {
+                    var along = (k - 3f) * 0.55f + (row % 2) * 0.27f;
+                    var p = S(bx, PlatformTop + 0.13f + row * 0.24f, bz) + yaw * new Vector3(along, 0f, 0f);
+                    mesh.Blob(DetailMat.Fabric, p, yaw * Quaternion.Euler(0f, DetailKit.Range(c.random, -8f, 8f), 0f), new Vector3(0.3f, 0.14f, 0.24f), c.random.Next(), 0.12f, 3, 6, false);
+                }
+
+                DetailKit.Collider(GrayboxKit.Group(c.root, "Colliders").transform, "Sandbags", S(bx, PlatformTop + 0.4f, bz), yaw, new Vector3(4f, 0.8f, 0.5f));
+            }
+
+            var corpse = S(9f, PlatformTop, 42f);
+            mesh.Blob(DetailMat.Fabric, corpse + Vector3.up * 0.15f, rotation * Quaternion.Euler(0f, 35f, 0f), new Vector3(0.25f, 0.15f, 0.8f), c.random.Next(), 0.25f, 4, 8);
+            mesh.Blob(DetailMat.DarkPaint, corpse + rotation * Quaternion.Euler(0f, 35f, 0f) * new Vector3(0f, 0.12f, 0.95f), rotation, new Vector3(0.12f, 0.11f, 0.13f), c.random.Next(), 0.2f, 3, 6);
+            mesh.Disc(DetailMat.Puddle, corpse + Vector3.up * 0.01f, 0.9f, 0.6f, 20f, c.random.Next());
+
+            foreach (var (dx, dz, yawDog) in new[] { (14f, 30f, 60f), (22f, 62f, -110f) })
+            {
+                var dog = S(dx, PlatformTop, dz);
+                var r = rotation * Quaternion.Euler(0f, yawDog, 0f);
+                Vector3 D(float x, float y, float z) => dog + r * new Vector3(x, y, z);
+                mesh.Cylinder(DetailMat.Paper, D(0f, 0.18f, -0.5f), D(0f, 0.2f, 0.45f), 0.03f, 0.03f, 5);
+                for (var k = 0; k < 7; k++)
+                {
+                    var z = -0.1f + k * 0.07f;
+                    mesh.Tube(DetailMat.Paper, new System.Collections.Generic.List<Vector3> { D(-0.02f, 0.2f, z), D(-0.17f, 0.12f, z), D(-0.2f, 0.02f, z + 0.02f) }, 0.012f, 3);
+                    mesh.Tube(DetailMat.Paper, new System.Collections.Generic.List<Vector3> { D(0.02f, 0.2f, z), D(0.17f, 0.12f, z), D(0.2f, 0.02f, z + 0.02f) }, 0.012f, 3);
+                }
+
+                mesh.Blob(DetailMat.Paper, D(0f, 0.14f, 0.62f), r, new Vector3(0.1f, 0.09f, 0.17f), c.random.Next(), 0.2f, 3, 6);
+                mesh.Cylinder(DetailMat.Paper, D(0.04f, 0.06f, 0.75f), D(0.04f, 0.03f, 0.88f), 0.02f, 0.015f, 4);
+                foreach (var (lx, lz) in new[] { (-0.14f, -0.42f), (0.15f, -0.38f), (-0.16f, 0.32f), (0.13f, 0.36f) })
+                    mesh.Cylinder(DetailMat.Paper, D(lx * 0.5f, 0.12f, lz), D(lx * 2.4f, 0.02f, lz + DetailKit.Range(c.random, -0.2f, 0.2f)), 0.018f, 0.014f, 4);
+                mesh.Cylinder(DetailMat.Paper, D(0f, 0.17f, -0.52f), D(0.1f, 0.05f, -0.95f), 0.015f, 0.006f, 4);
             }
 
             StationSign(c, S(-Wall + 0.03f, 2.7f, length * 0.3f), rotation * Quaternion.Euler(0f, -90f, 0f), rotation, true);

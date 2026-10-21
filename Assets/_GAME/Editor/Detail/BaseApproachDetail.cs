@@ -285,14 +285,22 @@ namespace Vesper.Detail
                 placed++;
             }
 
-            for (int i = 0, bushes = 0, target = Mathf.RoundToInt(260 * c.density); i < target * 6 && bushes < target; i++)
+            for (int i = 0, bushes = 0, target = Mathf.RoundToInt(900 * c.density); i < target * 6 && bushes < target; i++)
             {
-                var s = DetailKit.Range(c.random, c.from, layout.baseTrack.length);
-                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, MinTrackDistance, 16f);
+                var s = DetailKit.Range(c.random, c.from, layout.baseTrack.length + 40f);
+                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, MinTrackDistance, 22f);
                 var ground = Ground(c, s, lateral);
-                if (!Free(c, lateral, ground, 0.6f) || BaseGraybox.IsSnowy(c.layout, ground.y))
+                if (!Free(c, lateral, ground, 0.5f) || BaseGraybox.IsSnowy(c.layout, ground.y + 1.5f))
                     continue;
-                TreeKit.Bush(c.forest.At(s, lateral, ground).small, c.random, ground, DetailKit.Range(c.random, 0.45f, 1.1f));
+                var cell = c.forest.At(s, lateral, ground);
+                var roll = c.random.NextDouble();
+                if (roll < 0.45)
+                    TreeKit.Bush(cell.small, c.random, ground, DetailKit.Range(c.random, 0.5f, 1.3f));
+                else if (roll < 0.75)
+                    TreeKit.DeadShrub(cell.small, c.random, ground, DetailKit.Range(c.random, 0.7f, 1.5f));
+                else
+                    TreeKit.Pine(cell, ground, Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 360f), 0f), DetailKit.Range(c.random, 1.5f, 3.5f), 0.06f,
+                        DetailKit.Range(c.random, 0.5f, 1f), 2, DetailKit.Chance(c.random, 0.3f) ? DetailMat.DeadWood : DetailMat.Foliage);
                 bushes++;
             }
 

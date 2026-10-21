@@ -10,7 +10,7 @@ namespace Vesper.Graybox
         private const float AxleY = 0.3f;
         private const float AxleZ = 0.8f;
         private const float WheelRadius = 0.3f;
-        private static readonly Vector3 LeverPivot = new Vector3(0f, 1.6f, 0.25f);
+        private static readonly Vector3 LeverPivot = new Vector3(0f, 1.42f, 0.62f);
 
         public static void Build(Transform draisine)
         {
@@ -31,6 +31,15 @@ namespace Vesper.Graybox
             BuildBrake(body);
             BuildExtras(body, random);
             Emit(draisine, "Model", body, true);
+
+            var mount = GrayboxKit.Group(draisine, "LanternMount").transform;
+            mount.localPosition = new Vector3(-0.86f, 1.32f, -0.5f);
+            var bracket = new DetailMesh(Vector3.zero);
+            bracket.Cylinder(DetailMat.Rust, new Vector3(-0.9f, DeckTop, -0.5f), new Vector3(-0.9f, 1.22f, -0.5f), 0.02f, 0.02f, 6);
+            bracket.Cylinder(DetailMat.Rust, new Vector3(-0.9f, 1.22f, -0.5f), new Vector3(-0.86f, 1.22f, -0.5f), 0.015f, 0.015f, 5);
+            bracket.Cylinder(DetailMat.Metal, new Vector3(-0.86f, 1.2f, -0.5f), new Vector3(-0.86f, 1.24f, -0.5f), 0.07f, 0.07f, 10);
+            bracket.Cylinder(DetailMat.Metal, new Vector3(-0.86f, 1.24f, -0.5f), new Vector3(-0.86f, 1.3f, -0.5f), 0.075f, 0.075f, 10, false);
+            Emit(draisine, "LanternBracket", bracket, true);
 
             var leverRoot = GrayboxKit.Group(draisine, "Lever").transform;
             leverRoot.localPosition = LeverPivot;

@@ -200,7 +200,7 @@ namespace Vesper.Graybox
             var station = GrayboxKit.Frame(parent, "Station", pose.position, pose.FlatRotation).transform;
             var length = layout.metroStationLength;
             var outer = OuterHalfWidth;
-            const float hallRight = 9f;
+            const float hallRight = 150f;
             const float hallTop = 6f;
 
             GrayboxKit.BoxMinMax(station, "Floor", new Vector3(-outer, FloorTop - SlabThickness, 0f), new Vector3(hallRight + WallThickness, FloorTop, length), GrayMat.Concrete);
@@ -219,10 +219,13 @@ namespace Vesper.Graybox
 
             var column = 0;
             for (var z = 8f; z <= length - 8f; z += 9f)
-                GrayboxKit.BoxMinMax(station, $"Column_{column++}", new Vector3(5.3f, PlatformTop, z - 0.3f), new Vector3(5.9f, hallTop, z + 0.3f), GrayMat.Concrete);
+            {
+                for (var x = 5.3f; x < hallRight - 2f; x += 10f)
+                    GrayboxKit.BoxMinMax(station, $"Column_{column++}", new Vector3(x, PlatformTop, z - 0.3f), new Vector3(x + 0.6f, hallTop, z + 0.3f), GrayMat.Concrete);
+            }
 
-            GrayboxKit.Box(station, "Bench_A", new Vector3(7.8f, PlatformTop + 0.25f, 20f), new Vector3(0.6f, 0.5f, 2.2f), GrayMat.Wood);
-            GrayboxKit.Box(station, "Bench_B", new Vector3(7.8f, PlatformTop + 0.25f, 50f), new Vector3(0.6f, 0.5f, 2.2f), GrayMat.Wood);
+            GrayboxKit.Box(station, "Bench_A", new Vector3(11.8f, PlatformTop + 0.25f, 20f), new Vector3(0.6f, 0.5f, 2.2f), GrayMat.Wood);
+            GrayboxKit.Box(station, "Bench_B", new Vector3(11.8f, PlatformTop + 0.25f, 50f), new Vector3(0.6f, 0.5f, 2.2f), GrayMat.Wood);
             GrayboxKit.Box(station, "Crate", new Vector3(3.5f, PlatformTop + 0.4f, 28f), new Vector3(0.8f, 0.8f, 0.8f), GrayMat.Wood);
 
             var bodyPosition = station.TransformPoint(new Vector3(4f, PlatformTop, length * 0.5f));
@@ -234,9 +237,11 @@ namespace Vesper.Graybox
             GrayboxKit.Marker(markers, "Marker_Note", notePosition, Quaternion.LookRotation(-pose.Right));
 
             var lights = GrayboxKit.Group(parent, "Lights").transform;
+            var lightIndex = 0;
+            for (var x = 3f; x < hallRight; x += 30f)
             for (var i = 0; i < 3; i++)
-                GrayboxKit.PointLight(lights, $"StationLight_{i}", station.TransformPoint(new Vector3(3f, hallTop - 0.5f, length * (i + 1) / 4f)),
-                    16f, 3f, new Color(1f, 0.85f, 0.65f));
+                GrayboxKit.PointLight(lights, $"StationLight_{lightIndex++}", station.TransformPoint(new Vector3(x, hallTop - 0.5f, length * (i + 1) / 4f)),
+                    20f, 3f, new Color(1f, 0.85f, 0.65f));
         }
 
         private static void BuildLoopModule(Transform parent, LevelLayout layout)

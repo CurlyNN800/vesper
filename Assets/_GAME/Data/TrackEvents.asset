@@ -106,7 +106,7 @@ MonoBehaviour:
     distance: 706
     length: 12
     anchorPosition: {x: 117.66764, y: 0.42523402, z: 692.19366}
-    anchorRotation: {x: -0, y: -0.007732147, z: -0, w: 0.99997014}
+    anchorRotation: {x: -0, y: -0.0059792297, z: -0, w: 0.9999821}
     spawns: []
     manual: 0
   - id: Ambush_Forest_4
@@ -135,7 +135,7 @@ MonoBehaviour:
     kind: 7
     scene: Metro
     distance: 960
-    length: 70
+    length: 100
     anchorPosition: {x: 122.055046, y: -3, z: 940.5979}
     anchorRotation: {x: 0, y: 0.05233596, z: 0, w: 0.9986295}
     spawns: []
@@ -143,59 +143,59 @@ MonoBehaviour:
   - id: TurretPickup
     kind: 8
     scene: Metro
-    distance: 1024
+    distance: 1054
     length: 6
-    anchorPosition: {x: 129.57831, y: -3.0010571, z: 1012.20374}
-    anchorRotation: {x: -0, y: 0.050941557, z: -0, w: 0.99870163}
+    anchorPosition: {x: 132.71347, y: -3.0016482, z: 1042.0394}
+    anchorRotation: {x: -0, y: 0.050592944, z: -0, w: 0.99871933}
     spawns: []
     manual: 0
   - id: MetroAmbush
     kind: 9
     scene: Metro
-    distance: 1030
-    length: 150
-    anchorPosition: {x: 129.57831, y: -3.0010571, z: 1012.20374}
-    anchorRotation: {x: -0, y: 0.050941557, z: -0, w: 0.99870163}
+    distance: 1060
+    length: 120
+    anchorPosition: {x: 132.71347, y: -3.0016482, z: 1042.0394}
+    anchorRotation: {x: -0, y: 0.050592944, z: -0, w: 0.99871933}
     spawns:
-    - position: {x: 127.80411, y: -3, z: 995.29663}
+    - position: {x: 130.93997, y: -3, z: 1025.1323}
       rotation: {x: -0, y: 0.052335955, z: -0, w: 0.9986295}
-      distance: 1015
-      lateral: -0.0000075876
-    - position: {x: 128.8494, y: -3, z: 1005.2418}
-      rotation: {x: -0, y: 0.052335955, z: -0, w: 0.9986295}
-      distance: 1025
+      distance: 1045.0001
       lateral: 0
-    - position: {x: 119.42343, y: -3.3559923, z: 1026.0994}
-      rotation: {x: -0, y: 0.73609716, z: -0, w: 0.67687595}
-      distance: 1044.9978
-      lateral: -11.400017
-    - position: {x: 143.56068, y: -3.575821, z: 1044.4575}
-      rotation: {x: -0, y: -0.6870875, z: -0, w: 0.7265747}
-      distance: 1064.9956
-      lateral: 11.399977
-    - position: {x: 121.6205, y: -3.9094298, z: 1065.3927}
-      rotation: {x: -0, y: 0.7169106, z: -0, w: 0.69716513}
-      distance: 1084.9943
-      lateral: -11.399988
-    - position: {x: 144.69542, y: -4.29994, z: 1085.0714}
-      rotation: {x: -0, y: -0.7071068, z: -0, w: 0.7071068}
-      distance: 1104.9941
-      lateral: 11.399994
-    - position: {x: 121.620804, y: -4.690467, z: 1104.751}
-      rotation: {x: -0, y: 0.69716513, z: -0, w: 0.7169106}
-      distance: 1124.9944
-      lateral: -11.400012
-    - position: {x: 143.56116, y: -5.0241175, z: 1125.6887}
-      rotation: {x: -0, y: -0.72657466, z: -0, w: 0.68708754}
-      distance: 1144.9957
-      lateral: 11.399977
+    - position: {x: 131.98524, y: -3, z: 1035.0775}
+      rotation: {x: -0, y: 0.052335955, z: -0, w: 0.9986295}
+      distance: 1055.0001
+      lateral: -0.0000151752
+    - position: {x: 122.51523, y: -3.3859196, z: 1055.8778}
+      rotation: {x: -0, y: 0.7343226, z: -0, w: 0.6788007}
+      distance: 1074.9966
+      lateral: -11.400034
+    - position: {x: 146.49016, y: -3.711105, z: 1074.445}
+      rotation: {x: -0, y: -0.69151306, z: -0, w: 0.72236395}
+      distance: 1094.994
+      lateral: 11.400018
+    - position: {x: 124.22514, y: -4.175197, z: 1095.0326}
+      rotation: {x: -0, y: 0.71018535, z: -0, w: 0.7040147}
+      distance: 1114.9926
+      lateral: -11.400002
+    - position: {x: 146.84654, y: -4.667105, z: 1115.2301}
+      rotation: {x: -0, y: -0.716302, z: -0, w: 0.69779044}
+      distance: 1134.993
+      lateral: 11.400007
+    - position: {x: 123.19948, y: -5.0757113, z: 1134.2178}
+      rotation: {x: -0, y: 0.68518305, z: -0, w: 0.72837096}
+      distance: 1154.9949
+      lateral: -11.399992
+    - position: {x: 144.35645, y: -5.2898707, z: 1155.9474}
+      rotation: {x: -0, y: -0.74021816, z: -0, w: 0.6723668}
+      distance: 1174.9988
+      lateral: 11.399973
     manual: 0
   - id: DarkHour
     kind: 10
     scene: Metro
     distance: 1175
     length: 16
-    anchorPosition: {x: 128.8494, y: -5, z: 1164.9131}
+    anchorPosition: {x: 131.98524, y: -5, z: 1164.8035}
     anchorRotation: {x: -0, y: -0.05233596, z: -0, w: 0.9986295}
     spawns: []
     manual: 0
@@ -204,7 +204,7 @@ MonoBehaviour:
     scene: Metro
     distance: 1200
     length: 60
-    anchorPosition: {x: 127.28147, y: -5, z: 1179.8308}
+    anchorPosition: {x: 130.41731, y: -5, z: 1179.7212}
     anchorRotation: {x: -0, y: -0.05233596, z: -0, w: 0.9986295}
     spawns: []
     manual: 0
@@ -213,7 +213,7 @@ MonoBehaviour:
     scene: Metro
     distance: 1298
     length: 2
-    anchorPosition: {x: 117.03768, y: -5.496375, z: 1277.294}
+    anchorPosition: {x: 120.17352, y: -5.496375, z: 1277.1843}
     anchorRotation: {x: -0, y: -0.05233596, z: -0, w: 0.9986295}
     spawns: []
     manual: 0
@@ -222,7 +222,7 @@ MonoBehaviour:
     scene: Base
     distance: 1314.0001
     length: 2
-    anchorPosition: {x: 115.36523, y: -5.5, z: 1293.2063}
+    anchorPosition: {x: 118.50107, y: -5.5, z: 1293.0967}
     anchorRotation: {x: -0, y: -0.05233596, z: -0, w: 0.9986295}
     spawns: []
     manual: 0
@@ -231,7 +231,7 @@ MonoBehaviour:
     scene: Base
     distance: 1320
     length: 10
-    anchorPosition: {x: 114.72797, y: -5.480646, z: 1299.1724}
+    anchorPosition: {x: 117.86381, y: -5.480646, z: 1299.0627}
     anchorRotation: {x: -0, y: -0.054870974, z: -0, w: 0.9984935}
     spawns: []
     manual: 0
@@ -240,7 +240,7 @@ MonoBehaviour:
     scene: Base
     distance: 1514.5
     length: 3
-    anchorPosition: {x: 81.0063, y: 5.49275, z: 1491.0796}
+    anchorPosition: {x: 84.14214, y: 5.49275, z: 1490.97}
     anchorRotation: {x: -0, y: -0.061048545, z: -0, w: 0.99813485}
     spawns: []
     manual: 0
@@ -249,7 +249,7 @@ MonoBehaviour:
     scene: Base
     distance: 1516
     length: 1
-    anchorPosition: {x: 83.636894, y: 17.2, z: 1573.1333}
+    anchorPosition: {x: 86.772736, y: 17.2, z: 1573.0237}
     anchorRotation: {x: -0, y: 0.02617695, z: -0, w: 0.99965733}
     spawns: []
     manual: 1
@@ -258,7 +258,7 @@ MonoBehaviour:
     scene: Base
     distance: 1517
     length: 1
-    anchorPosition: {x: 99.46601, y: 16, z: 1603.8469}
+    anchorPosition: {x: 102.60185, y: 16, z: 1603.7373}
     anchorRotation: {x: -0, y: 0.7253744, z: -0, w: 0.68835455}
     spawns: []
     manual: 1
