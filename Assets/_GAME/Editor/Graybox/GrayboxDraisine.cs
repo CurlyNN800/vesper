@@ -32,6 +32,8 @@ namespace Vesper.Graybox
             GrayboxKit.Box(t, "Lever_Handle_F", new Vector3(0f, 1.6f, 1.05f), new Vector3(1f, 0.05f, 0.05f), GrayMat.Metal, false);
             GrayboxKit.Box(t, "Lever_Handle_B", new Vector3(0f, 1.6f, -0.55f), new Vector3(1f, 0.05f, 0.05f), GrayMat.Metal, false);
 
+            BuildTurret(t);
+
             var rigAnchor = GrayboxKit.Group(t, "RigAnchor").transform;
             rigAnchor.localPosition = RigAnchorLocal;
 
@@ -57,6 +59,68 @@ namespace Vesper.Graybox
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
             return mover;
+        }
+
+        private static void BuildTurret(Transform draisine)
+        {
+            var metal = GrayboxKit.Mat(GrayMat.Metal);
+            var hot = Vesper.EditorEnemies.MutantPrefabBuilder.Mat("Turret_Barrel", new Color(0.22f, 0.22f, 0.24f), Color.black);
+            var root = GrayboxKit.Group(draisine, "Turret").transform;
+            root.localPosition = new Vector3(0.35f, 0.68f, 0.05f);
+            GrayboxKit.Cylinder(root, "Post", new Vector3(0f, 0.26f, 0f), 0.05f, 0.52f, GrayMat.Metal, false);
+            GrayboxKit.Cylinder(root, "Base", new Vector3(0f, 0.02f, 0f), 0.16f, 0.04f, GrayMat.Metal, false);
+
+            var yaw = GrayboxKit.Group(root, "Yaw").transform;
+            yaw.localPosition = new Vector3(0f, 0.52f, 0f);
+            GrayboxKit.Box(yaw, "Fork", new Vector3(0f, 0.04f, 0f), new Vector3(0.22f, 0.06f, 0.1f), GrayMat.Metal, false);
+            var pitch = GrayboxKit.Group(yaw, "Pitch").transform;
+            pitch.localPosition = new Vector3(0f, 0.1f, 0f);
+            GrayboxKit.Box(pitch, "Receiver", new Vector3(0f, 0f, 0.02f), new Vector3(0.15f, 0.17f, 0.48f), GrayMat.Metal, false);
+            GrayboxKit.Box(pitch, "Ammo_Box", new Vector3(-0.13f, -0.04f, 0.05f), new Vector3(0.1f, 0.14f, 0.2f), GrayMat.Wood, false);
+            GrayboxKit.Box(pitch, "Shield", new Vector3(0f, 0.08f, 0.32f), new Vector3(0.5f, 0.32f, 0.02f), GrayMat.Metal, false);
+            var barrel = GrayboxKit.Cylinder(pitch, "Barrel", new Vector3(0f, 0.01f, 0.72f), 0.03f, 0.9f, GrayMat.Metal, false, Quaternion.Euler(90f, 0f, 0f));
+            barrel.GetComponent<MeshRenderer>().sharedMaterial = hot;
+            GrayboxKit.Cylinder(pitch, "Jacket", new Vector3(0f, 0.01f, 0.45f), 0.045f, 0.3f, GrayMat.Metal, false, Quaternion.Euler(90f, 0f, 0f));
+            var muzzle = GrayboxKit.Group(pitch, "Muzzle").transform;
+            muzzle.localPosition = new Vector3(0f, 0.01f, 1.2f);
+            GrayboxKit.Box(pitch, "Grip_Bar", new Vector3(0f, -0.05f, -0.34f), new Vector3(0.38f, 0.03f, 0.03f), GrayMat.Metal, false);
+            GrayboxKit.Box(pitch, "Grip_Arm", new Vector3(0f, -0.04f, -0.25f), new Vector3(0.03f, 0.03f, 0.2f), GrayMat.Metal, false);
+
+            Transform Handle(string name, float x)
+            {
+                var handle = GrayboxKit.Group(pitch, name).transform;
+                handle.localPosition = new Vector3(x, -0.05f, -0.36f);
+                GrayboxKit.Cylinder(handle, "Grip", new Vector3(0f, -0.06f, 0f), 0.025f, 0.13f, GrayMat.Wood, false);
+                handle.gameObject.AddComponent<BoxCollider>().size = new Vector3(0.09f, 0.18f, 0.09f);
+                var interactable = handle.gameObject.AddComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable>();
+                interactable.selectMode = UnityEngine.XR.Interaction.Toolkit.Interactables.InteractableSelectMode.Single;
+                handle.gameObject.AddComponent<Vesper.Turret.TurretHandle>();
+                return handle;
+            }
+
+            var left = Handle("Handle_L", -0.17f);
+            var right = Handle("Handle_R", 0.17f);
+
+            var flashGo = GrayboxKit.Group(muzzle, "Flash");
+            var flash = flashGo.AddComponent<Light>();
+            flash.type = LightType.Point;
+            flash.range = 7f;
+            flash.intensity = 4f;
+            flash.color = new Color(1f, 0.75f, 0.45f);
+            flash.shadows = LightShadows.None;
+
+            var tracerGo = GrayboxKit.Group(root, "Tracer");
+            var tracer = tracerGo.AddComponent<LineRenderer>();
+            tracer.useWorldSpace = true;
+            tracer.positionCount = 2;
+            tracer.startWidth = 0.025f;
+            tracer.endWidth = 0.01f;
+            tracer.sharedMaterial = GrayboxKit.Mat(GrayMat.Lamp);
+            tracer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            tracer.enabled = false;
+
+            var turret = root.gameObject.AddComponent<Vesper.Turret.DraisineTurret>();
+            turret.Setup(draisine, yaw, pitch, muzzle, left, right, barrel.GetComponent<MeshRenderer>(), flash, tracer);
         }
     }
 }

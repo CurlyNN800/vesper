@@ -1,0 +1,354 @@
+using System;
+using UnityEngine;
+using Vesper.Level;
+
+namespace Vesper.Enemies
+{
+    public class Mutant : MonoBehaviour, IDamageable
+    {
+        public enum State
+        {
+            Inactive,
+            Idle,
+            Chase,
+            Attack,
+            Dead
+        }
+
+        [Header("Здоровье")]
+        [SerializeField, Min(1f)] private float maxHealth = 60f;
+
+        [Header("Движение")]
+        [SerializeField, Min(0.1f)] private float runSpeed = 8f;
+        [SerializeField, Min(0.1f)] private float sprintSpeed = 12f;
+        [Tooltip("Дальше этого позади дрезины — бег на максимум")]
+        [SerializeField, Min(1f)] private float sprintDistance = 25f;
+        [SerializeField, Min(0.1f)] private float acceleration = 18f;
+        [SerializeField, Min(0.1f)] private float turnSpeed = 540f;
+        [SerializeField, Min(0.5f)] private float sideOffset = 1.55f;
+        [SerializeField, Min(0.1f)] private float radius = 0.35f;
+        [Tooltip("Сколько стоять на месте спавна перед рывком, с")]
+        [SerializeField] private Vector2 idleTime = new Vector2(0.4f, 1.4f);
+        [Tooltip("Если дрезина ближе — бросается сразу")]
+        [SerializeField, Min(0f)] private float aggroDistance = 30f;
+        [Tooltip("Отстал сильнее — исчезает")]
+        [SerializeField, Min(10f)] private float giveUpDistance = 90f;
+
+        [Header("Атака")]
+        [SerializeField, Min(0.1f)] private float attackRange = 1.3f;
+        [SerializeField, Min(0.1f)] private float attackInterval = 1.1f;
+        [SerializeField, Min(0f)] private float attackDamage = 10f;
+
+        [Header("Вид")]
+        [SerializeField] private Renderer body;
+        [SerializeField] private Transform visual;
+
+        private static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
+        private readonly RaycastHit[] hits = new RaycastHit[8];
+        private MaterialPropertyBlock block;
+        private Collider[] colliders;
+        private LevelLayout layout;
+        private ITrackProgress target;
+        private Transform targetTransform;
+        private State state = State.Inactive;
+        private float health;
+        private float speed;
+        private float stateTime;
+        private float idleFor;
+        private float nextAttack;
+        private float trackS = float.NaN;
+        private float side = 1f;
+        private float flash;
+        private Vector3 velocity;
+        private Vector3 lastTargetPosition;
+        private Vector3 targetVelocity;
+        private Action<Mutant> release;
+
+        public static event Action<DraisineHitInfo> HitDraisine;
+        public static event Action<Mutant> Died;
+        public static event Action<Mutant> Spawned;
+        public event Action<Mutant, float> Damaged;
+
+        public State Current => state;
+        public bool IsAlive => state != State.Dead && state != State.Inactive;
+        public float Health => health;
+        public float MaxHealth => maxHealth;
+        public int Hits { get; private set; }
+
+        private void Awake()
+        {
+            block = new MaterialPropertyBlock();
+            colliders = GetComponentsInChildren<Collider>(true);
+            if (visual == null)
+                visual = transform;
+        }
+
+        public void Spawn(Vector3 position, Quaternion rotation, LevelLayout trackLayout, ITrackProgress draisine, Action<Mutant> onRelease)
+        {
+            layout = trackLayout;
+            target = draisine;
+            targetTransform = (draisine as Component)?.transform;
+            release = onRelease;
+            transform.SetPositionAndRotation(position, Quaternion.Euler(0f, rotation.eulerAngles.y, 0f));
+            visual.localRotation = Quaternion.identity;
+            visual.localPosition = Vector3.zero;
+            health = maxHealth;
+            speed = 0f;
+            velocity = Vector3.zero;
+            trackS = float.NaN;
+            Hits = 0;
+            flash = 0f;
+            idleFor = UnityEngine.Random.Range(idleTime.x, Mathf.Max(idleTime.x, idleTime.y));
+            foreach (var c in colliders)
+                c.enabled = true;
+            if (targetTransform != null)
+                lastTargetPosition = targetTransform.position;
+            gameObject.SetActive(true);
+            SetState(State.Idle);
+            Snap();
+            Spawned?.Invoke(this);
+        }
+
+        public void Despawn()
+        {
+            if (state == State.Inactive)
+                return;
+            state = State.Inactive;
+            gameObject.SetActive(false);
+            release?.Invoke(this);
+        }
+
+        public void TakeDamage(float amount, Vector3 point, Vector3 direction)
+        {
+            if (!IsAlive || amount <= 0f)
+                return;
+            health -= amount;
+            flash = 1f;
+            Damaged?.Invoke(this, amount);
+            if (state == State.Idle)
+                SetState(State.Chase);
+            if (health > 0f)
+                return;
+
+            health = 0f;
+            SetState(State.Dead);
+            foreach (var c in colliders)
+                c.enabled = false;
+            var away = Vector3.ProjectOnPlane(direction, Vector3.up);
+            if (away.sqrMagnitude > 1e-4f)
+                transform.rotation = Quaternion.LookRotation(-away.normalized, Vector3.up);
+            Died?.Invoke(this);
+        }
+
+        private void SetState(State next)
+        {
+            state = next;
+            stateTime = 0f;
+        }
+
+        private void Update()
+        {
+            var dt = Time.deltaTime;
+            if (dt <= 0f)
+                return;
+            stateTime += dt;
+            TrackTarget(dt);
+            UpdateFlash(dt);
+
+            switch (state)
+            {
+                case State.Idle:
+                    if (stateTime >= idleFor || DistanceToTarget() < aggroDistance * 0.5f)
+                        SetState(State.Chase);
+                    break;
+                case State.Chase:
+                case State.Attack:
+                    Move(dt);
+                    break;
+                case State.Dead:
+                    var fall = Mathf.Clamp01(stateTime / 0.45f);
+                    visual.localRotation = Quaternion.Euler(-90f * fall * fall, 0f, 0f);
+                    visual.localPosition = Vector3.down * Mathf.Clamp01((stateTime - 1.5f) / 1.5f) * 1.2f;
+                    if (stateTime > 3f)
+                        Despawn();
+                    break;
+            }
+        }
+
+        private void TrackTarget(float dt)
+        {
+            if (targetTransform == null)
+                return;
+            var p = targetTransform.position;
+            targetVelocity = Vector3.Lerp(targetVelocity, (p - lastTargetPosition) / dt, 0.2f);
+            if ((p - lastTargetPosition).sqrMagnitude > 400f)
+                targetVelocity = Vector3.zero;
+            lastTargetPosition = p;
+        }
+
+        private float DistanceToTarget()
+        {
+            if (targetTransform == null)
+                return float.MaxValue;
+            var local = targetTransform.InverseTransformPoint(transform.position);
+            var dx = Mathf.Max(0f, Mathf.Abs(local.x) - 0.95f);
+            var dz = Mathf.Max(0f, Mathf.Abs(local.z) - 1.2f);
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        private void Move(float dt)
+        {
+            if (targetTransform == null || layout == null || target == null)
+                return;
+
+            var draisineS = target.GlobalDistance;
+            var index = layout.Locate(draisineS, out _);
+            trackS = layout.ProjectGlobal(index, transform.position, out var lateral, float.IsNaN(trackS) ? draisineS : trackS, float.IsNaN(trackS) ? 120f : 25f);
+            if (Mathf.Abs(lateral) > 0.3f)
+                side = Mathf.Sign(lateral);
+
+            var behind = draisineS - trackS;
+            if (Mathf.Abs(behind) > giveUpDistance)
+            {
+                Despawn();
+                return;
+            }
+
+            var distance = DistanceToTarget();
+            if (state == State.Chase && distance <= attackRange)
+                SetState(State.Attack);
+            else if (state == State.Attack && distance > attackRange * 2.5f)
+                SetState(State.Chase);
+
+            Vector3 goal;
+            if (state == State.Attack || Mathf.Abs(behind) < 4f)
+            {
+                goal = targetTransform.position + targetTransform.right * (side * sideOffset) + targetVelocity * 0.25f;
+            }
+            else if (Mathf.Abs(lateral) > sideOffset + 1f)
+            {
+                var reach = Mathf.Abs(lateral) > 4f ? 1.5f : 5f;
+                var ahead = layout.EvaluateGlobal(trackS + Mathf.Clamp(behind, -reach, reach));
+                goal = ahead.position + ahead.Right * (side * sideOffset);
+            }
+            else
+            {
+                var ahead = layout.EvaluateGlobal(trackS + Mathf.Clamp(behind, -8f, 8f));
+                goal = ahead.position + ahead.Right * (side * sideOffset);
+            }
+
+            var wanted = behind > sprintDistance ? sprintSpeed : runSpeed;
+            if (state == State.Attack)
+                wanted = Mathf.Min(sprintSpeed, targetVelocity.magnitude + 2f);
+            speed = Mathf.MoveTowards(speed, wanted, acceleration * dt);
+
+            var to = goal - transform.position;
+            to.y = 0f;
+            var dir = to.sqrMagnitude > 1e-4f ? to.normalized : transform.forward;
+            dir = Avoid(dir);
+            var step = Mathf.Min(speed * dt, to.magnitude + (state == State.Attack ? targetVelocity.magnitude * dt : 0f));
+            if (state == State.Attack && to.magnitude < 0.3f)
+                step = targetVelocity.magnitude * dt;
+            velocity = dir * (step / dt);
+            transform.position += dir * step;
+
+            var look = state == State.Attack ? Vector3.ProjectOnPlane(targetTransform.position - transform.position, Vector3.up) : dir;
+            if (look.sqrMagnitude > 1e-4f)
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(look.normalized, Vector3.up), turnSpeed * dt);
+            Snap();
+
+            if (state == State.Attack)
+            {
+                var lunge = Mathf.Clamp01(1f - (nextAttack - Time.time) / attackInterval);
+                visual.localRotation = Quaternion.Euler(Mathf.Sin(lunge * Mathf.PI) * 25f, 0f, 0f);
+                if (Time.time >= nextAttack && distance <= attackRange)
+                {
+                    nextAttack = Time.time + attackInterval;
+                    Hits++;
+                    HitDraisine?.Invoke(new DraisineHitInfo
+                    {
+                        mutant = this,
+                        position = transform.position,
+                        direction = (targetTransform.position - transform.position).normalized,
+                        damage = attackDamage,
+                        side = side
+                    });
+                }
+            }
+            else
+            {
+                visual.localRotation = Quaternion.Euler(12f * Mathf.Clamp01(speed / runSpeed), 0f, 0f);
+            }
+        }
+
+        private Vector3 Avoid(Vector3 dir)
+        {
+            var origin = transform.position + Vector3.up * 0.9f;
+            var count = Physics.SphereCastNonAlloc(origin, radius, dir, hits, 1.6f, ~0, QueryTriggerInteraction.Ignore);
+            var blocked = false;
+            for (var i = 0; i < count; i++)
+            {
+                var c = hits[i].collider;
+                if (c == null || c.transform.IsChildOf(transform) || c.GetComponentInParent<Mutant>() != null)
+                    continue;
+                if (targetTransform != null && c.transform.IsChildOf(targetTransform))
+                    continue;
+                if (hits[i].normal.y > 0.6f)
+                    continue;
+                blocked = true;
+                break;
+            }
+
+            if (!blocked)
+                return dir;
+            var sideways = Vector3.Cross(Vector3.up, dir) * -side;
+            return (dir * 0.3f + sideways).normalized;
+        }
+
+        private void Snap()
+        {
+            var origin = transform.position + Vector3.up * 1.6f;
+            var count = Physics.RaycastNonAlloc(origin, Vector3.down, hits, 5f, ~0, QueryTriggerInteraction.Ignore);
+            var best = float.MaxValue;
+            var y = float.NaN;
+            for (var i = 0; i < count; i++)
+            {
+                var c = hits[i].collider;
+                if (c == null || c.transform.IsChildOf(transform) || c.GetComponentInParent<Mutant>() != null)
+                    continue;
+                if (targetTransform != null && c.transform.IsChildOf(targetTransform))
+                    continue;
+                if (hits[i].distance < best)
+                {
+                    best = hits[i].distance;
+                    y = hits[i].point.y;
+                }
+            }
+
+            if (float.IsNaN(y))
+                return;
+            var p = transform.position;
+            p.y = Mathf.Abs(y - p.y) < 0.6f ? Mathf.MoveTowards(p.y, y, 6f * Time.deltaTime + 0.02f) : y;
+            transform.position = p;
+        }
+
+        private void UpdateFlash(float dt)
+        {
+            if (body == null)
+                return;
+            flash = Mathf.MoveTowards(flash, 0f, dt * 4f);
+            body.GetPropertyBlock(block);
+            block.SetColor(EmissionId, new Color(3f, 0.2f, 0.1f) * flash);
+            block.SetColor(BaseColorId, state == State.Dead ? new Color(0.12f, 0.08f, 0.07f) : new Color(0.32f, 0.16f, 0.13f));
+            body.SetPropertyBlock(block);
+        }
+
+        public void Setup(Renderer bodyRenderer, Transform visualRoot)
+        {
+            body = bodyRenderer;
+            visual = visualRoot;
+        }
+    }
+}

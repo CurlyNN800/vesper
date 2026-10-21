@@ -128,7 +128,7 @@ Shader "Vesper/MoonRimSimpleLit"
 
                 SurfaceData surfaceData;
                 InitializeSimpleLitSurfaceData(input.uv, surfaceData);
-                surfaceData.albedo *= input.tint.rgb;
+                surfaceData.albedo *= input.tint.rgb * 2.0h;
 
                 InputData inputData = (InputData)0;
                 inputData.positionWS = input.positionWS;

@@ -34,15 +34,15 @@ namespace Vesper.Detail
         public static void Build(Scene scene, LevelLayout layout, GrayboxDetailSettings settings)
         {
             var root = GrayboxKit.BeginRoot(scene, RootName);
-            var pose = layout.Evaluate(layout.baseTrack, layout.BaseHangarStart);
+            Frame(layout, out var framePosition, out var frameRotation);
             var c = new Context
             {
-                origin = pose.position,
-                rotation = pose.FlatRotation,
+                origin = framePosition,
+                rotation = frameRotation,
                 floor = InnerFloor,
                 yardZ0 = YardZ0(layout),
-                mesh = new DetailMesh(pose.position),
-                outside = new DetailMesh(pose.position),
+                mesh = new DetailMesh(framePosition),
+                outside = new DetailMesh(framePosition),
                 colliders = GrayboxKit.Group(root.transform, "Colliders").transform,
                 keepout = DetailKit.MarkerKeepout(scene, 1.2f),
                 random = new System.Random(settings.seed + 2)

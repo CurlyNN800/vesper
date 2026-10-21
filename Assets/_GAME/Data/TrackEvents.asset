@@ -1,0 +1,264 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 0}
+  m_Name: TrackEvents
+  m_EditorClassIdentifier: Assembly-CSharp:Vesper.Events:TrackEventList
+  events:
+  - id: Prologue
+    kind: 0
+    scene: Forest
+    distance: 0
+    length: 1
+    anchorPosition: {x: 18.849998, y: -0.3, z: 26}
+    anchorRotation: {x: -0, y: -0.7071068, z: -0, w: 0.7071068}
+    spawns: []
+    manual: 0
+  - id: HutStop
+    kind: 1
+    scene: Forest
+    distance: 94
+    length: 14
+    anchorPosition: {x: 0, y: 0, z: 104}
+    anchorRotation: {x: -0, y: -0, z: -0, w: 1}
+    spawns: []
+    manual: 0
+  - id: SwampAmbush
+    kind: 2
+    scene: Forest
+    distance: 155.99992
+    length: 74.99988
+    anchorPosition: {x: -9.95731, y: -2.0752876, z: 187.97243}
+    anchorRotation: {x: -0, y: 0.7574836, z: -0, w: 0.6528542}
+    spawns:
+    - position: {x: -9.95731, y: -2.0752876, z: 187.97243}
+      rotation: {x: -0, y: 0.7574836, z: -0, w: 0.6528542}
+      distance: 185.99992
+      lateral: -15.000011
+    - position: {x: 25.686295, y: -2.0853672, z: 195.23624}
+      rotation: {x: -0, y: -0.6417365, z: -0, w: 0.7669252}
+      distance: 198.99976
+      lateral: 19.000011
+    - position: {x: -16.200785, y: -2.3860884, z: 215.64136}
+      rotation: {x: -0, y: 0.7754957, z: -0, w: 0.63135284}
+      distance: 210.9998
+      lateral: -26.000015
+    manual: 0
+  - id: Ambush_Forest_1
+    kind: 3
+    scene: Forest
+    distance: 270
+    length: 50
+    anchorPosition: {x: 13.248297, y: 0.42620456, z: 302.54907}
+    anchorRotation: {x: -0, y: 0.80901706, z: -0, w: 0.58778524}
+    spawns:
+    - position: {x: 13.248297, y: 0.42620456, z: 302.54907}
+      rotation: {x: -0, y: 0.80901706, z: -0, w: 0.58778524}
+      distance: 300
+      lateral: -21.999998
+    manual: 0
+  - id: Bridge
+    kind: 4
+    scene: Forest
+    distance: 465
+    length: 30
+    anchorPosition: {x: 85.15935, y: 3, z: 452.67502}
+    anchorRotation: {x: -0, y: 0.15643448, z: -0, w: 0.98768836}
+    spawns: []
+    manual: 0
+  - id: Ambush_Forest_2
+    kind: 3
+    scene: Forest
+    distance: 490
+    length: 50
+    anchorPosition: {x: 117.372185, y: 3.1452699, z: 500.03888}
+    anchorRotation: {x: -0, y: -0.58778524, z: -0, w: 0.80901706}
+    spawns:
+    - position: {x: 117.372185, y: 3.1452699, z: 500.03888}
+      rotation: {x: -0, y: -0.58778524, z: -0, w: 0.80901706}
+      distance: 520
+      lateral: 16
+    manual: 0
+  - id: Ambush_Forest_3
+    kind: 3
+    scene: Forest
+    distance: 620.001
+    length: 50
+    anchorPosition: {x: 103.59873, y: -0.17245942, z: 633.05255}
+    anchorRotation: {x: -0, y: 0.73050296, z: -0, w: 0.68290955}
+    spawns:
+    - position: {x: 103.59873, y: -0.17245942, z: 633.05255}
+      rotation: {x: -0, y: 0.73050296, z: -0, w: 0.68290955}
+      distance: 650.001
+      lateral: -28.000027
+    manual: 0
+  - id: MastView
+    kind: 5
+    scene: Forest
+    distance: 706
+    length: 12
+    anchorPosition: {x: 117.66764, y: 0.42523402, z: 692.19366}
+    anchorRotation: {x: -0, y: -0.007732147, z: -0, w: 0.99997014}
+    spawns: []
+    manual: 0
+  - id: Ambush_Forest_4
+    kind: 3
+    scene: Forest
+    distance: 730
+    length: 50
+    anchorPosition: {x: 141.25357, y: -0.33067015, z: 741.96014}
+    anchorRotation: {x: -0, y: -0.7313537, z: -0, w: 0.6819984}
+    spawns:
+    - position: {x: 141.25357, y: -0.33067015, z: 741.96014}
+      rotation: {x: -0, y: -0.7313537, z: -0, w: 0.6819984}
+      distance: 760
+      lateral: 14.000006
+    manual: 0
+  - id: TunnelEntry
+    kind: 6
+    scene: Forest
+    distance: 794.99994
+    length: 6
+    anchorPosition: {x: 124.84619, y: 0, z: 775.8983}
+    anchorRotation: {x: -0, y: -0.034899496, z: -0, w: 0.99939084}
+    spawns: []
+    manual: 0
+  - id: Station
+    kind: 7
+    scene: Metro
+    distance: 960
+    length: 70
+    anchorPosition: {x: 122.055046, y: -3, z: 940.5979}
+    anchorRotation: {x: 0, y: 0.05233596, z: 0, w: 0.9986295}
+    spawns: []
+    manual: 0
+  - id: TurretPickup
+    kind: 8
+    scene: Metro
+    distance: 1024
+    length: 6
+    anchorPosition: {x: 129.57831, y: -3.0010571, z: 1012.20374}
+    anchorRotation: {x: -0, y: 0.050941557, z: -0, w: 0.99870163}
+    spawns: []
+    manual: 0
+  - id: MetroAmbush
+    kind: 9
+    scene: Metro
+    distance: 1030
+    length: 150
+    anchorPosition: {x: 129.57831, y: -3.0010571, z: 1012.20374}
+    anchorRotation: {x: -0, y: 0.050941557, z: -0, w: 0.99870163}
+    spawns:
+    - position: {x: 127.80411, y: -3, z: 995.29663}
+      rotation: {x: -0, y: 0.052335955, z: -0, w: 0.9986295}
+      distance: 1015
+      lateral: -0.0000075876
+    - position: {x: 128.8494, y: -3, z: 1005.2418}
+      rotation: {x: -0, y: 0.052335955, z: -0, w: 0.9986295}
+      distance: 1025
+      lateral: 0
+    - position: {x: 119.42343, y: -3.3559923, z: 1026.0994}
+      rotation: {x: -0, y: 0.73609716, z: -0, w: 0.67687595}
+      distance: 1044.9978
+      lateral: -11.400017
+    - position: {x: 143.56068, y: -3.575821, z: 1044.4575}
+      rotation: {x: -0, y: -0.6870875, z: -0, w: 0.7265747}
+      distance: 1064.9956
+      lateral: 11.399977
+    - position: {x: 121.6205, y: -3.9094298, z: 1065.3927}
+      rotation: {x: -0, y: 0.7169106, z: -0, w: 0.69716513}
+      distance: 1084.9943
+      lateral: -11.399988
+    - position: {x: 144.69542, y: -4.29994, z: 1085.0714}
+      rotation: {x: -0, y: -0.7071068, z: -0, w: 0.7071068}
+      distance: 1104.9941
+      lateral: 11.399994
+    - position: {x: 121.620804, y: -4.690467, z: 1104.751}
+      rotation: {x: -0, y: 0.69716513, z: -0, w: 0.7169106}
+      distance: 1124.9944
+      lateral: -11.400012
+    - position: {x: 143.56116, y: -5.0241175, z: 1125.6887}
+      rotation: {x: -0, y: -0.72657466, z: -0, w: 0.68708754}
+      distance: 1144.9957
+      lateral: 11.399977
+    manual: 0
+  - id: DarkHour
+    kind: 10
+    scene: Metro
+    distance: 1175
+    length: 16
+    anchorPosition: {x: 128.8494, y: -5, z: 1164.9131}
+    anchorRotation: {x: -0, y: -0.05233596, z: -0, w: 0.9986295}
+    spawns: []
+    manual: 0
+  - id: Loop
+    kind: 11
+    scene: Metro
+    distance: 1200
+    length: 60
+    anchorPosition: {x: 127.28147, y: -5, z: 1179.8308}
+    anchorRotation: {x: -0, y: -0.05233596, z: -0, w: 0.9986295}
+    spawns: []
+    manual: 0
+  - id: DepotGates
+    kind: 12
+    scene: Metro
+    distance: 1298
+    length: 2
+    anchorPosition: {x: 117.03768, y: -5.496375, z: 1277.294}
+    anchorRotation: {x: -0, y: -0.05233596, z: -0, w: 0.9986295}
+    spawns: []
+    manual: 0
+  - id: TunnelExit
+    kind: 13
+    scene: Base
+    distance: 1314.0001
+    length: 2
+    anchorPosition: {x: 115.36523, y: -5.5, z: 1293.2063}
+    anchorRotation: {x: -0, y: -0.05233596, z: -0, w: 0.9986295}
+    spawns: []
+    manual: 0
+  - id: BaseView
+    kind: 14
+    scene: Base
+    distance: 1320
+    length: 10
+    anchorPosition: {x: 114.72797, y: -5.480646, z: 1299.1724}
+    anchorRotation: {x: -0, y: -0.054870974, z: -0, w: 0.9984935}
+    spawns: []
+    manual: 0
+  - id: DeadEnd
+    kind: 17
+    scene: Base
+    distance: 1514.5
+    length: 3
+    anchorPosition: {x: 81.0063, y: 5.49275, z: 1491.0796}
+    anchorRotation: {x: -0, y: -0.061048545, z: -0, w: 0.99813485}
+    spawns: []
+    manual: 0
+  - id: BaseArrival
+    kind: 15
+    scene: Base
+    distance: 1516
+    length: 1
+    anchorPosition: {x: 83.636894, y: 17.2, z: 1573.1333}
+    anchorRotation: {x: -0, y: 0.02617695, z: -0, w: 0.99965733}
+    spawns: []
+    manual: 1
+  - id: Finale
+    kind: 16
+    scene: Base
+    distance: 1517
+    length: 1
+    anchorPosition: {x: 99.46601, y: 16, z: 1603.8469}
+    anchorRotation: {x: -0, y: 0.7253744, z: -0, w: 0.68835455}
+    spawns: []
+    manual: 1

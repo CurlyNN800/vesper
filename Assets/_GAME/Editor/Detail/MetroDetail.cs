@@ -214,13 +214,14 @@ namespace Vesper.Detail
                 housings.Box(DetailMat.DarkPaint, P(c, s, Wall - 0.13f, LampY), rotation, new Vector3(0.26f, 0.24f, 0.55f));
                 housings.Box(DetailMat.Metal, P(c, s, Wall - 0.13f, LampY + 0.2f), rotation, new Vector3(0.1f, 0.2f, 0.06f));
 
-                var dead = DetailMesh.Hash(c.settings.seed, index, 3) < 0.12f;
+                var loop = InLoop(c, s);
+                var dead = !loop && DetailMesh.Hash(c.settings.seed, index, 3) < 0.12f;
                 if (dead)
                     continue;
 
                 var ratio = c.settings.lampLightRatio;
-                var hasLight = Mathf.FloorToInt((index + 1) * ratio) > Mathf.FloorToInt(index * ratio);
-                var flicker = DetailMesh.Hash(c.settings.seed, index, 5) < c.settings.flickerChance;
+                var hasLight = loop || Mathf.FloorToInt((index + 1) * ratio) > Mathf.FloorToInt(index * ratio);
+                var flicker = !loop && DetailMesh.Hash(c.settings.seed, index, 5) < c.settings.flickerChance;
                 var glowCenter = P(c, s, Wall - 0.27f, LampY - 0.02f);
 
                 Light light = null;
@@ -233,13 +234,21 @@ namespace Vesper.Detail
                     lights++;
                 }
 
-                if (flicker)
+                if (flicker || loop)
                 {
                     var glow = new DetailMesh(glowCenter);
                     glow.Box(DetailMat.LampGlow, glowCenter, rotation, new Vector3(0.03f, 0.13f, 0.42f));
-                    var go = DetailKit.Emit(group, $"Lamp_{index:00}_Glow", glow, false);
-                    var flick = go.AddComponent<LampFlicker>();
-                    flick.Setup(light, go.GetComponent<MeshRenderer>(), DetailMaterials.LampGlowColor, c.settings.seed + index);
+                    var go = DetailKit.Emit(group, $"{(loop ? "LoopLamp" : "Lamp")}_{index:00}_Glow", glow, false);
+                    if (loop)
+                    {
+                        light.name = $"LoopLamp_{index:00}_Light";
+                        light.transform.SetParent(go.transform, true);
+                    }
+                    else
+                    {
+                        var flick = go.AddComponent<LampFlicker>();
+                        flick.Setup(light, go.GetComponent<MeshRenderer>(), DetailMaterials.LampGlowColor, c.settings.seed + index);
+                    }
                 }
                 else
                 {

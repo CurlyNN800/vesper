@@ -69,6 +69,13 @@ namespace Vesper.Graybox
                 GrayboxKit.MarkStatic(child.gameObject);
             }
 
+            var loopProps = t.Find("LoopModule/LoopProps");
+            if (loopProps != null)
+            {
+                foreach (var prop in loopProps.GetComponentsInChildren<Transform>(true))
+                    UnityEditor.GameObjectUtility.SetStaticEditorFlags(prop.gameObject, 0);
+            }
+
             GrayboxKit.EndRoot(scene, root);
         }
 
@@ -254,6 +261,16 @@ namespace Vesper.Graybox
                 GrayboxKit.BoxMinMax(frame, "Post_R", new Vector3(InnerHalfWidth - 0.3f, FloorTop, ring.z - 0.2f), new Vector3(InnerHalfWidth, CeilingHeight, ring.z + 0.2f), GrayMat.Marker, false);
                 GrayboxKit.BoxMinMax(frame, "Beam", new Vector3(-InnerHalfWidth, CeilingHeight - 0.3f, ring.z - 0.2f), new Vector3(InnerHalfWidth, CeilingHeight, ring.z + 0.2f), GrayMat.Marker, false);
             }
+
+            var props = GrayboxKit.Group(loop, "LoopProps").transform;
+            GrayboxKit.Box(props, "Glitch_Bench", new Vector3(-InnerHalfWidth + 0.35f, FloorTop + 0.25f, 12f), new Vector3(0.5f, 0.5f, 1.8f), GrayMat.Wood);
+            GrayboxKit.Box(props, "Glitch_Crate", new Vector3(-InnerHalfWidth + 0.45f, FloorTop + 0.4f, 38f), new Vector3(0.8f, 0.8f, 0.8f), GrayMat.Wood);
+            GrayboxKit.Cylinder(props, "Glitch_Barrel", new Vector3(InnerHalfWidth - 0.45f, FloorTop + 0.45f, 26f), 0.32f, 0.9f, GrayMat.Metal);
+            GrayboxKit.Box(props, "Glitch_Sign", new Vector3(InnerHalfWidth - 0.03f, 2.2f, 18f), new Vector3(0.04f, 0.5f, 0.9f), GrayMat.Props, false);
+            var figure = GrayboxKit.Primitive(PrimitiveType.Capsule, props, "Glitch_Figure", GrayMat.Props, false);
+            figure.transform.localPosition = new Vector3(-1.6f, FloorTop + 0.95f, length - 6f);
+            figure.transform.localScale = new Vector3(0.5f, 0.95f, 0.4f);
+            figure.GetComponent<MeshRenderer>().enabled = false;
 
             GrayboxKit.Marker(loop, "Marker_LoopStart", pose.position, pose.FlatRotation);
             GrayboxKit.Marker(loop, "Marker_LoopEnd", pose.Offset(0f, 0f, length), pose.FlatRotation);

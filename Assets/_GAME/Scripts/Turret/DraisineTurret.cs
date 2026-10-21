@@ -1,0 +1,320 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Vesper.Desktop;
+using Vesper.Enemies;
+
+namespace Vesper.Turret
+{
+    public struct TurretShot
+    {
+        public Vector3 origin;
+        public Vector3 direction;
+        public Vector3 end;
+        public Collider hit;
+        public bool damaged;
+        public int hands;
+        public float heat;
+    }
+
+    public class DraisineTurret : MonoBehaviour
+    {
+        [Header("Узлы")]
+        [SerializeField] private Transform yawPivot;
+        [SerializeField] private Transform pitchPivot;
+        [SerializeField] private Transform muzzle;
+        [SerializeField] private Transform handleLeft;
+        [SerializeField] private Transform handleRight;
+        [SerializeField] private Renderer barrel;
+        [SerializeField] private Light flashLight;
+        [SerializeField] private LineRenderer tracer;
+        [Tooltip("Корень дрезины: его коллайдеры не мешают выстрелу")]
+        [SerializeField] private Transform owner;
+
+        [Header("Наведение")]
+        [SerializeField] private Vector2 yawLimits = new Vector2(-60f, 75f);
+        [SerializeField] private Vector2 pitchLimits = new Vector2(-20f, 35f);
+        [SerializeField, Min(1f)] private float turnSpeed = 240f;
+
+        [Header("Стрельба")]
+        [SerializeField, Min(0.5f)] private float fireRate = 9f;
+        [SerializeField, Min(0f)] private float damage = 14f;
+        [SerializeField, Min(1f)] private float range = 120f;
+        [SerializeField, Min(0f)] private float spread = 0.6f;
+
+        [Header("Перегрев")]
+        [SerializeField, Min(0.001f)] private float heatPerShot = 0.045f;
+        [SerializeField, Min(0.01f)] private float coolRate = 0.3f;
+        [SerializeField, Min(0f)] private float coolDelay = 0.25f;
+        [Tooltip("После перегрева стрелять можно, когда нагрев упадёт ниже этого")]
+        [SerializeField, Range(0f, 1f)] private float recoverLevel = 0.3f;
+
+        private static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
+
+        private readonly List<Transform> hands = new List<Transform>();
+        private readonly HashSet<Transform> triggers = new HashSet<Transform>();
+        private readonly RaycastHit[] hitBuffer = new RaycastHit[16];
+        private MaterialPropertyBlock block;
+        private float yaw;
+        private float pitch;
+        private float heat;
+        private float nextShot;
+        private float lastShot;
+        private float flashUntil;
+        private bool overheated;
+        private bool desktopManned;
+
+        public static DraisineTurret Instance { get; private set; }
+
+        public event Action<TurretShot> Fired;
+        public event Action OverheatStarted;
+        public event Action OverheatEnded;
+        public event Action<float> HeatChanged;
+        public event Action<int> HandsChanged;
+
+        public float Heat => heat;
+        public bool Overheated => overheated;
+        public int HandCount => hands.Count;
+        public bool DesktopManned => desktopManned;
+        public Transform Muzzle => muzzle;
+        public bool Firing => !overheated && (triggers.Count > 0 || (desktopManned && DesktopInput.TriggerHeld));
+        public int ShotCount { get; private set; }
+
+        public void Setup(Transform draisine, Transform yawNode, Transform pitchNode, Transform muzzleNode, Transform left, Transform right, Renderer barrelRenderer, Light flash, LineRenderer line)
+        {
+            owner = draisine;
+            yawPivot = yawNode;
+            pitchPivot = pitchNode;
+            muzzle = muzzleNode;
+            handleLeft = left;
+            handleRight = right;
+            barrel = barrelRenderer;
+            flashLight = flash;
+            tracer = line;
+        }
+
+        public Transform HandleLeft => handleLeft;
+        public Transform HandleRight => handleRight;
+
+        private void Awake()
+        {
+            Instance = this;
+            block = new MaterialPropertyBlock();
+            if (owner == null)
+                owner = transform.parent != null ? transform.parent : transform;
+            if (flashLight != null)
+                flashLight.enabled = false;
+            if (tracer != null)
+                tracer.enabled = false;
+        }
+
+        private void OnEnable() => DesktopInput.TurretToggleRequested += ToggleDesktop;
+
+        private void OnDisable() => DesktopInput.TurretToggleRequested -= ToggleDesktop;
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+                Instance = null;
+        }
+
+        public void ToggleDesktop() => SetDesktopManned(!desktopManned);
+
+        public void SetDesktopManned(bool value)
+        {
+            if (desktopManned == value)
+                return;
+            desktopManned = value;
+            Debug.Log($"[Turret] Пулемёт {(value ? "взят (мышь — наведение, ЛКМ — огонь)" : "отпущен")}", this);
+            HandsChanged?.Invoke(HandCount + (value ? 1 : 0));
+        }
+
+        public void AddHand(Transform hand)
+        {
+            if (hand == null || hands.Contains(hand))
+                return;
+            hands.Add(hand);
+            HandsChanged?.Invoke(hands.Count);
+        }
+
+        public void RemoveHand(Transform hand)
+        {
+            triggers.Remove(hand);
+            if (hands.Remove(hand))
+                HandsChanged?.Invoke(hands.Count);
+        }
+
+        public void SetTrigger(Transform hand, bool pulled)
+        {
+            if (pulled && hands.Contains(hand))
+                triggers.Add(hand);
+            else
+                triggers.Remove(hand);
+        }
+
+        public void AimAt(Vector3 world) => Aim((world - yawPivot.position).normalized, Time.deltaTime);
+
+        private void Update()
+        {
+            var dt = Time.deltaTime;
+            if (dt <= 0f || yawPivot == null || pitchPivot == null)
+                return;
+
+            if (hands.Count > 0)
+                Aim(HandAim(), dt);
+            else if (desktopManned)
+                Aim(DesktopAim(), dt);
+
+            if (Firing && Time.time >= nextShot)
+                Shoot();
+
+            if (Time.time - lastShot > coolDelay && heat > 0f)
+                SetHeat(heat - coolRate * dt);
+            if (overheated && heat <= recoverLevel)
+            {
+                overheated = false;
+                OverheatEnded?.Invoke();
+            }
+
+            if (flashLight != null)
+                flashLight.enabled = Time.time < flashUntil;
+            if (tracer != null && Time.time >= flashUntil)
+                tracer.enabled = false;
+            UpdateBarrel();
+        }
+
+        private Vector3 HandAim()
+        {
+            var mid = Vector3.zero;
+            foreach (var hand in hands)
+                mid += hand.position;
+            mid /= hands.Count;
+            var grip = (handleLeft.position + handleRight.position) * 0.5f;
+            var gripLocal = pitchPivot.InverseTransformPoint(grip);
+            var away = yawPivot.position - mid;
+            var lift = Mathf.Atan2(-gripLocal.y, -gripLocal.z) * Mathf.Rad2Deg;
+            return Quaternion.AngleAxis(lift, Vector3.Cross(Vector3.up, away).normalized) * away.normalized;
+        }
+
+        private Vector3 DesktopAim()
+        {
+            var ray = DesktopInput.AimRay;
+            var point = ray.origin + ray.direction * 60f;
+            var count = Physics.RaycastNonAlloc(ray, hitBuffer, 120f, ~0, QueryTriggerInteraction.Ignore);
+            var best = float.MaxValue;
+            for (var i = 0; i < count; i++)
+            {
+                if (IsOwn(hitBuffer[i].collider) || hitBuffer[i].distance < 1.5f || hitBuffer[i].distance >= best)
+                    continue;
+                best = hitBuffer[i].distance;
+                point = hitBuffer[i].point;
+            }
+
+            return (point - yawPivot.position).normalized;
+        }
+
+        private void Aim(Vector3 worldDirection, float dt)
+        {
+            if (worldDirection.sqrMagnitude < 1e-6f)
+                return;
+            var mount = yawPivot.parent != null ? yawPivot.parent : transform;
+            var local = mount.InverseTransformDirection(worldDirection);
+            var wantYaw = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, yawLimits.x, yawLimits.y);
+            var flat = new Vector2(local.x, local.z).magnitude;
+            var wantPitch = Mathf.Clamp(Mathf.Atan2(local.y, flat) * Mathf.Rad2Deg, pitchLimits.x, pitchLimits.y);
+            yaw = Mathf.MoveTowardsAngle(yaw, wantYaw, turnSpeed * dt);
+            pitch = Mathf.MoveTowardsAngle(pitch, wantPitch, turnSpeed * dt);
+            yawPivot.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            pitchPivot.localRotation = Quaternion.Euler(-pitch, 0f, 0f);
+        }
+
+        private void Shoot()
+        {
+            nextShot = Time.time + 1f / fireRate;
+            lastShot = Time.time;
+            ShotCount++;
+
+            var origin = muzzle.position;
+            var direction = muzzle.rotation * Quaternion.Euler(UnityEngine.Random.Range(-spread, spread), UnityEngine.Random.Range(-spread, spread), 0f) * Vector3.forward;
+            var end = origin + direction * range;
+            Collider hit = null;
+            var damaged = false;
+            var count = Physics.RaycastNonAlloc(origin, direction, hitBuffer, range, ~0, QueryTriggerInteraction.Ignore);
+            var best = float.MaxValue;
+            for (var i = 0; i < count; i++)
+            {
+                if (IsOwn(hitBuffer[i].collider) || hitBuffer[i].distance >= best)
+                    continue;
+                best = hitBuffer[i].distance;
+                hit = hitBuffer[i].collider;
+                end = hitBuffer[i].point;
+            }
+
+            if (hit != null)
+            {
+                var target = hit.GetComponentInParent<IDamageable>();
+                if (target != null && target.IsAlive)
+                {
+                    target.TakeDamage(damage, end, direction);
+                    damaged = true;
+                }
+            }
+
+            flashUntil = Time.time + 0.045f;
+            if (tracer != null)
+            {
+                tracer.enabled = true;
+                tracer.SetPosition(0, origin);
+                tracer.SetPosition(1, end);
+            }
+
+            SetHeat(heat + heatPerShot);
+            Fired?.Invoke(new TurretShot
+            {
+                origin = origin,
+                direction = direction,
+                end = end,
+                hit = hit,
+                damaged = damaged,
+                hands = hands.Count + (desktopManned ? 1 : 0),
+                heat = heat
+            });
+
+            if (heat >= 1f && !overheated)
+            {
+                overheated = true;
+                triggers.Clear();
+                OverheatStarted?.Invoke();
+                Debug.Log("[Turret] Перегрев!", this);
+            }
+        }
+
+        private void SetHeat(float value)
+        {
+            var clamped = Mathf.Clamp01(value);
+            if (Mathf.Approximately(clamped, heat))
+                return;
+            heat = clamped;
+            HeatChanged?.Invoke(heat);
+        }
+
+        private void UpdateBarrel()
+        {
+            if (barrel == null)
+                return;
+            barrel.GetPropertyBlock(block);
+            var glow = heat * heat;
+            block.SetColor(EmissionId, new Color(2.5f, 0.45f, 0.1f) * glow * (overheated ? 1.6f : 1f));
+            barrel.SetPropertyBlock(block);
+        }
+
+        private bool IsOwn(Collider c)
+        {
+            if (c == null)
+                return true;
+            if (owner != null && c.transform.IsChildOf(owner))
+                return true;
+            return c.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>() != null;
+        }
+    }
+}

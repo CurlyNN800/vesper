@@ -23,7 +23,9 @@ namespace Vesper.Graybox
         Marker,
         Beacon,
         Lamp,
-        Water
+        Water,
+        Snow,
+        Path
     }
 
     internal static class GrayboxKit
@@ -63,7 +65,9 @@ namespace Vesper.Graybox
             { GrayMat.Marker, new MatSpec { color = new Color(1f, 0.15f, 0.75f), smoothness = 0.3f, instanced = true } },
             { GrayMat.Beacon, new MatSpec { color = new Color(0.6f, 0.05f, 0.04f), smoothness = 0.6f, emission = new Color(12f, 0.6f, 0.4f) } },
             { GrayMat.Lamp, new MatSpec { color = new Color(1f, 0.92f, 0.75f), smoothness = 0.5f, instanced = true, emission = new Color(4f, 3.3f, 2.4f) } },
-            { GrayMat.Water, new MatSpec { color = new Color(0.015f, 0.02f, 0.018f), smoothness = 0.92f, instanced = true } }
+            { GrayMat.Water, new MatSpec { color = new Color(0.015f, 0.02f, 0.018f), smoothness = 0.92f, instanced = true } },
+            { GrayMat.Snow, new MatSpec { color = new Color(0.82f, 0.85f, 0.9f), smoothness = 0.35f, instanced = true } },
+            { GrayMat.Path, new MatSpec { color = new Color(0.34f, 0.27f, 0.2f), smoothness = 0.08f, instanced = true } }
         };
 
         private static readonly Dictionary<GrayMat, Material> MaterialCache = new Dictionary<GrayMat, Material>();

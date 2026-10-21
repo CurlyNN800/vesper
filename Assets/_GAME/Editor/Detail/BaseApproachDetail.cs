@@ -22,6 +22,8 @@ namespace Vesper.Detail
             public ChunkedMeshes casters;
             public ChunkedMeshes small;
             public LodCells forest;
+            public Transform colliders;
+            public List<Vector3> path;
             public float density;
             public float from;
             public float to;
@@ -40,10 +42,12 @@ namespace Vesper.Detail
                 forest = new LodCells(40f),
                 density = settings.density,
                 from = layout.basePortalDistance + 3f,
-                to = layout.BaseGateDistance - 3f
+                to = layout.baseTrack.length - 2f,
+                path = BaseGraybox.PathPoints(layout)
             };
 
             var approach = GrayboxKit.Group(root, "Approach").transform;
+            c.colliders = GrayboxKit.Group(approach, "Colliders").transform;
             BuildWaterTower(c, 78f, -40f);
             foreach (var (s, l, yaw) in new[] { (45f, -28f, 20f), (88f, 25f, -15f), (122f, -36f, 70f), (160f, 31f, 5f) })
                 BuildShed(c, s, l, yaw);
@@ -51,7 +55,11 @@ namespace Vesper.Detail
                 BuildCar(c, s, l, flipped);
             BuildFences(c);
             BuildDetails(c);
+            BuildWreck(c);
+            BuildHill(c);
+            BuildPathDressing(c);
             BuildDeadForest(c);
+            BuildTrackGrass(c);
 
             var props = GrayboxKit.Group(approach, "Props").transform;
             c.casters.Emit(props, "Large", true);
@@ -59,10 +67,11 @@ namespace Vesper.Detail
             GrayboxKit.MarkStatic(props.gameObject);
             LastStats = c.forest.Emit(approach, "DeadForest", 0.3f, 0.05f);
 
+            GrayboxKit.MarkStatic(c.colliders.gameObject);
             var portal = layout.basePortalDistance;
-            var gate = layout.BaseGateDistance;
-            DetailFog.Build(approach, (s, l) => BaseGraybox.ApproachGround(layout, s, l), portal + 1f, gate - 4f, 88f,
-                s => Mathf.Clamp01((s - portal - 1f) / 12f) * Mathf.Clamp01((gate - 6f - s) / 24f));
+            var fogEnd = layout.baseTrack.length + 40f;
+            DetailFog.Build(approach, (s, l) => BaseGraybox.ApproachGround(layout, s, l), portal + 1f, fogEnd, 88f,
+                s => Mathf.Clamp01((s - portal - 1f) / 12f) * Mathf.Clamp01((fogEnd - s) / 30f));
             Debug.Log($"[Detail] Подход к базе: мёртвый лес — ячеек {LastStats.cells}, треугольников LOD0 {LastStats.lod0Triangles:N0}, LOD1 {LastStats.lod1Triangles:N0}.");
         }
 
@@ -74,7 +83,213 @@ namespace Vesper.Detail
         {
             if (Mathf.Abs(lateral) - radius < MinTrackDistance)
                 return false;
+            if (PathDistance(c, position) < radius + 1.6f)
+                return false;
             return !c.markers.Blocked(position, radius) && !c.solids.Blocked(position, radius) && !BaseGraybox.IsInsidePerimeter(c.layout, position);
+        }
+
+        private static float PathDistance(Context c, Vector3 world)
+        {
+            var best = float.MaxValue;
+            var p = new Vector2(world.x, world.z);
+            for (var i = 0; i + 1 < c.path.Count; i++)
+            {
+                var a = new Vector2(c.path[i].x, c.path[i].z);
+                var ab = new Vector2(c.path[i + 1].x, c.path[i + 1].z) - a;
+                var t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-5f, ab.sqrMagnitude));
+                best = Mathf.Min(best, (a + ab * t - p).sqrMagnitude);
+            }
+
+            return Mathf.Sqrt(best);
+        }
+
+        private static void Trunk(Context c, Vector3 ground, float radius, float height = 3f)
+        {
+            DetailKit.Trunk(c.colliders, ground, radius, height);
+        }
+
+        private static void BuildWreck(Context c)
+        {
+            var length = c.layout.baseTrack.length;
+            var end = c.layout.Evaluate(c.layout.baseTrack, length);
+            var mesh = c.casters.At(length, end.position);
+            var crater = Ground(c, length + 7f, 0f);
+            c.small.At(length, crater).Disc(DetailMat.Ash, crater + Vector3.up * 0.03f, 5.2f, 4.6f, 20f, c.random.Next(), 14);
+            for (var i = 0; i < 14; i++)
+            {
+                var s = length + DetailKit.Range(c.random, 1f, 18f);
+                var lateral = DetailKit.Range(c.random, -7f, 7f);
+                var ground = Ground(c, s, lateral);
+                var rotation = Quaternion.Euler(DetailKit.Range(c.random, -20f, 20f), DetailKit.Range(c.random, 0f, 360f), DetailKit.Range(c.random, -30f, 30f));
+                if (i % 3 == 0)
+                    mesh.Box(DetailMat.Rust, ground + Vector3.up * 0.1f, rotation, new Vector3(DetailKit.Range(c.random, 0.05f, 0.12f), 0.08f, DetailKit.Range(c.random, 0.5f, 1.6f)));
+                else
+                    mesh.Box(DetailMat.Ash, ground + Vector3.up * 0.06f, rotation, new Vector3(DetailKit.Range(c.random, 0.6f, 2.2f), 0.12f, 0.22f));
+            }
+
+            for (var i = 0; i < 10; i++)
+            {
+                var p = crater + Quaternion.Euler(0f, i * 36f + DetailKit.Range(c.random, -10f, 10f), 0f) * Vector3.forward * DetailKit.Range(c.random, 3.5f, 6.5f);
+                p.y = BaseGraybox.GroundAt(c.layout, p).y;
+                var size = DetailKit.Range(c.random, 0.2f, 0.6f);
+                c.small.At(length, p).Blob(DetailMat.Rock, p, Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 360f), 0f), new Vector3(size, size * 0.6f, size), c.random.Next(), 0.3f, 3, 6);
+            }
+
+            var stop = end.position + end.Right * 1.6f;
+            c.small.At(length, stop).Box(DetailMat.Paper, stop + Vector3.up * 1.45f + end.FlatForward * 0.84f, end.FlatRotation, new Vector3(0.38f, 0.38f, 0.005f));
+        }
+
+        private static void BuildHill(Context c)
+        {
+            var layout = c.layout;
+            var center = BaseGraybox.HillCenter(layout);
+            var plateau = BaseGraybox.PlateauY(layout);
+            var trees = 0;
+            for (int i = 0, target = Mathf.RoundToInt(80 * c.density); i < target * 20 && trees < target; i++)
+            {
+                var angle = DetailKit.Range(c.random, 0f, Mathf.PI * 2f);
+                var radius = DetailKit.Range(c.random, BaseGraybox.PlateauRadius + 3f, BaseGraybox.PlateauRadius + BaseGraybox.HillSpread * 0.85f);
+                var p = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+                var ground = BaseGraybox.GroundAt(layout, p);
+                if (ground.y < plateau - BaseGraybox.HillRise * 0.75f)
+                    continue;
+                if (BaseGraybox.IsInsidePerimeter(layout, ground) || PathDistance(c, ground) < 3.5f || c.solids.Blocked(ground, 1.4f) || c.markers.Blocked(ground, 2f))
+                    continue;
+                var snowy = BaseGraybox.IsSnowy(layout, ground.y);
+                var s = layout.baseTrack.length;
+                var cell = c.forest.At(s + radius, angle * 10f, ground);
+                var rotation = Quaternion.Euler(DetailKit.Range(c.random, -5f, 5f), DetailKit.Range(c.random, 0f, 360f), DetailKit.Range(c.random, -5f, 5f));
+                var height = DetailKit.Range(c.random, 5f, 13f);
+                var trunk = DetailKit.Range(c.random, 0.14f, 0.3f);
+                if (DetailKit.Chance(c.random, 0.55f))
+                    TreeKit.Pine(cell, ground, rotation, height, trunk, DetailKit.Range(c.random, 1.1f, 2f), c.random.Next(3, 5), DetailMat.Foliage,
+                        snowy ? TreeKit.SnowNeedles : (Color?)null);
+                else
+                    TreeKit.Dead(cell, c.random, ground, rotation, height, trunk, DetailKit.Range(c.random, 0.8f, 1.8f), DetailKit.Chance(c.random, 0.4f), false, default,
+                        snowy ? TreeKit.SnowWood : (Color?)null);
+                c.solids.Add(ground, 1.3f);
+                Trunk(c, ground, trunk + 0.05f);
+                trees++;
+            }
+
+            for (int i = 0, placed = 0, target = Mathf.RoundToInt(160 * c.density); i < target * 10 && placed < target; i++)
+            {
+                var angle = DetailKit.Range(c.random, 0f, Mathf.PI * 2f);
+                var radius = DetailKit.Range(c.random, 0f, BaseGraybox.PlateauRadius + BaseGraybox.HillSpread * 0.6f);
+                var p = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+                var ground = BaseGraybox.GroundAt(layout, p);
+                if (!BaseGraybox.IsSnowy(layout, ground.y + 0.8f) || BaseGraybox.IsInsidePerimeter(layout, ground))
+                    continue;
+                var mesh = c.forest.At(layout.baseTrack.length + radius, angle * 10f, ground).small;
+                mesh.Disc(DetailMat.Snow, ground + Vector3.up * 0.02f, DetailKit.Range(c.random, 0.8f, 2.6f), DetailKit.Range(c.random, 0.6f, 1.8f),
+                    DetailKit.Range(c.random, 0f, 180f), c.random.Next(), 11);
+                if (DetailKit.Chance(c.random, 0.35f))
+                {
+                    var size = DetailKit.Range(c.random, 0.3f, 0.9f);
+                    mesh.Blob(DetailMat.Rock, ground + Vector3.up * size * 0.15f, Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 360f), 0f), new Vector3(size, size * 0.6f, size), c.random.Next(), 0.25f, 4, 7);
+                    mesh.Blob(DetailMat.Snow, ground + Vector3.up * size * 0.5f, Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 360f), 0f), new Vector3(size * 0.85f, size * 0.25f, size * 0.85f), c.random.Next(), 0.2f, 3, 7);
+                    if (size > 0.55f)
+                        Trunk(c, ground, size * 0.7f, size);
+                }
+
+                placed++;
+            }
+
+            Debug.Log($"[Detail] Горка базы: деревьев {trees}.");
+        }
+
+        private static void BuildPathDressing(Context c)
+        {
+            var layout = c.layout;
+            for (var i = 0; i < c.path.Count; i++)
+            {
+                var p = c.path[i];
+                var next = c.path[Mathf.Min(c.path.Count - 1, i + 1)];
+                var dir = next - p;
+                dir.y = 0f;
+                if (dir.sqrMagnitude < 1e-4f)
+                    continue;
+                var side = Vector3.Cross(Vector3.up, dir.normalized);
+                var mesh = c.small.At(layout.baseTrack.length + i, p);
+                var count = c.random.Next(2, 6);
+                for (var k = 0; k < count; k++)
+                {
+                    var offset = (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, 0.55f, 3.2f);
+                    if (DetailKit.Chance(c.random, 0.12f))
+                        offset = DetailKit.Range(c.random, -0.4f, 0.4f);
+                    var at = p + side * offset + dir.normalized * DetailKit.Range(c.random, -0.5f, 0.5f);
+                    at.y = BaseGraybox.GroundAt(layout, at).y;
+                    if (BaseGraybox.IsInsidePerimeter(layout, at))
+                        continue;
+                    var snowy = BaseGraybox.IsSnowy(layout, at.y);
+                    if (snowy && DetailKit.Chance(c.random, 0.6f))
+                        continue;
+                    TreeKit.Grass(mesh, c.random, at, DetailKit.Range(c.random, 0.3f, Mathf.Abs(offset) < 0.5f ? 0.45f : 0.8f), TreeKit.GrassTint(c.random, snowy));
+                }
+
+                if (i % 9 == 0 && !BaseGraybox.IsSnowy(layout, p.y))
+                {
+                    var edge = p + side * ((i / 9) % 2 == 0 ? 1.1f : -1.1f);
+                    edge.y = BaseGraybox.GroundAt(layout, edge).y;
+                    if (!BaseGraybox.IsInsidePerimeter(layout, edge))
+                        TreeKit.Bush(mesh, c.random, edge + side * 0.8f, DetailKit.Range(c.random, 0.4f, 0.8f));
+                }
+
+                if (i % 6 == 3)
+                {
+                    var stone = p + side * DetailKit.Range(c.random, -1f, 1f) * 0.9f;
+                    stone.y = BaseGraybox.GroundAt(layout, stone).y;
+                    var size = DetailKit.Range(c.random, 0.08f, 0.22f);
+                    mesh.Blob(DetailMat.Rock, stone, Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 360f), 0f), new Vector3(size, size * 0.5f, size), c.random.Next(), 0.3f, 3, 5);
+                }
+
+                if (i % 14 == 7 && i > 10)
+                {
+                    var post = p + side * 1.4f;
+                    post.y = BaseGraybox.GroundAt(layout, post).y;
+                    if (!BaseGraybox.IsInsidePerimeter(layout, post))
+                    {
+                        var tilt = Quaternion.Euler(DetailKit.Range(c.random, -10f, 10f), 0f, DetailKit.Range(c.random, -10f, 10f));
+                        mesh.Cylinder(DetailMat.DeadWood, post - Vector3.up * 0.2f, post + tilt * Vector3.up * 1.2f, 0.06f, 0.05f, 6);
+                        Trunk(c, post, 0.08f, 1.3f);
+                    }
+                }
+            }
+        }
+
+        private static void BuildTrackGrass(Context c)
+        {
+            var layout = c.layout;
+            var placed = 0;
+            for (int i = 0, target = Mathf.RoundToInt(2600 * c.density); i < target * 3 && placed < target; i++)
+            {
+                var s = DetailKit.Range(c.random, c.from, layout.baseTrack.length + 20f);
+                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * (1.9f + 18f * Mathf.Pow((float)c.random.NextDouble(), 1.5f));
+                var ground = Ground(c, s, lateral);
+                if (BaseGraybox.IsInsidePerimeter(layout, ground) || PathDistance(c, ground) < 0.5f)
+                    continue;
+                var snowy = BaseGraybox.IsSnowy(layout, ground.y);
+                if (snowy && DetailKit.Chance(c.random, 0.7f))
+                    continue;
+                if (s > layout.baseTrack.length && Mathf.Abs(lateral) < 6f && s < layout.baseTrack.length + 13f)
+                    continue;
+                var cell = c.forest.At(s, lateral, ground);
+                TreeKit.Grass(cell.small, c.random, ground, DetailKit.Range(c.random, 0.3f, 0.8f), TreeKit.GrassTint(c.random, snowy));
+                placed++;
+            }
+
+            for (int i = 0, bushes = 0, target = Mathf.RoundToInt(260 * c.density); i < target * 6 && bushes < target; i++)
+            {
+                var s = DetailKit.Range(c.random, c.from, layout.baseTrack.length);
+                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, MinTrackDistance, 16f);
+                var ground = Ground(c, s, lateral);
+                if (!Free(c, lateral, ground, 0.6f) || BaseGraybox.IsSnowy(c.layout, ground.y))
+                    continue;
+                TreeKit.Bush(c.forest.At(s, lateral, ground).small, c.random, ground, DetailKit.Range(c.random, 0.45f, 1.1f));
+                bushes++;
+            }
+
+            Debug.Log($"[Detail] Подход к базе: травы {placed}.");
         }
 
         private static void BuildWaterTower(Context c, float s, float lateral)
@@ -223,8 +438,7 @@ namespace Vesper.Detail
 
         private static void BuildDetails(Context c)
         {
-            var gate = c.layout.BaseGateDistance;
-            var s = gate - 12f;
+            var s = c.layout.baseTrack.length - 12f;
             var lantern = Ground(c, s, -4.7f);
             if (!c.markers.Blocked(lantern, 0.8f))
                 ForestDetail.Lantern(c.small.At(s, lantern), Frame(c, s, 180f), lantern, c.solids);
@@ -265,6 +479,8 @@ namespace Vesper.Detail
                     TreeKit.Dead(cell, c.random, ground, rotation, height, DetailKit.Range(c.random, 0.12f, 0.28f), reach, DetailKit.Chance(c.random, 0.5f), true,
                         c.layout.Evaluate(c.layout.baseTrack, s).Right * Mathf.Sign(lateral));
                 c.solids.Add(ground, 1f);
+                if (Mathf.Abs(lateral) < 25f)
+                    Trunk(c, ground, 0.24f);
                 trees++;
             }
 

@@ -27,8 +27,8 @@ MonoBehaviour:
   flickerChance: 0.2
   lampRange: 10
   lampIntensity: 4
-  corePreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
-  forestPreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
+  corePreset: {fileID: 11400000, guid: 4df3492989a855944ace1571f9dd34de, type: 2}
+  forestPreset: {fileID: 11400000, guid: 4df3492989a855944ace1571f9dd34de, type: 2}
   metroPreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
   basePreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
   forestTuning:

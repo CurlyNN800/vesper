@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Splines;
 using Vesper.Atmosphere;
+using Vesper.Desktop;
 
 namespace Vesper.Level
 {
@@ -96,7 +97,13 @@ namespace Vesper.Level
 
         private void Awake() => Resolve();
 
-        private void OnEnable() => stickClick.Enable();
+        private void OnEnable()
+        {
+            stickClick.Enable();
+            DesktopInput.RightStickClicked += OnDesktopClick;
+        }
+
+        private void OnDesktopClick() => Toggle();
 
         private void OnDestroy()
         {
@@ -107,6 +114,7 @@ namespace Vesper.Level
         private void OnDisable()
         {
             stickClick.Disable();
+            DesktopInput.RightStickClicked -= OnDesktopClick;
             fog = 1f;
             AtmosphereApplier.SetFogMultiplier(1f);
         }

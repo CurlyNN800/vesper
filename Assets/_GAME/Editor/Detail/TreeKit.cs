@@ -145,11 +145,14 @@ namespace Vesper.Detail
             cell.low.Tint = tint;
             cell.small.Tint = tint;
         }
+        public static readonly Color SnowNeedles = new Color(1.45f, 1.5f, 1.58f);
+        public static readonly Color SnowWood = new Color(1.35f, 1.37f, 1.42f);
+
         public static void Pine(LodCells.Cell cell, Vector3 ground, Quaternion rotation, float height, float radius, float crown, int tiers,
-            DetailMat foliage = DetailMat.Foliage)
+            DetailMat foliage = DetailMat.Foliage, Color? needleTint = null)
         {
             Vector3 P(float y) => ground + rotation * new Vector3(0f, y, 0f);
-            var needles = foliage == DetailMat.Foliage ? FoliageTint(ground) : DeadTint(ground);
+            var needles = needleTint ?? (foliage == DetailMat.Foliage ? FoliageTint(ground) : DeadTint(ground));
             SetTint(cell, BarkTint(ground));
             cell.high.Cylinder(DetailMat.Bark, P(-0.3f), P(height * 0.85f), radius, radius * 0.35f, 6);
             cell.low.Cylinder(DetailMat.Bark, P(-0.3f), P(height * 0.35f), radius, radius * 0.6f, 4, false);
@@ -167,11 +170,11 @@ namespace Vesper.Detail
         }
 
         public static void Dead(LodCells.Cell cell, System.Random random, Vector3 ground, Quaternion rotation, float height, float radius, float reach,
-            bool broken, bool fallenTop, Vector3 fallAway = default)
+            bool broken, bool fallenTop, Vector3 fallAway = default, Color? woodTint = null)
         {
             var top = broken ? height * DetailKit.Range(random, 0.45f, 0.75f) : height;
             Vector3 P(float y) => ground + rotation * new Vector3(0f, y, 0f);
-            SetTint(cell, DeadTint(ground));
+            SetTint(cell, woodTint ?? DeadTint(ground));
             cell.high.Cylinder(DetailMat.DeadWood, P(-0.3f), P(top), radius, broken ? radius * 0.62f : radius * 0.15f, 6);
             cell.low.Cylinder(DetailMat.DeadWood, P(-0.3f), P(top), radius, radius * 0.4f, 4, false);
 
@@ -348,6 +351,60 @@ namespace Vesper.Detail
             }
 
             mesh.Tint = Color.white;
+        }
+
+        public static Color GrassTint(System.Random random, bool snowy = false)
+        {
+            if (snowy)
+                return Color.Lerp(new Color(1.05f, 0.95f, 0.7f), new Color(1.25f, 1.2f, 1.05f), (float)random.NextDouble());
+            var roll = random.NextDouble();
+            if (roll < 0.22)
+                return Color.Lerp(new Color(1.15f, 1.02f, 0.6f), new Color(1.25f, 1.1f, 0.72f), (float)random.NextDouble());
+            if (roll < 0.32)
+                return new Color(0.92f, 0.76f, 0.52f);
+            return Color.Lerp(new Color(0.72f, 0.92f, 0.55f), new Color(0.98f, 0.98f, 0.62f), (float)random.NextDouble());
+        }
+
+        public static void Grass(DetailMesh mesh, System.Random random, Vector3 ground, float size, Color tint)
+        {
+            var previous = mesh.Tint;
+            mesh.Tint = tint;
+            var blades = random.Next(5, 10);
+            for (var b = 0; b < blades; b++)
+            {
+                var yaw = DetailKit.Range(random, 0f, 360f);
+                var dir = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+                var side = Vector3.Cross(Vector3.up, dir);
+                var root = ground + Quaternion.Euler(0f, DetailKit.Range(random, 0f, 360f), 0f) * Vector3.forward * DetailKit.Range(random, 0f, 0.22f * size) - Vector3.up * 0.03f;
+                var height = size * DetailKit.Range(random, 0.45f, 1.1f);
+                var width = DetailKit.Range(random, 0.025f, 0.05f) * Mathf.Max(0.6f, size);
+                var tip = root + Vector3.up * height + dir * (height * DetailKit.Range(random, 0.1f, 0.5f));
+                mesh.Card(DetailMat.Foliage, root - side * width, root + side * width, tip, dir, 0.5f, 1.6f);
+            }
+
+            mesh.Tint = previous;
+        }
+
+        public static void Fern(DetailMesh mesh, System.Random random, Vector3 ground, float size, Color tint)
+        {
+            var previous = mesh.Tint;
+            mesh.Tint = tint;
+            var fronds = random.Next(6, 10);
+            for (var f = 0; f < fronds; f++)
+            {
+                var dir = Quaternion.Euler(0f, f * 360f / fronds + DetailKit.Range(random, -15f, 15f), 0f) * Vector3.forward;
+                var side = Vector3.Cross(Vector3.up, dir);
+                var length = size * DetailKit.Range(random, 0.7f, 1.1f);
+                var width = length * 0.16f;
+                var p0 = ground + Vector3.up * 0.04f;
+                var p1 = p0 + dir * (length * 0.5f) + Vector3.up * (length * DetailKit.Range(random, 0.35f, 0.55f));
+                var p2 = p0 + dir * length + Vector3.up * (length * DetailKit.Range(random, 0.05f, 0.2f));
+                mesh.Card(DetailMat.Foliage, p0 - side * (width * 0.25f), p0 + side * (width * 0.25f), p1, Vector3.up, 0.5f, 2.5f);
+                mesh.Card(DetailMat.Foliage, p1 - side * width, p1 + side * width, p2, Vector3.up, 0.5f, 2.5f);
+                mesh.Card(DetailMat.Foliage, p0, p1 - side * width, p1 + side * width, Vector3.up, 0.5f, 2.5f);
+            }
+
+            mesh.Tint = previous;
         }
 
         public static void Bush(DetailMesh mesh, System.Random random, Vector3 ground, float size, DetailMat mat = DetailMat.Foliage)

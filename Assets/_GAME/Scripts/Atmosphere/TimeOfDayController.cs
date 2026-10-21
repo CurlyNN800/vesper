@@ -23,6 +23,8 @@ namespace Vesper.Atmosphere
 
         [Header("Плавная смена")]
         [SerializeField, Min(0f)] private float blendSeconds = 6f;
+        [Tooltip("При смене активной локации плавно переходить на её пресет (лес — вечер, метро и база — ночь)")]
+        [SerializeField] private bool followLocationPresets = true;
 
         [Header("Моргание")]
         [SerializeField, Min(0f)] private float blinkFadeOut = 0.4f;
@@ -99,6 +101,19 @@ namespace Vesper.Atmosphere
             }, fadeOut, hold, fadeIn);
         }
 
+        public void FadeTo(float weight, float seconds)
+        {
+            if (blinkRoutine != null)
+                StopCoroutine(blinkRoutine);
+            blinkRoutine = StartCoroutine(FadeRoutine(Mathf.Clamp01(weight), seconds));
+        }
+
+        private IEnumerator FadeRoutine(float weight, float seconds)
+        {
+            yield return Fade(fadeVolume.weight, weight, seconds);
+            blinkRoutine = null;
+        }
+
         public void Blink(Action onDark, float fadeOut, float hold, float fadeIn)
         {
             if (blinkRoutine != null)
@@ -151,7 +166,21 @@ namespace Vesper.Atmosphere
                 Destroy(skyInstance);
         }
 
-        private void OnActiveSceneChanged(Scene previous, Scene next) => dirty = true;
+        public bool FollowLocationPresets
+        {
+            get => followLocationPresets;
+            set => followLocationPresets = value;
+        }
+
+        private void OnActiveSceneChanged(Scene previous, Scene next)
+        {
+            dirty = true;
+            if (!followLocationPresets)
+                return;
+            var location = LocationAtmosphere.ForScene(next);
+            if (location != null && location.DefaultPreset != null && location.DefaultPreset != target)
+                BlendTo(location.DefaultPreset);
+        }
 
         private void MarkDirty() => dirty = true;
 

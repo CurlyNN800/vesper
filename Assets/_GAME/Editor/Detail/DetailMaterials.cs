@@ -32,7 +32,8 @@ namespace Vesper.Detail
         Cloth,
         GroundFog,
         GroundFogHigh,
-        Impostor
+        Impostor,
+        Snow
     }
 
     internal static class DetailMaterials
@@ -67,6 +68,7 @@ namespace Vesper.Detail
             DetailMat.Bark => new Spec { tex = DetailTex.Bark, tint = Color.white, tiling = 1f, specular = 0.05f, smoothness = 0.15f, rim = true },
             DetailMat.DeadWood => new Spec { tex = DetailTex.Bark, tint = new Color(0.8f, 0.78f, 0.74f), tiling = 1f, specular = 0.05f, smoothness = 0.2f, rim = true },
             DetailMat.Foliage => new Spec { tex = DetailTex.Foliage, tint = Color.white, tiling = 0.6f, specular = 0.05f, smoothness = 0.2f, rim = true },
+            DetailMat.Snow => new Spec { tex = DetailTex.Concrete, tint = new Color(1.6f, 1.65f, 1.75f), tiling = 0.4f, specular = 0.15f, smoothness = 0.4f },
             DetailMat.Impostor => new Spec { tex = DetailTex.Foliage, tint = new Color(0.42f, 0.47f, 0.45f), tiling = 0.5f, specular = 0.01f, smoothness = 0.05f, rim = true },
             DetailMat.Rock => new Spec { tex = DetailTex.Rock, tint = Color.white, tiling = 0.5f, specular = 0.08f, smoothness = 0.2f },
             DetailMat.Dirt => new Spec { tex = DetailTex.Dirt, tint = Color.white, tiling = 0.5f, specular = 0.03f, smoothness = 0.1f },
@@ -248,6 +250,8 @@ namespace Vesper.Detail
                 case GrayMat.Concrete: tex = DetailTex.Concrete; tiling = 0.3f; tint = Color.white; specular = 0.05f; smoothness = 0.2f; break;
                 case GrayMat.Metal: tex = DetailTex.Rust; tiling = 0.4f; tint = Color.white; specular = 0.2f; smoothness = 0.35f; break;
                 case GrayMat.Wood: tex = DetailTex.Wood; tiling = 0.5f; tint = Color.white; specular = 0.08f; smoothness = 0.25f; break;
+                case GrayMat.Snow: tex = DetailTex.Concrete; tiling = 0.2f; tint = new Color(1.55f, 1.6f, 1.7f); specular = 0.12f; smoothness = 0.35f; break;
+                case GrayMat.Path: tex = DetailTex.Dirt; tiling = 0.45f; tint = new Color(0.82f, 0.72f, 0.6f); specular = 0.03f; smoothness = 0.08f; break;
                 default: return null;
             }
 

@@ -1,8 +1,10 @@
+using System.Collections.Generic;
 using Unity.AI.Navigation;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.SceneManagement;
+using Vesper.Events;
 using Vesper.Level;
 
 namespace Vesper.Graybox
@@ -47,6 +49,18 @@ namespace Vesper.Graybox
         public const float MastZ = 6f;
         public const float MastHeight = 45f;
 
+        public const float HillRise = 12f;
+        public const float PlateauRadius = 34f;
+        public const float HillSpread = 72f;
+        public const float SnowDrop = 5f;
+        private const float BaseForward = 88f;
+        private const float BaseLateral = 14f;
+        private const float BaseYaw = 10f;
+        private const float CraterAt = 7f;
+        private const float CraterRadius = 4.5f;
+        private const float CraterDepth = 1.1f;
+        private const float ApproachBeyond = 150f;
+
         private const float DigX0 = 3.9f;
         private const float DigX1 = 16.4f;
         private const float DigZ0 = RampStart - 0.4f;
@@ -54,24 +68,108 @@ namespace Vesper.Graybox
 
         public static float YardZ0(LevelLayout layout) => -layout.baseGateOffset;
 
+        public static float EndBed(LevelLayout layout) => layout.Evaluate(layout.baseTrack, layout.baseTrack.length).position.y - GrayboxTrack.BedDepth;
+
+        public static float PlateauY(LevelLayout layout) => EndBed(layout) + HillRise;
+
+        public static void Frame(LevelLayout layout, out Vector3 position, out Quaternion rotation)
+        {
+            var end = layout.Evaluate(layout.baseTrack, layout.baseTrack.length);
+            position = end.position + end.FlatRotation * new Vector3(BaseLateral, 0f, BaseForward);
+            position.y = PlateauY(layout) - FloorTop;
+            rotation = Quaternion.Euler(0f, end.yaw + BaseYaw, 0f);
+        }
+
+        public static Vector3 FramePoint(LevelLayout layout, Vector3 local)
+        {
+            Frame(layout, out var position, out var rotation);
+            return position + rotation * local;
+        }
+
+        public static Vector3 HillCenter(LevelLayout layout) => FramePoint(layout, new Vector3((YardX0 + YardX1) * 0.5f, 0f, (YardZ0(layout) + YardZ1) * 0.5f));
+
+        public static float HillHeight(LevelLayout layout, Vector3 world)
+        {
+            var center = HillCenter(layout);
+            var d = new Vector2(world.x - center.x, world.z - center.z).magnitude;
+            var k = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PlateauRadius, PlateauRadius + HillSpread, d));
+            return k <= 0f ? float.NegativeInfinity : EndBed(layout) + HillRise * k;
+        }
+
+        public static bool IsSnowy(LevelLayout layout, float height) => height > PlateauY(layout) - SnowDrop;
+
+        public static Vector3 GroundAt(LevelLayout layout, Vector3 world)
+        {
+            var end = layout.Evaluate(layout.baseTrack, layout.baseTrack.length);
+            var ahead = Vector3.Dot(world - end.position, end.FlatForward);
+            float s;
+            float lateral;
+            if (ahead > 0f)
+            {
+                s = layout.baseTrack.length + ahead;
+                lateral = Vector3.Dot(world - end.position, end.Right);
+            }
+            else
+            {
+                s = layout.Project(layout.baseTrack, world, out lateral);
+            }
+
+            return ApproachGround(layout, s, lateral);
+        }
+
+        public static List<Vector3> PathPoints(LevelLayout layout)
+        {
+            var end = layout.Evaluate(layout.baseTrack, layout.baseTrack.length);
+            var r = end.FlatRotation;
+            var keys = new List<Vector3>
+            {
+                end.position + r * new Vector3(2.6f, 0f, -4f),
+                end.position + r * new Vector3(3.4f, 0f, 6f),
+                end.position + r * new Vector3(6.5f, 0f, 24f),
+                end.position + r * new Vector3(4f, 0f, 44f),
+                FramePoint(layout, new Vector3(-5f, 0f, YardZ0(layout) - 22f)),
+                FramePoint(layout, new Vector3(0f, 0f, YardZ0(layout) - 6f)),
+                FramePoint(layout, new Vector3(0f, 0f, YardZ0(layout) + 3f))
+            };
+
+            var points = new List<Vector3>();
+            for (var i = 0; i + 1 < keys.Count; i++)
+            {
+                var p0 = keys[Mathf.Max(0, i - 1)];
+                var p1 = keys[i];
+                var p2 = keys[i + 1];
+                var p3 = keys[Mathf.Min(keys.Count - 1, i + 2)];
+                var steps = Mathf.Max(2, Mathf.CeilToInt(Vector3.Distance(p1, p2)));
+                for (var k = 0; k < steps; k++)
+                {
+                    var t = (float)k / steps;
+                    var p = 0.5f * (2f * p1 + (p2 - p0) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t * t + (3f * p1 - p0 - 3f * p2 + p3) * t * t * t);
+                    p.y = GroundAt(layout, p).y;
+                    points.Add(p);
+                }
+            }
+
+            var last = keys[keys.Count - 1];
+            last.y = PlateauY(layout);
+            points.Add(last);
+            return points;
+        }
+
         public static void Build(Scene scene, LevelLayout layout)
         {
             var segment = layout.baseTrack;
-            var hangarStart = layout.BaseHangarStart;
-            if (!layout.IsStraightAndFlat(segment, layout.BaseGateDistance - 6f, segment.length))
-                Debug.LogWarning("[Graybox] Двор базы в LevelLayout попадает на кривую или уклон.");
-
             var root = GrayboxKit.BeginRoot(scene, RootName);
             var t = root.transform;
 
             GrayboxKit.Progress(Title, "Rails", 0.2f);
             GrayboxTrack.Build(t, layout, segment, true);
 
-            var pose = layout.Evaluate(segment, hangarStart);
-            var walkable = GrayboxKit.Frame(t, "Walkable", pose.position, pose.FlatRotation);
+            Frame(layout, out var framePosition, out var frameRotation);
+            var walkable = GrayboxKit.Frame(t, "Walkable", framePosition, frameRotation);
             var markers = GrayboxKit.Group(t, "Markers").transform;
-            var lights = GrayboxKit.Frame(t, "Lights", pose.position, pose.FlatRotation).transform;
+            var lights = GrayboxKit.Frame(t, "Lights", framePosition, frameRotation).transform;
             var w = walkable.transform;
+            var pose = layout.Evaluate(segment, segment.length);
 
             GrayboxKit.Progress(Title, "Bunker", 0.5f);
             BuildYardSlab(w, layout);
@@ -80,14 +178,17 @@ namespace Vesper.Graybox
             BuildRamp(w);
 
             GrayboxKit.Progress(Title, "Props", 0.7f);
-            BuildBufferStop(w, segment.length - hangarStart);
             BuildYardProps(w);
             BuildRooms(w, markers);
+            BuildDeadEnd(t, layout);
 
             var end = layout.Evaluate(segment, segment.length - 1f);
             GrayboxKit.Marker(markers, "Marker_TrackEnd", end.position, end.FlatRotation);
-            GrayboxKit.Marker(markers, "Marker_DisembarkPoint", w.TransformPoint(new Vector3(2.2f, FloorTop, segment.length - hangarStart - 3f)),
-                Quaternion.LookRotation(pose.Right));
+            var disembark = layout.Evaluate(segment, segment.length - 2.5f);
+            GrayboxKit.Marker(markers, "Marker_DisembarkPoint", disembark.position + disembark.Right * 2.2f - Vector3.up * GrayboxTrack.BedDepth,
+                Quaternion.LookRotation(disembark.Right));
+            var pathStart = PathPoints(layout)[0];
+            GrayboxKit.Marker(markers, "Marker_PathStart", pathStart, Quaternion.LookRotation(pose.FlatForward));
 
             AddMarker(w, markers, "Marker_Body", new Vector3(-3.6f, FloorTop, -2f), 30f, true);
             AddMarker(w, markers, "Marker_Body", new Vector3(11.8f, FloorTop, 12.4f), -60f, true);
@@ -111,8 +212,18 @@ namespace Vesper.Graybox
             GrayboxKit.Progress(Title, "Approach", 0.85f);
             BuildApproach(t, markers, lights, w, layout);
 
-            var zone = GrayboxKit.Frame(t, "LeashFreeZone", w.TransformPoint(new Vector3((YardX0 + YardX1) * 0.5f, 1f, (YardZ0(layout) + YardZ1) * 0.5f)), w.rotation);
+            var zones = GrayboxKit.Group(t, "LeashFreeZones");
+            var zone = GrayboxKit.Frame(zones.transform, "Yard", w.TransformPoint(new Vector3((YardX0 + YardX1) * 0.5f, 1f, (YardZ0(layout) + YardZ1) * 0.5f)), w.rotation);
             zone.AddComponent<LeashFreeZone>().Setup(new Vector3(YardX1 - YardX0 + 3f, 14f, YardZ1 - YardZ0(layout) + 3f));
+            BuildPath(t, zones.transform, layout);
+            var deadEnd = layout.Evaluate(segment, segment.length + 6f);
+            GrayboxKit.Frame(zones.transform, "DeadEnd", deadEnd.position, deadEnd.FlatRotation).AddComponent<LeashFreeZone>().Setup(new Vector3(22f, 14f, 34f));
+
+            var triggers = GrayboxKit.Group(t, "PlayerTriggers").transform;
+            var gate = GrayboxKit.Frame(triggers, "BaseArrival", w.TransformPoint(new Vector3(0f, FloorTop + 1.5f, YardZ0(layout) + 2f)), w.rotation);
+            gate.AddComponent<PlayerTrigger>().Setup(TrackEventKind.BaseArrival, new Vector3(7f, 5f, 4f));
+            var radio = GrayboxKit.Frame(triggers, "Finale", w.TransformPoint(new Vector3(13.6f, InnerFloor + 1.4f, RadioDoorZ)), w.rotation);
+            radio.AddComponent<PlayerTrigger>().Setup(TrackEventKind.Finale, new Vector3(2.4f, 5f, 3f));
 
             var surface = walkable.AddComponent<NavMeshSurface>();
             surface.collectObjects = CollectObjects.Volume;
@@ -124,12 +235,93 @@ namespace Vesper.Graybox
 
             foreach (Transform child in t)
             {
-                if (child == markers || child == lights || child == zone.transform)
+                if (child == markers || child == lights || child == zones.transform || child == triggers)
                     continue;
                 GrayboxKit.MarkStatic(child.gameObject);
             }
 
             GrayboxKit.EndRoot(scene, root);
+        }
+
+        private static void BuildDeadEnd(Transform parent, LevelLayout layout)
+        {
+            var segment = layout.baseTrack;
+            var end = layout.Evaluate(segment, segment.length);
+            var bed = GrayboxTrack.BedDepth;
+            var stop = GrayboxKit.Frame(parent, "DeadEnd", end.position, end.FlatRotation).transform;
+            for (var i = 0; i < 4; i++)
+                GrayboxKit.Box(stop, $"Sleeper_Stack_{i}", new Vector3(0f, -bed + 0.08f + i * 0.16f, 0.6f), new Vector3(2.6f, 0.15f, 0.25f), GrayMat.Sleepers);
+            GrayboxKit.Box(stop, "Beam", new Vector3(0f, 0.55f, 0.35f), new Vector3(2.2f, 0.25f, 0.25f), GrayMat.Wood);
+            foreach (var x in new[] { -0.9f, 0.9f })
+                GrayboxKit.Box(stop, x < 0f ? "Post_L" : "Post_R", new Vector3(x, (0.7f - bed) * 0.5f, 0.35f), new Vector3(0.2f, 0.7f + bed, 0.2f), GrayMat.Wood);
+            GrayboxKit.Box(stop, "Sign_Post", new Vector3(1.6f, 0.6f, 0.9f), new Vector3(0.06f, 1.8f, 0.06f), GrayMat.Metal, false);
+            GrayboxKit.Cylinder(stop, "Sign_Disc", new Vector3(1.6f, 1.45f, 0.86f), 0.25f, 0.03f, GrayMat.Marker, false, Quaternion.Euler(90f, 0f, 0f));
+
+            var wreck = GrayboxKit.Frame(parent, "BlownTrack", end.position, end.FlatRotation).transform;
+            var random = new System.Random(5150);
+            float R(float a, float b) => a + (float)random.NextDouble() * (b - a);
+            var rails = new[]
+            {
+                (new Vector3(-0.8f, 0.4f, 3.2f), new Vector3(-28f, -14f, 6f), 4.2f),
+                (new Vector3(0.8f, 0.9f, 4f), new Vector3(-42f, 18f, -8f), 4.8f),
+                (new Vector3(1.6f, 0.2f, 10.5f), new Vector3(-12f, 55f, 20f), 5f),
+                (new Vector3(-1.4f, 0.6f, 11.5f), new Vector3(-35f, -40f, -14f), 3.6f)
+            };
+            for (var i = 0; i < rails.Length; i++)
+            {
+                var (center, euler, length) = rails[i];
+                GrayboxKit.Box(wreck, $"Rail_Torn_{i}", center, new Vector3(0.07f, 0.15f, length), GrayMat.Rails, true, Quaternion.Euler(euler));
+            }
+
+            for (var i = 0; i < 12; i++)
+                GrayboxKit.Box(wreck, $"Sleeper_Thrown_{i}", new Vector3(R(-5f, 5f), -bed + 0.08f, R(1.5f, 16f)), new Vector3(2.6f, 0.15f, 0.25f), GrayMat.Sleepers, true,
+                    Quaternion.Euler(R(-8f, 8f), R(0f, 180f), R(-25f, 25f)));
+
+            var panel = GrayboxKit.Frame(wreck, "CollapsedPanel", end.position + end.FlatRotation * new Vector3(-4.2f, -1.1f, 9f),
+                end.FlatRotation * Quaternion.Euler(4f, 14f, 34f)).transform;
+            foreach (var x in new[] { -GrayboxTrack.RailHalfGauge, GrayboxTrack.RailHalfGauge })
+                GrayboxKit.Box(panel, x < 0f ? "Rail_L" : "Rail_R", new Vector3(x, 0.075f, 0f), new Vector3(0.07f, 0.15f, 6.5f), GrayMat.Rails);
+            for (var i = 0; i < 9; i++)
+                GrayboxKit.Box(panel, $"Sleeper_{i}", new Vector3(0f, -0.075f, -3f + i * 0.75f), new Vector3(2.6f, 0.15f, 0.25f), GrayMat.Sleepers);
+        }
+
+        private static void BuildPath(Transform parent, Transform zones, LevelLayout layout)
+        {
+            var group = GrayboxKit.Group(parent, "Footpath").transform;
+            var points = PathPoints(layout);
+            var origin = points[0];
+            var builder = new MeshBuilder(1);
+            const float half = 0.75f;
+            var grid = new Vector3[points.Count, 3];
+            for (var i = 0; i < points.Count; i++)
+            {
+                var prev = points[Mathf.Max(0, i - 1)];
+                var next = points[Mathf.Min(points.Count - 1, i + 1)];
+                var dir = next - prev;
+                dir.y = 0f;
+                var side = Vector3.Cross(Vector3.up, dir.normalized);
+                for (var j = 0; j < 3; j++)
+                {
+                    var p = points[i] + side * ((j - 1) * half);
+                    p.y = GroundAt(layout, p).y + (j == 1 ? 0.035f : 0.02f);
+                    grid[i, j] = p - origin;
+                }
+            }
+
+            builder.AddGrid(0, grid);
+            GrayboxKit.MeshObject(group, "Path", origin, builder.ToMesh("Base_Footpath", true), new[] { GrayboxKit.Mat(GrayMat.Path) }, false, false);
+
+            var step = 8;
+            for (var i = 0; i < points.Count - 1; i += step)
+            {
+                var a = points[i];
+                var b = points[Mathf.Min(points.Count - 1, i + step)];
+                var mid = (a + b) * 0.5f;
+                var dir = b - a;
+                var flat = new Vector3(dir.x, 0f, dir.z);
+                GrayboxKit.Frame(zones, $"Path_{i:000}", mid + Vector3.up * 1f, Quaternion.LookRotation(flat.normalized))
+                    .AddComponent<LeashFreeZone>().Setup(new Vector3(10f, 12f + Mathf.Abs(dir.y), flat.magnitude + 4f));
+            }
         }
 
         public static void BakeNavMesh(Scene scene)
@@ -174,12 +366,6 @@ namespace Vesper.Graybox
             return null;
         }
 
-        private static readonly float[] ApproachLaterals =
-        {
-            -1f, -0.8f, -0.64f, -0.5f, -0.4f, -0.31f, -0.24f, -0.18f, -0.13f, -0.09f, -0.06f, -0.04f, 0f,
-            0.04f, 0.06f, 0.09f, 0.13f, 0.18f, 0.24f, 0.31f, 0.4f, 0.5f, 0.64f, 0.8f, 1f
-        };
-
         private const float ApproachHalfWidth = 95f;
         private const float GroundStep = 4f;
         private const float GroundChunk = 50f;
@@ -187,18 +373,39 @@ namespace Vesper.Graybox
         internal static Vector3 ApproachGround(LevelLayout layout, float s, float lateral)
         {
             var segment = layout.baseTrack;
+            var length = segment.length;
             var pose = layout.Evaluate(segment, s);
             var point = pose.position + pose.Right * lateral;
             var bed = pose.position.y - GrayboxTrack.BedDepth;
             var portalY = layout.Evaluate(segment, layout.basePortalDistance).position.y - GrayboxTrack.BedDepth;
             var climb = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(layout.basePortalDistance, layout.basePortalDistance + 90f, s));
-            var low = portalY - 1.5f - 8f * climb;
-            var plateau = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(layout.BaseGateDistance - 35f, layout.BaseGateDistance - 6f, s));
-            var top = Mathf.Lerp(4f, 50f, plateau);
+            var valley = portalY - 1.5f - 8f * climb;
+            var rising = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(layout.basePortalDistance + 80f, length - 10f, s));
+            var low = Mathf.Lerp(valley, bed - 3f, rising);
+            var top = Mathf.Lerp(4f, 9f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(length - 40f, length + 5f, s)));
             var slope = Mathf.Max(3f, (bed - low) * 1.7f);
             var mask = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(top, top + slope, Mathf.Abs(lateral)));
             var noise = (Mathf.PerlinNoise(point.x * 0.03f + 41f, point.z * 0.03f + 7f) - 0.5f) * 3f * mask;
-            point.y = Mathf.Lerp(bed, low, mask) + noise;
+            var y = Mathf.Lerp(bed, low, mask) + noise;
+
+            var hill = HillHeight(layout, point);
+            if (hill > y)
+            {
+                var bump = (Mathf.PerlinNoise(point.x * 0.07f + 3f, point.z * 0.07f + 11f) - 0.5f) * 1.2f;
+                var flat = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PlateauRadius, PlateauRadius + 12f,
+                    new Vector2(point.x - HillCenter(layout).x, point.z - HillCenter(layout).z).magnitude));
+                y = hill + bump * flat;
+            }
+
+            var crater = layout.Evaluate(segment, length + CraterAt).position;
+            var dc = new Vector2(point.x - crater.x, point.z - crater.z).magnitude;
+            if (dc < CraterRadius)
+            {
+                var k = 1f - dc / CraterRadius;
+                y -= CraterDepth * k * k * (3f - 2f * k);
+            }
+
+            point.y = y;
             return point;
         }
 
@@ -210,8 +417,8 @@ namespace Vesper.Graybox
 
         private static Vector3 YardLocal(LevelLayout layout, Vector3 world)
         {
-            var pose = layout.Evaluate(layout.baseTrack, layout.BaseHangarStart);
-            return Quaternion.Inverse(pose.FlatRotation) * (world - pose.position);
+            Frame(layout, out var position, out var rotation);
+            return Quaternion.Inverse(rotation) * (world - position);
         }
 
         internal static bool IsInsidePerimeter(LevelLayout layout, Vector3 world)
@@ -220,11 +427,7 @@ namespace Vesper.Graybox
             return local.x > YardX0 - 2f && local.x < YardX1 + 2f && local.z > YardZ0(layout) - 2f && local.z < YardZ1 + 2f;
         }
 
-        public static Vector3 MastTop(LevelLayout layout)
-        {
-            var pose = layout.Evaluate(layout.baseTrack, layout.BaseHangarStart);
-            return pose.position + pose.FlatRotation * new Vector3(MastX, FloorTop + MastHeight + 5.2f, MastZ);
-        }
+        public static Vector3 MastTop(LevelLayout layout) => FramePoint(layout, new Vector3(MastX, FloorTop + MastHeight + 5.2f, MastZ));
 
         private static void BuildApproach(Transform parent, Transform markers, Transform lights, Transform w, LevelLayout layout)
         {
@@ -251,8 +454,7 @@ namespace Vesper.Graybox
             GrayboxKit.Marker(markers, "Marker_TunnelExit", exit.position, exit.FlatRotation);
             var view = layout.Evaluate(segment, portal + 6f);
             GrayboxKit.Marker(markers, "Marker_BaseView", view.position, view.FlatRotation);
-            var gate = layout.Evaluate(segment, layout.BaseGateDistance);
-            GrayboxKit.Marker(markers, "Marker_PerimeterGate", gate.position, gate.FlatRotation);
+            GrayboxKit.Marker(markers, "Marker_PerimeterGate", w.TransformPoint(new Vector3(0f, FloorTop, YardZ0(layout))), w.rotation);
         }
 
         private static void BuildExitPortal(Transform parent, LevelLayout layout)
@@ -270,42 +472,65 @@ namespace Vesper.Graybox
             GrayboxKit.BoxMinMax(portal, "Hill_Top", new Vector3(-3.05f, 5.45f, -40f), new Vector3(3.05f, 11f, 0f), GrayMat.Ground);
         }
 
+        private static float[] ApproachColumns()
+        {
+            var columns = new List<float>();
+            for (var x = -ApproachHalfWidth; x < -50f; x += 15f)
+                columns.Add(x);
+            for (var x = -50f; x <= 50.01f; x += 2.5f)
+                columns.Add(x);
+            for (var x = 65f; x <= ApproachHalfWidth + 0.01f; x += 15f)
+                columns.Add(x);
+            if (columns[columns.Count - 1] < ApproachHalfWidth)
+                columns.Add(ApproachHalfWidth);
+            return columns.ToArray();
+        }
+
         private static void BuildApproachGround(Transform parent, LevelLayout layout)
         {
             var group = GrayboxKit.Group(parent, "Ground").transform;
-            var material = new[] { GrayboxKit.Mat(GrayMat.Ground) };
+            var materials = new[] { GrayboxKit.Mat(GrayMat.Ground), GrayboxKit.Mat(GrayMat.Snow) };
             var from0 = layout.basePortalDistance - 1f;
-            var to0 = layout.baseTrack.length + 45f;
-            var yardStart = layout.BaseHangarStart;
+            var to0 = layout.baseTrack.length + ApproachBeyond;
+            var columns = ApproachColumns();
+            Frame(layout, out var framePosition, out var frameRotation);
+            var toFrame = Quaternion.Inverse(frameRotation);
             var index = 0;
             for (var from = from0; from < to0 - 0.01f; from += GroundChunk)
             {
                 var to = Mathf.Min(to0, from + GroundChunk);
                 var rows = Mathf.Max(2, Mathf.CeilToInt((to - from) / GroundStep) + 1);
                 var origin = layout.Evaluate(layout.baseTrack, from).position;
-                var points = new Vector3[rows, ApproachLaterals.Length];
-                var rowS = new float[rows];
+                var points = new Vector3[rows, columns.Length];
                 for (var i = 0; i < rows; i++)
                 {
                     var s = Mathf.Lerp(from, to, i / (rows - 1f));
-                    rowS[i] = s;
-                    for (var j = 0; j < ApproachLaterals.Length; j++)
-                        points[i, j] = ApproachGround(layout, s, ApproachLaterals[j] * ApproachHalfWidth) - origin;
+                    for (var j = 0; j < columns.Length; j++)
+                        points[i, j] = ApproachGround(layout, s, columns[j]) - origin;
                 }
 
                 bool Dug(int i, int j)
                 {
-                    var z0 = rowS[i] - yardStart;
-                    var z1 = rowS[i + 1] - yardStart;
-                    var x0 = ApproachLaterals[j] * ApproachHalfWidth;
-                    var x1 = ApproachLaterals[j + 1] * ApproachHalfWidth;
-                    return z1 > DigZ0 && z0 < DigZ1 && x1 > DigX0 && x0 < DigX1;
+                    var min = new Vector2(float.MaxValue, float.MaxValue);
+                    var max = new Vector2(float.MinValue, float.MinValue);
+                    foreach (var (di, dj) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) })
+                    {
+                        var local = toFrame * (points[i + di, j + dj] + origin - framePosition);
+                        min = Vector2.Min(min, new Vector2(local.x, local.z));
+                        max = Vector2.Max(max, new Vector2(local.x, local.z));
+                    }
+
+                    return max.y > DigZ0 && min.y < DigZ1 && max.x > DigX0 && min.x < DigX1;
                 }
 
-                var builder = new MeshBuilder(1);
-                builder.AddGrid(0, points, Dug);
+                var builder = new MeshBuilder(2);
+                var snowLine = PlateauY(layout) - SnowDrop;
+                int Surface(int i, int j) =>
+                    (points[i, j].y + points[i + 1, j].y + points[i + 1, j + 1].y + points[i, j + 1].y) * 0.25f + origin.y > snowLine ? 1 : 0;
+                builder.AddGrid(0, points, Dug, Surface);
+
                 var mesh = builder.ToMesh($"Base_Ground_{index:00}", true);
-                GrayboxKit.MeshObject(group, $"Ground_{index:00}", origin, mesh, material, true);
+                GrayboxKit.MeshObject(group, $"Ground_{index:00}", origin, mesh, materials, true);
                 index++;
             }
         }
@@ -559,15 +784,6 @@ namespace Vesper.Graybox
         {
             var dir = b - a;
             builder.AddBox(0, Matrix4x4.TRS((a + b) * 0.5f, Quaternion.LookRotation(dir), new Vector3(thickness, thickness, dir.magnitude)));
-        }
-
-        private static void BuildBufferStop(Transform w, float trackLength)
-        {
-            var stop = GrayboxKit.Group(w, "BufferStop").transform;
-            GrayboxKit.BoxMinMax(stop, "Frame", new Vector3(-1.2f, FloorTop, trackLength), new Vector3(1.2f, 1.1f, trackLength + 0.4f), GrayMat.Metal);
-            GrayboxKit.Box(stop, "Bumper_L", new Vector3(-0.8f, 0.7f, trackLength - 0.15f), new Vector3(0.35f, 0.35f, 0.3f), GrayMat.Marker);
-            GrayboxKit.Box(stop, "Bumper_R", new Vector3(0.8f, 0.7f, trackLength - 0.15f), new Vector3(0.35f, 0.35f, 0.3f), GrayMat.Marker);
-            GrayboxKit.BoxMinMax(stop, "Block", new Vector3(-1.5f, FloorTop, trackLength + 0.4f), new Vector3(1.5f, 0.9f, trackLength + 1.6f), GrayMat.Concrete);
         }
 
         private static void BuildYardProps(Transform w)

@@ -13,34 +13,34 @@ MonoBehaviour:
   m_Name: TimeOfDay_Dusk
   m_EditorClassIdentifier: Assembly-CSharp::Vesper.Atmosphere.TimeOfDayPreset
   values:
-    skyZenith: {r: 0.06, g: 0.08, b: 0.16, a: 1}
-    skyHorizon: {r: 0.3, g: 0.21, b: 0.2, a: 1}
-    skyGround: {r: 0.06, g: 0.05, b: 0.05, a: 1}
-    skyExposure: 0.85
-    starDensity: 0.08
-    starBrightness: 0.3
+    skyZenith: {r: 0.1, g: 0.13, b: 0.24, a: 1}
+    skyHorizon: {r: 0.44, g: 0.31, b: 0.27, a: 1}
+    skyGround: {r: 0.08, g: 0.07, b: 0.065, a: 1}
+    skyExposure: 1
+    starDensity: 0.05
+    starBrightness: 0.25
     moonColor: {r: 0.9, g: 0.85, b: 0.8, a: 1}
     moonSize: 0.03
-    lightPitch: 8
+    lightPitch: 11
     lightYaw: -40
-    lightColor: {r: 1, g: 0.62, b: 0.42, a: 1}
-    lightIntensity: 0.7
-    shadowStrength: 0.8
-    moonRim: 0.7
-    fogColor: {r: 0.2, g: 0.17, b: 0.18, a: 1}
-    fogDensity: 0.02
-    groundFog: 0.55
-    ambientSky: {r: 0.32, g: 0.32, b: 0.42, a: 1}
-    ambientEquator: {r: 0.27, g: 0.22, b: 0.21, a: 1}
-    ambientGround: {r: 0.08, g: 0.07, b: 0.07, a: 1}
-    reflectionIntensity: 0.3
-    postExposure: 0.7
-    contrast: 14
-    saturation: -35
-    colorFilter: {r: 0.95, g: 0.92, b: 0.9, a: 1}
+    lightColor: {r: 1, g: 0.68, b: 0.48, a: 1}
+    lightIntensity: 0.95
+    shadowStrength: 0.75
+    moonRim: 0.5
+    fogColor: {r: 0.27, g: 0.23, b: 0.24, a: 1}
+    fogDensity: 0.017
+    groundFog: 0.45
+    ambientSky: {r: 0.44, g: 0.44, b: 0.55, a: 1}
+    ambientEquator: {r: 0.37, g: 0.31, b: 0.29, a: 1}
+    ambientGround: {r: 0.11, g: 0.1, b: 0.09, a: 1}
+    reflectionIntensity: 0.32
+    postExposure: 0.85
+    contrast: 12
+    saturation: -25
+    colorFilter: {r: 0.97, g: 0.94, b: 0.91, a: 1}
     temperature: 0
     tint: 0
-    vignette: 0.35
-    grain: 0.2
-    bloomIntensity: 0.45
+    vignette: 0.3
+    grain: 0.18
+    bloomIntensity: 0.4
     bloomThreshold: 1

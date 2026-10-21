@@ -14,7 +14,7 @@ namespace Vesper.Detail
         private readonly List<Vector3> vertices = new List<Vector3>();
         private readonly List<Vector3> normals = new List<Vector3>();
         private readonly List<Vector2> uvs = new List<Vector2>();
-        private readonly List<Color> colors = new List<Color>();
+        private readonly List<Color32> colors = new List<Color32>();
         private readonly Dictionary<DetailMat, List<int>> triangles = new Dictionary<DetailMat, List<int>>();
 
         public Vector3 Origin { get; }
@@ -43,7 +43,7 @@ namespace Vesper.Detail
             vertices.Add(position - Origin);
             normals.Add(normal);
             uvs.Add(uv);
-            colors.Add(Tint);
+            colors.Add(Encode(Tint));
             return vertices.Count - 1;
         }
 
@@ -251,12 +251,12 @@ namespace Vesper.Detail
                 AddTriangle(list, c, ring + i, ring + (i + 1) % sides, Vector3.up);
         }
 
-        public void Card(DetailMat mat, Vector3 a, Vector3 b, Vector3 c, Vector3 facing, float uvScale = 0.5f)
+        public void Card(DetailMat mat, Vector3 a, Vector3 b, Vector3 c, Vector3 facing, float uvScale = 0.5f, float upBias = 0.35f)
         {
             var list = Tris(mat);
             foreach (var side in new[] { 1f, -1f })
             {
-                var normal = (facing * (0.8f * side) + Vector3.up * 0.35f).normalized;
+                var normal = (facing * (0.8f * side) + Vector3.up * upBias).normalized;
                 var ia = Vertex(a, normal, new Vector2(a.x + a.z, a.y) * uvScale);
                 var ib = Vertex(b, normal, new Vector2(b.x + b.z, b.y) * uvScale);
                 var ic = Vertex(c, normal, new Vector2(c.x + c.z, c.y) * uvScale);
@@ -340,6 +340,12 @@ namespace Vesper.Detail
             list.Add(b);
             list.Add(c);
         }
+
+        private static Color32 Encode(Color tint) => new Color32(
+            (byte)Mathf.RoundToInt(Mathf.Clamp01(tint.r * 0.5f) * 255f),
+            (byte)Mathf.RoundToInt(Mathf.Clamp01(tint.g * 0.5f) * 255f),
+            (byte)Mathf.RoundToInt(Mathf.Clamp01(tint.b * 0.5f) * 255f),
+            (byte)Mathf.RoundToInt(Mathf.Clamp01(tint.a) * 255f));
 
         public static float Hash(int seed, int x, int y)
         {

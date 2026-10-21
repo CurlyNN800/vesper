@@ -9,6 +9,8 @@ namespace Vesper.Detail
         private static void BuildSpots(Context c, Transform root)
         {
             BuildSwamp(c);
+            BuildSwampLife(c);
+            BuildUndergrowth(c);
             BuildHutDressing(c, root);
             BuildBranchOvergrowth(c);
             BuildBoothDressing(c);
@@ -95,6 +97,202 @@ namespace Vesper.Detail
                     c.small.At(s, ground).Blob(DetailMat.Rock, ground + Vector3.up * size * 0.2f, Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 360f), 0f),
                         new Vector3(size, size * 0.6f, size * 0.9f), c.random.Next(), 0.25f, 3, 6);
                 }
+            }
+        }
+
+        private static bool GrassFree(Context c, float s, float lateral)
+        {
+            var abs = Mathf.Abs(lateral);
+            if (abs < 1.9f)
+                return false;
+            if (s > c.layout.ForestBridgeStart - 12f && s < c.layout.ForestBridgeEnd + 12f && abs < 40f)
+                return false;
+            if (s > c.segment.length - 8f)
+                return false;
+            if (InHut(s, lateral, 0.3f) || InBooth(s, lateral, 0.3f))
+                return false;
+            if (SwampMask(s) > 0.15f && abs > 3.6f && abs < SwampHalfWidth - 2f)
+                return false;
+            if (s < ForkS - 6f)
+                return true;
+            var pose = c.layout.Evaluate(c.segment, s);
+            return BranchDistance(c.layout, pose.position + pose.Right * lateral, out _) > 1.5f;
+        }
+
+        private static void BuildUndergrowth(Context c)
+        {
+            var d = c.density;
+            var minS = -c.layout.forestGroundBehindStart + 2f;
+            var maxS = c.segment.length - 2f;
+            var grass = 0;
+            for (int i = 0, target = Mathf.RoundToInt(7500 * d); i < target * 3 && grass < target; i++)
+            {
+                var s = DetailKit.Range(c.random, minS, maxS);
+                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * (1.9f + 26f * Mathf.Pow((float)c.random.NextDouble(), 1.6f));
+                if (!GrassFree(c, s, lateral))
+                    continue;
+                var ground = Ground(c, s, lateral);
+                var cell = c.forest.At(s, lateral, ground);
+                TreeKit.Grass(cell.small, c.random, ground, DetailKit.Range(c.random, 0.35f, 0.85f), TreeKit.GrassTint(c.random));
+                grass++;
+            }
+
+            var ferns = 0;
+            for (int i = 0, target = Mathf.RoundToInt(1600 * d); i < target * 4 && ferns < target; i++)
+            {
+                var s = DetailKit.Range(c.random, minS, maxS);
+                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, MinTrackDistance - 0.3f, 32f);
+                if (!GrassFree(c, s, lateral))
+                    continue;
+                var ground = Ground(c, s, lateral);
+                if (c.solids.Blocked(ground, 0.3f))
+                    continue;
+                var tint = Color.Lerp(new Color(0.55f, 0.75f, 0.5f), new Color(0.85f, 0.85f, 0.55f), (float)c.random.NextDouble());
+                TreeKit.Fern(c.forest.At(s, lateral, ground).small, c.random, ground, DetailKit.Range(c.random, 0.45f, 0.95f), tint);
+                ferns++;
+            }
+
+            var bushes = 0;
+            for (int i = 0, target = Mathf.RoundToInt(700 * d); i < target * 6 && bushes < target; i++)
+            {
+                var s = DetailKit.Range(c.random, minS, maxS);
+                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, MinTrackDistance, 18f);
+                if (!GrassFree(c, s, lateral) || !Free(c, s, lateral, Ground(c, s, lateral), 0.8f, true))
+                    continue;
+                var ground = Ground(c, s, lateral);
+                TreeKit.Bush(c.forest.At(s, lateral, ground).small, c.random, ground, DetailKit.Range(c.random, 0.45f, 1.1f));
+                bushes++;
+            }
+
+            Debug.Log($"[Detail] Лес: травы {grass}, папоротников {ferns}, доп. кустов {bushes}.");
+        }
+
+        private static void BuildSwampLife(Context c)
+        {
+            var d = c.density;
+            var from = SwampStart + 4f;
+            var to = SwampEnd - 4f;
+
+            for (int i = 0, placed = 0, target = Mathf.RoundToInt(240 * d); i < target * 8 && placed < target; i++)
+            {
+                var s = DetailKit.Range(c.random, from, to);
+                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * (c.random.NextDouble() < 0.55
+                    ? DetailKit.Range(c.random, 3.2f, 7f)
+                    : DetailKit.Range(c.random, 7f, SwampHalfWidth - 3f));
+                var surface = Surface(c, s, lateral);
+                if (c.markers.Blocked(surface, 0.6f))
+                    continue;
+                var mesh = c.forest.At(s, lateral, surface).small;
+                var stems = c.random.Next(7, 15);
+                var tint = Color.Lerp(new Color(0.75f, 0.85f, 0.5f), new Color(1.05f, 0.95f, 0.6f), (float)c.random.NextDouble());
+                var previous = mesh.Tint;
+                mesh.Tint = tint;
+                for (var k = 0; k < stems; k++)
+                {
+                    var root = surface + Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 360f), 0f) * Vector3.forward * DetailKit.Range(c.random, 0f, 0.45f) - Vector3.up * 0.15f;
+                    var lean = Quaternion.Euler(DetailKit.Range(c.random, -12f, 12f), 0f, DetailKit.Range(c.random, -12f, 12f));
+                    var height = DetailKit.Range(c.random, 0.9f, 1.9f);
+                    var dir = lean * Vector3.up;
+                    var side = Vector3.Cross(dir, Vector3.forward).normalized * 0.018f;
+                    mesh.Card(DetailMat.Foliage, root - side, root + side, root + dir * height, Vector3.Cross(side, dir).normalized, 0.5f, 0.6f);
+                    if (k % 3 == 0)
+                    {
+                        mesh.Tint = new Color(0.55f, 0.38f, 0.28f);
+                        var head = root + dir * (height * 0.82f);
+                        mesh.Cylinder(DetailMat.DeadWood, head, head + dir * 0.14f, 0.025f, 0.022f, 5, false);
+                        mesh.Tint = tint;
+                    }
+                }
+
+                mesh.Tint = previous;
+                placed++;
+            }
+
+            for (int i = 0, placed = 0, target = Mathf.RoundToInt(170 * d); i < target * 8 && placed < target; i++)
+            {
+                var s = DetailKit.Range(c.random, from, to);
+                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, 6f, SwampHalfWidth - 6f);
+                var ground = Ground(c, s, lateral);
+                var water = WaterY(c.layout, s);
+                if (ground.y > water - 0.1f)
+                    continue;
+                var center = new Vector3(ground.x, water + 0.012f, ground.z);
+                var mesh = c.forest.At(s, lateral, center).small;
+                var previous = mesh.Tint;
+                var pads = c.random.Next(2, 7);
+                for (var k = 0; k < pads; k++)
+                {
+                    mesh.Tint = Color.Lerp(new Color(0.45f, 0.62f, 0.38f), new Color(0.7f, 0.72f, 0.4f), (float)c.random.NextDouble());
+                    var p = center + Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 360f), 0f) * Vector3.forward * DetailKit.Range(c.random, 0f, 1.2f);
+                    var r = DetailKit.Range(c.random, 0.12f, 0.28f);
+                    mesh.Disc(DetailMat.Foliage, p, r, r, DetailKit.Range(c.random, 0f, 360f), c.random.Next(), 7);
+                }
+
+                mesh.Tint = previous;
+                placed++;
+            }
+
+            for (int i = 0, placed = 0, target = Mathf.RoundToInt(55 * d); i < target * 8 && placed < target; i++)
+            {
+                var s = DetailKit.Range(c.random, from, to);
+                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, 5f, SwampHalfWidth - 6f);
+                var ground = Ground(c, s, lateral);
+                var water = WaterY(c.layout, s);
+                var mesh = c.forest.At(s, lateral, ground).small;
+                var previous = mesh.Tint;
+                mesh.Tint = new Color(0.32f, 0.42f, 0.26f);
+                mesh.Disc(DetailMat.Foliage, new Vector3(ground.x, water + 0.008f, ground.z), DetailKit.Range(c.random, 1.2f, 3.2f), DetailKit.Range(c.random, 0.8f, 2.2f),
+                    DetailKit.Range(c.random, 0f, 180f), c.random.Next(), 12);
+                mesh.Tint = previous;
+                placed++;
+            }
+
+            for (int i = 0, placed = 0, target = Mathf.RoundToInt(90 * d); i < target * 8 && placed < target; i++)
+            {
+                var s = DetailKit.Range(c.random, from, to);
+                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, 4.5f, SwampHalfWidth - 5f);
+                var ground = Ground(c, s, lateral);
+                if (c.markers.Blocked(ground, 1f) || c.solids.Blocked(ground, 0.8f))
+                    continue;
+                var water = WaterY(c.layout, s);
+                var size = DetailKit.Range(c.random, 0.45f, 1.1f);
+                var mesh = c.forest.At(s, lateral, ground).high;
+                var previous = mesh.Tint;
+                mesh.Tint = Color.Lerp(new Color(0.42f, 0.55f, 0.3f), new Color(0.62f, 0.6f, 0.36f), (float)c.random.NextDouble());
+                var top = new Vector3(ground.x, water + DetailKit.Range(c.random, 0.05f, 0.35f), ground.z);
+                mesh.Blob(DetailMat.Foliage, top - Vector3.up * (size * 0.3f), Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 360f), 0f),
+                    new Vector3(size, size * 0.55f + (top.y - ground.y) * 0.5f, size * 0.85f), c.random.Next(), 0.3f, 4, 7);
+                mesh.Tint = previous;
+                TreeKit.Grass(c.forest.At(s, lateral, ground).small, c.random, top + Vector3.up * size * 0.2f, size * 0.7f, TreeKit.GrassTint(c.random));
+                c.solids.Add(ground, size);
+                placed++;
+            }
+
+            for (int i = 0, placed = 0, target = Mathf.RoundToInt(45 * d); i < target * 10 && placed < target; i++)
+            {
+                var s = DetailKit.Range(c.random, from, to);
+                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, 5f, SwampHalfWidth - 6f);
+                var ground = Ground(c, s, lateral);
+                var water = WaterY(c.layout, s);
+                var height = DetailKit.Range(c.random, 2.5f, 6f);
+                var top = new Vector3(ground.x, water + height, ground.z);
+                var mesh = c.forest.At(s, lateral, ground).high;
+                var previous = mesh.Tint;
+                mesh.Tint = TreeKit.DeadTint(ground) * 0.75f;
+                mesh.Cylinder(DetailMat.DeadWood, ground - Vector3.up * 0.2f, top, DetailKit.Range(c.random, 0.12f, 0.22f), 0.05f, 6);
+                mesh.Tint = new Color(0.5f, 0.58f, 0.36f);
+                var strands = c.random.Next(3, 7);
+                for (var k = 0; k < strands; k++)
+                {
+                    var at = Vector3.Lerp(ground, top, DetailKit.Range(c.random, 0.55f, 0.95f)) + new Vector3(DetailKit.Range(c.random, -0.12f, 0.12f), 0f, DetailKit.Range(c.random, -0.12f, 0.12f));
+                    var length = DetailKit.Range(c.random, 0.4f, 1.3f);
+                    mesh.Box(DetailMat.Foliage, at - Vector3.up * (length * 0.5f), Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 180f), DetailKit.Range(c.random, -6f, 6f)),
+                        new Vector3(DetailKit.Range(c.random, 0.06f, 0.16f), length, 0.01f));
+                }
+
+                mesh.Tint = previous;
+                Solid(c, lateral, ground, 0.2f, 3f);
+                placed++;
             }
         }
 

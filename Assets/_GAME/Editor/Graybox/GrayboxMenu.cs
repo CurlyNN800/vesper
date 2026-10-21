@@ -37,6 +37,8 @@ namespace Vesper.Graybox
                 DetailLayer.Apply(scenes[1], layout);
                 DetailLayer.Apply(scenes[2], layout);
                 DetailLayer.SyncCore();
+                Vesper.EditorEvents.TrackEventBuilder.Rebuild();
+                Vesper.EditorCutscenes.CutsceneBuilder.RebuildAll();
                 SceneManager.SetActiveScene(scenes[0]);
             });
         }

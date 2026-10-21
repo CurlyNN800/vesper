@@ -51,6 +51,7 @@ namespace Vesper.EditorSetup
                 simulator.name = "XR Device Simulator";
 
                 BuildPlatform(t);
+                GrayboxKit.Group(t, "DesktopMode").AddComponent<Vesper.Desktop.DesktopMode>();
 
                 var mover = GrayboxDraisine.Build(t, layout);
 
@@ -60,6 +61,18 @@ namespace Vesper.EditorSetup
                 serialized.FindProperty("layout").objectReferenceValue = layout;
                 serialized.FindProperty("progressSource").objectReferenceValue = mover;
                 serialized.ApplyModifiedPropertiesWithoutUndo();
+
+                var events = Vesper.EditorEvents.TrackEventBuilder.Load();
+                if (events.events.Count == 0)
+                    events = Vesper.EditorEvents.TrackEventBuilder.Rebuild();
+                var directorGo = GrayboxKit.Group(t, "EventDirector");
+                directorGo.AddComponent<Vesper.Events.EventDirector>().Setup(events, mover);
+                directorGo.AddComponent<Vesper.Events.LoopController>().Setup(layout);
+                directorGo.AddComponent<Vesper.Cutscenes.CutscenePlayer>();
+                var mutants = GrayboxKit.Group(t, "Mutants");
+                var spawner = mutants.AddComponent<Vesper.Enemies.MutantSpawner>();
+                spawner.Setup(Vesper.EditorEnemies.MutantPrefabBuilder.Build(), layout, mover);
+                mutants.AddComponent<Vesper.Enemies.TunnelAmbush>().Setup(spawner, layout);
 
                 if (!AssignLayout(root))
                     return false;

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -6,13 +7,13 @@ using Vesper.Level;
 
 namespace Vesper.Debugging
 {
-    public class DraisineDebugMover : MonoBehaviour, ITrackProgress
+    public class DraisineDebugMover : MonoBehaviour, ITrackProgress, ITrackSpeedLimit, ITrackTeleport
     {
         [Header("Путь")]
         [SerializeField] private LevelLayout layout;
 
         [Header("Скорость")]
-        [SerializeField, Min(0f)] private float maxSpeed = 8f;
+        [SerializeField, Min(0f)] private float maxSpeed = 25f;
         [Tooltip("Скорость, с которой дрезина трогается сама после старта. 0 — стоять до PageUp.")]
         [SerializeField, Min(0f)] private float startSpeed = 3f;
         [SerializeField, Min(0.1f)] private float speedStep = 1f;
@@ -28,6 +29,7 @@ namespace Vesper.Debugging
         [SerializeField] private bool showHint = true;
 
         private readonly SplineContainer[] tracks = new SplineContainer[LevelLayout.LocationCount];
+        private readonly Dictionary<object, float> limits = new Dictionary<object, float>();
         private float distance;
         private float speed;
         private float targetSpeed;
@@ -41,6 +43,42 @@ namespace Vesper.Debugging
         public float GlobalDistance => distance;
 
         public float Speed => speed;
+
+        public float SpeedLimit
+        {
+            get
+            {
+                var limit = maxSpeed;
+                foreach (var value in limits.Values)
+                    limit = Mathf.Min(limit, value);
+                return limit;
+            }
+        }
+
+        public void SetSpeedLimit(object source, float limit)
+        {
+            if (source != null)
+                limits[source] = Mathf.Max(0f, limit);
+        }
+
+        public void ClearSpeedLimit(object source)
+        {
+            if (source != null)
+                limits.Remove(source);
+        }
+
+        public void Teleport(float globalDistance)
+        {
+            distance = Mathf.Clamp(globalDistance, 0f, layout != null ? layout.TotalLength : 0f);
+            nextLookupTime = 0f;
+            ApplyPose();
+        }
+
+        public void SetTargetSpeed(float value)
+        {
+            launched = true;
+            targetSpeed = Mathf.Clamp(value, 0f, maxSpeed);
+        }
 
         public void PlaceAt(float globalDistance)
         {
@@ -86,8 +124,10 @@ namespace Vesper.Debugging
                 braking = true;
             }
 
-            var rate = braking ? brakeDeceleration : acceleration;
-            speed = Mathf.MoveTowards(speed, targetSpeed, rate * Time.deltaTime);
+            var limit = SpeedLimit;
+            var wanted = Mathf.Min(targetSpeed, limit);
+            var rate = braking || speed > limit ? brakeDeceleration : acceleration;
+            speed = Mathf.MoveTowards(speed, wanted, rate * Time.deltaTime);
             distance += speed * Time.deltaTime;
 
             if (distance >= layout.TotalLength)
@@ -197,7 +237,8 @@ namespace Vesper.Debugging
             var index = layout.Locate(distance, out var local);
             var segment = layout.GetSegment(index);
             var source = tracks[index] != null ? "сплайн" : "LevelLayout";
-            var text = $"Дрезина: {speed:0.0} м/с (цель {targetSpeed:0}){(braking ? "  ТОРМОЗ" : "")}\n" +
+            var limitText = limits.Count > 0 ? $" ≤{SpeedLimit:0.#}" : "";
+            var text = $"Дрезина: {speed:0.0} м/с (цель {targetSpeed:0}{limitText}){(braking ? "  ТОРМОЗ" : "")}\n" +
                        $"{segment.trackName}: {local:0} / {segment.length:0} м ({source})\n" +
                        $"Всего: {distance:0} / {layout.TotalLength:0} м\n" +
                        $"{fasterKey} / {slowerKey} — скорость, {brakeKey} — тормоз\n" +

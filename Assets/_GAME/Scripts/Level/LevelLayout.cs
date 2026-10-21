@@ -95,10 +95,9 @@ namespace Vesper.Level
             legs = new List<TrackLeg>
             {
                 new TrackLeg(16f),
-                new TrackLeg(110f, -8f, 2.9f),
-                new TrackLeg(54f, 7f, 1.4f),
-                new TrackLeg(32f),
-                new TrackLeg(38f)
+                new TrackLeg(110f, -8f, 5f),
+                new TrackLeg(70f, 7f, 5f),
+                new TrackLeg(20f, 0f, 1f)
             }
         };
 
@@ -270,6 +269,54 @@ namespace Vesper.Level
             }
 
             return Straight(position, yaw, remaining);
+        }
+
+        public float Project(TrackSegment segment, Vector3 world, out float lateral, float hint = float.NaN, float window = float.PositiveInfinity)
+        {
+            var from = -60f;
+            var to = segment.length + 60f;
+            if (!float.IsNaN(hint) && !float.IsInfinity(window))
+            {
+                from = Mathf.Max(from, hint - window);
+                to = Mathf.Min(to, hint + window);
+            }
+
+            var best = float.MaxValue;
+            var s = float.IsNaN(hint) ? 0f : Mathf.Clamp(hint, from, to);
+            var step = Mathf.Clamp((to - from) / 40f, 1f, 8f);
+            for (var t = from; t <= to; t += step)
+            {
+                var p = Evaluate(segment, t).position;
+                var d = (p.x - world.x) * (p.x - world.x) + (p.z - world.z) * (p.z - world.z);
+                if (d < best)
+                {
+                    best = d;
+                    s = t;
+                }
+            }
+
+            for (var i = 0; i < 3; i++)
+            {
+                var pose = Evaluate(segment, s);
+                s = Mathf.Clamp(s + Vector3.Dot(world - pose.position, pose.FlatForward), from, to);
+            }
+
+            var final = Evaluate(segment, s);
+            lateral = Vector3.Dot(world - final.position, final.Right);
+            return s;
+        }
+
+        public float ProjectGlobal(int index, Vector3 world, out float lateral, float hintGlobal = float.NaN, float window = float.PositiveInfinity)
+        {
+            var offset = GetSegmentOffset(index);
+            var hint = float.IsNaN(hintGlobal) ? float.NaN : hintGlobal - offset;
+            return offset + Project(GetSegment(index), world, out lateral, hint, window);
+        }
+
+        public TrackPose EvaluateGlobal(float globalDistance)
+        {
+            var index = Locate(globalDistance, out var local);
+            return Evaluate(GetSegment(index), local);
         }
 
         public bool IsStraightAndFlat(TrackSegment segment, float from, float to)

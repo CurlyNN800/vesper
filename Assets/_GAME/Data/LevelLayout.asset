@@ -78,21 +78,18 @@ MonoBehaviour:
       rise: 0
     - length: 110
       turn: -8
-      rise: 2.9
-    - length: 54
+      rise: 5
+    - length: 70
       turn: 7
-      rise: 1.4
-    - length: 32
+      rise: 5
+    - length: 20
       turn: 0
-      rise: 0
-    - length: 38
-      turn: 0
-      rise: 0
+      rise: 1
     start: {x: 116.82863, y: -5.5, z: 1279.283}
     startYaw: -6
-    end: {x: 77.704926, y: -1.1999999, z: 1525.9772}
+    end: {x: 80.88444, y: 5.5, z: 1492.0721}
     endYaw: -7
-    length: 250
+    length: 216
   forestBridgeCenter: 480
   forestBridgeLength: 30
   forestRavineDepth: 12
