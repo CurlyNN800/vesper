@@ -15,6 +15,7 @@ namespace Vesper.Detail
             BuildBranchOvergrowth(c);
             BuildBoothDressing(c);
             BuildVista(c);
+            BuildPortalAndRavine(c, root);
         }
 
         private static void BuildSwamp(Context c)
@@ -147,7 +148,7 @@ namespace Vesper.Detail
                 var ground = Ground(c, s, lateral);
                 if (c.solids.Blocked(ground, 0.3f))
                     continue;
-                var tint = Color.Lerp(new Color(0.55f, 0.75f, 0.5f), new Color(0.85f, 0.85f, 0.55f), (float)c.random.NextDouble());
+                var tint = Color.Lerp(new Color(0.9f, 1.22f, 0.8f), new Color(1.35f, 1.35f, 0.85f), (float)c.random.NextDouble());
                 TreeKit.Fern(c.forest.At(s, lateral, ground).small, c.random, ground, DetailKit.Range(c.random, 0.45f, 0.95f), tint);
                 ferns++;
             }
@@ -296,6 +297,89 @@ namespace Vesper.Detail
             }
         }
 
+        private static void BuildPortalAndRavine(Context c, Transform root)
+        {
+            var portal = c.graybox != null ? c.graybox.Find("TunnelPortal") : null;
+            if (portal != null)
+            {
+                PortalMound.HideBoxes(portal);
+                PortalMound.Build(root, "PortalMound", portal, 1f, -GrayboxTrack.BedDepth, c.random, c.forest, c.segment.length);
+            }
+
+            var ravine = c.graybox != null ? c.graybox.Find("Ravine") : null;
+            if (ravine == null)
+                return;
+            var half = c.layout.forestBridgeLength * 0.5f;
+            var depth = c.layout.forestRavineDepth;
+            var bed = GrayboxTrack.BedDepth;
+            var width = c.layout.forestGroundHalfWidth;
+            foreach (var end in new[] { -1f, 1f })
+            {
+                var s = c.layout.forestBridgeCenter + end * half;
+                for (var x = -width + 1f; x < width - 1f; x += DetailKit.Range(c.random, 1.8f, 3f))
+                {
+                    if (Mathf.Abs(x) < 3.2f)
+                        continue;
+                    for (var y = -bed - depth + 0.5f; y < -bed - 0.3f; y += DetailKit.Range(c.random, 1.6f, 2.6f))
+                    {
+                        var p = ravine.TransformPoint(new Vector3(x, y, end * (half - DetailKit.Range(c.random, 0.1f, 0.6f))));
+                        var size = DetailKit.Range(c.random, 1f, 1.9f);
+                        var cell = c.forest.At(s, x, p);
+                        cell.high.Blob(DetailMat.Rock, p, Quaternion.Euler(DetailKit.Range(c.random, -20f, 20f), DetailKit.Range(c.random, 0f, 360f), DetailKit.Range(c.random, -20f, 20f)),
+                            new Vector3(size, size * 0.8f, size * 0.7f), c.random.Next(), 0.32f, 4, 7);
+                    }
+
+                    if (DetailKit.Chance(c.random, 0.5f))
+                    {
+                        var lip = ravine.TransformPoint(new Vector3(x, -bed - 0.05f, end * (half + 0.8f)));
+                        TreeKit.Grass(c.forest.At(s, x, lip).small, c.random, lip, DetailKit.Range(c.random, 0.4f, 0.9f), TreeKit.GrassTint(c.random));
+                    }
+                }
+            }
+
+            for (var i = 0; i < 90; i++)
+            {
+                var x = DetailKit.Range(c.random, -width + 2f, width - 2f);
+                var z = DetailKit.Range(c.random, -half + 1f, half - 1f);
+                var p = ravine.TransformPoint(new Vector3(x, -bed - depth, z));
+                var size = Mathf.Lerp(0.3f, 1.6f, Mathf.Pow((float)c.random.NextDouble(), 2f));
+                c.forest.At(c.layout.forestBridgeCenter + z, x, p).high.Blob(DetailMat.Rock, p, Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 360f), 0f),
+                    new Vector3(size, size * 0.6f, size * 0.9f), c.random.Next(), 0.28f, 4, 7);
+            }
+
+            for (var i = 0; i < 160; i++)
+            {
+                var x = DetailKit.Range(c.random, -width + 2f, width - 2f);
+                var z = DetailKit.Range(c.random, -half + 1f, half - 1f);
+                var p = ravine.TransformPoint(new Vector3(x, -bed - depth, z));
+                TreeKit.Grass(c.forest.At(c.layout.forestBridgeCenter + z, x, p).small, c.random, p, DetailKit.Range(c.random, 0.3f, 0.7f), TreeKit.GrassTint(c.random));
+            }
+
+            var stream = new DetailMesh(ravine.position);
+            for (var z = -half + 0.5f; z < half - 0.5f; z += 3f)
+                stream.Box(DetailMat.Puddle, ravine.TransformPoint(new Vector3(Mathf.Sin(z * 0.2f) * 6f, -bed - depth + 0.03f, z)), ravine.rotation * Quaternion.Euler(0f, Mathf.Cos(z * 0.2f) * 20f, 0f),
+                    new Vector3(2.2f, 0.02f, 3.4f));
+            var water = DetailKit.Emit(root, "RavineStream", stream, false);
+            GrayboxKit.MarkStatic(water);
+
+            var bridge = c.graybox.Find("Bridge");
+            if (bridge == null)
+                return;
+            var rails = new DetailMesh(bridge.position);
+            var deckTop = -bed + 0.02f;
+            foreach (var side in new[] { -1f, 1f })
+            {
+                for (var z = -half - 2f; z <= half + 2f; z += 2.5f)
+                    rails.Cylinder(DetailMat.Rust, bridge.TransformPoint(new Vector3(side * 2.12f, deckTop, z)), bridge.TransformPoint(new Vector3(side * 2.12f, deckTop + 1.05f, z)), 0.025f, 0.025f, 6);
+                rails.Cylinder(DetailMat.Rust, bridge.TransformPoint(new Vector3(side * 2.12f, deckTop + 1.05f, -half - 2f)), bridge.TransformPoint(new Vector3(side * 2.12f, deckTop + 1.05f, half + 2f)), 0.03f, 0.03f, 8);
+                rails.Cylinder(DetailMat.Rust, bridge.TransformPoint(new Vector3(side * 2.12f, deckTop + 0.55f, -half - 2f)), bridge.TransformPoint(new Vector3(side * 2.12f, deckTop + 0.55f, half + 2f)), 0.02f, 0.02f, 6);
+                for (var z = -half - 1.5f; z < half + 2f; z += 0.6f)
+                    rails.Box(DetailMat.DeadWood, bridge.TransformPoint(new Vector3(side * 1.75f, deckTop + 0.02f, z)), bridge.rotation, new Vector3(0.7f, 0.04f, 0.5f));
+            }
+
+            GrayboxKit.MarkStatic(DetailKit.Emit(root, "BridgeRails", rails, true));
+        }
+
         private static void BuildSwampMist(Context c, Transform root)
         {
             foreach (var (lift, name) in new[] { (0.45f, "SwampMist_Low"), (1.25f, "SwampMist_High") })
@@ -324,8 +408,30 @@ namespace Vesper.Detail
 
             for (var y = 0.35f; y < 2.5f; y += 0.28f)
             {
-                mesh.Cylinder(DetailMat.Bark, P(-hx - 0.05f, y, -hz - 0.1f), P(-hx - 0.05f, y, hz + 0.1f), 0.14f, 0.13f, 6, false);
+                if (y > 2.15f)
+                    mesh.Cylinder(DetailMat.Bark, P(-hx - 0.05f, y, -hz - 0.1f), P(-hx - 0.05f, y, hz + 0.1f), 0.14f, 0.13f, 6, false);
+                else
+                {
+                    mesh.Cylinder(DetailMat.Bark, P(-hx - 0.05f, y, -hz - 0.1f), P(-hx - 0.05f, y, -0.5f), 0.14f, 0.13f, 6, false);
+                    mesh.Cylinder(DetailMat.Bark, P(-hx - 0.05f, y, 0.5f), P(-hx - 0.05f, y, hz + 0.1f), 0.14f, 0.13f, 6, false);
+                }
+
                 mesh.Cylinder(DetailMat.Bark, P(-hx - 0.1f, y + 0.14f, -hz - 0.05f), P(hx + 0.1f, y + 0.14f, -hz - 0.05f), 0.14f, 0.13f, 6, false);
+                mesh.Cylinder(DetailMat.Bark, P(-hx - 0.1f, y + 0.14f, hz + 0.05f), P(hx + 0.1f, y + 0.14f, hz + 0.05f), 0.14f, 0.13f, 6, false);
+                if (y < 1f || y > 1.8f)
+                    mesh.Cylinder(DetailMat.Bark, P(hx + 0.05f, y, -hz - 0.1f), P(hx + 0.05f, y, hz + 0.1f), 0.14f, 0.13f, 6, false);
+                else
+                {
+                    mesh.Cylinder(DetailMat.Bark, P(hx + 0.05f, y, -hz - 0.1f), P(hx + 0.05f, y, -0.5f), 0.14f, 0.13f, 6, false);
+                    mesh.Cylinder(DetailMat.Bark, P(hx + 0.05f, y, 0.5f), P(hx + 0.05f, y, hz + 0.1f), 0.14f, 0.13f, 6, false);
+                }
+            }
+
+            foreach (var side in new[] { -1f, 1f })
+            {
+                var tilt = rotation * Quaternion.Euler(0f, 0f, -side * 25f);
+                for (var z = -hz - 0.3f; z < hz + 0.35f; z += 0.22f)
+                    mesh.Box(DetailMat.DeadWood, P(side * 1.18f, 3.06f, z), tilt, new Vector3(2.8f, 0.03f, 0.24f));
             }
 
             mesh.Box(DetailMat.Equipment, P(1.3f, 0.95f, -1.4f), rotation, new Vector3(0.22f, 0.15f, 0.28f));

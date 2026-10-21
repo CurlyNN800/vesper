@@ -25,7 +25,7 @@ MonoBehaviour:
     lightYaw: -40
     lightColor: {r: 1, g: 0.68, b: 0.48, a: 1}
     lightIntensity: 0.95
-    shadowStrength: 0.75
+    shadowStrength: 0.7
     moonRim: 0.5
     fogColor: {r: 0.27, g: 0.23, b: 0.24, a: 1}
     fogDensity: 0.017

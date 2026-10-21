@@ -25,16 +25,16 @@ MonoBehaviour:
     lightYaw: -30
     lightColor: {r: 0.55, g: 0.65, b: 0.9, a: 1}
     lightIntensity: 0.55
-    shadowStrength: 0.9
+    shadowStrength: 0.65
     moonRim: 1
     fogColor: {r: 0.05, g: 0.06, b: 0.075, a: 1}
     fogDensity: 0.028
     groundFog: 0.75
-    ambientSky: {r: 0.24, g: 0.27, b: 0.36, a: 1}
-    ambientEquator: {r: 0.15, g: 0.16, b: 0.21, a: 1}
+    ambientSky: {r: 0.3, g: 0.34, b: 0.45, a: 1}
+    ambientEquator: {r: 0.19, g: 0.2, b: 0.26, a: 1}
     ambientGround: {r: 0.055, g: 0.06, b: 0.07, a: 1}
     reflectionIntensity: 0.12
-    postExposure: 1.5
+    postExposure: 1.65
     contrast: 18
     saturation: -50
     colorFilter: {r: 0.82, g: 0.9, b: 1, a: 1}

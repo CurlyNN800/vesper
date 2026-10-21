@@ -255,7 +255,7 @@ namespace Vesper.Graybox
             foreach (var x in new[] { -0.9f, 0.9f })
                 GrayboxKit.Box(stop, x < 0f ? "Post_L" : "Post_R", new Vector3(x, (0.7f - bed) * 0.5f, 0.35f), new Vector3(0.2f, 0.7f + bed, 0.2f), GrayMat.Wood);
             GrayboxKit.Box(stop, "Sign_Post", new Vector3(1.6f, 0.6f, 0.9f), new Vector3(0.06f, 1.8f, 0.06f), GrayMat.Metal, false);
-            GrayboxKit.Cylinder(stop, "Sign_Disc", new Vector3(1.6f, 1.45f, 0.86f), 0.25f, 0.03f, GrayMat.Marker, false, Quaternion.Euler(90f, 0f, 0f));
+            GrayboxKit.Cylinder(stop, "Sign_Disc", new Vector3(1.6f, 1.45f, 0.86f), 0.25f, 0.03f, GrayMat.Metal, false, Quaternion.Euler(90f, 0f, 0f));
 
             var wreck = GrayboxKit.Frame(parent, "BlownTrack", end.position, end.FlatRotation).transform;
             var random = new System.Random(5150);
@@ -525,12 +525,16 @@ namespace Vesper.Graybox
 
                 var builder = new MeshBuilder(2);
                 var snowLine = PlateauY(layout) - SnowDrop;
-                int Surface(int i, int j) =>
-                    (points[i, j].y + points[i + 1, j].y + points[i + 1, j + 1].y + points[i, j + 1].y) * 0.25f + origin.y > snowLine ? 1 : 0;
+                int Surface(int i, int j)
+                {
+                    var center = (points[i, j] + points[i + 1, j] + points[i + 1, j + 1] + points[i, j + 1]) * 0.25f + origin;
+                    var jitter = (Mathf.PerlinNoise(center.x * 0.09f + 17f, center.z * 0.09f + 5f) - 0.5f) * 4f;
+                    return center.y > snowLine + jitter ? 1 : 0;
+                }
                 builder.AddGrid(0, points, Dug, Surface);
 
                 var mesh = builder.ToMesh($"Base_Ground_{index:00}", true);
-                GrayboxKit.MeshObject(group, $"Ground_{index:00}", origin, mesh, materials, true);
+                GrayboxKit.MeshObject(group, $"Ground_{index:00}", origin, mesh, materials, true, false);
                 index++;
             }
         }
@@ -595,9 +599,9 @@ namespace Vesper.Graybox
         private static void BuildEarthCover(Transform w)
         {
             var earth = GrayboxKit.Group(w, "EarthCover").transform;
-            GrayboxKit.BoxMinMax(earth, "Roof_Sod", new Vector3(BunkerX0 + 0.3f, RoofTop, BunkerZ0 + 1.2f), new Vector3(BunkerX1, RoofTop + 0.35f, BunkerZ1 + 0.2f), GrayMat.Ground);
-            GrayboxKit.BoxMinMax(earth, "Core_East", new Vector3(BunkerX1, FloorTop, BunkerZ0 - 0.5f), new Vector3(BunkerX1 + 2f, RoofTop - 0.6f, BunkerZ1 + 2.2f), GrayMat.Ground);
-            GrayboxKit.BoxMinMax(earth, "Core_North", new Vector3(BunkerX0 + 1f, FloorTop, BunkerZ1), new Vector3(BunkerX1 + 2f, RoofTop - 0.6f, BunkerZ1 + 2f), GrayMat.Ground);
+            GrayboxKit.BoxMinMax(earth, "Roof_Sod", new Vector3(BunkerX0 + 0.3f, RoofTop, BunkerZ0 + 1.2f), new Vector3(BunkerX1, RoofTop + 0.35f, BunkerZ1 + 0.2f), GrayMat.Snow);
+            GrayboxKit.BoxMinMax(earth, "Core_East", new Vector3(BunkerX1, FloorTop, BunkerZ0 - 0.5f), new Vector3(BunkerX1 + 2f, RoofTop - 0.6f, BunkerZ1 + 2.2f), GrayMat.Snow);
+            GrayboxKit.BoxMinMax(earth, "Core_North", new Vector3(BunkerX0 + 1f, FloorTop, BunkerZ1), new Vector3(BunkerX1 + 2f, RoofTop - 0.6f, BunkerZ1 + 2f), GrayMat.Snow);
             Berm(earth, "Berm_East", new Vector3(BunkerX1 + 0.2f, RoofTop + 0.3f, (BunkerZ0 + BunkerZ1) * 0.5f + 1f), new Vector3(BunkerX1 + 4.4f, FloorTop, 0f), BunkerZ1 - BunkerZ0 + 5f, true);
             Berm(earth, "Berm_North", new Vector3((BunkerX0 + BunkerX1) * 0.5f + 2.2f, RoofTop + 0.3f, BunkerZ1 + 0.2f), new Vector3(0f, FloorTop, BunkerZ1 + 4.4f), BunkerX1 - BunkerX0 + 4f, false);
         }
@@ -627,7 +631,7 @@ namespace Vesper.Graybox
                 size = new Vector3(length, thickness, slopeLength);
             }
 
-            GrayboxKit.Box(parent, name, center, size, GrayMat.Ground, true, rotation);
+            GrayboxKit.Box(parent, name, center, size, GrayMat.Snow, true, rotation);
         }
 
         private static void BuildRamp(Transform w)
@@ -685,7 +689,7 @@ namespace Vesper.Graybox
             foreach (var y in new[] { 0.15f, height * 0.5f, height - 0.1f })
                 builder.AddBox(1, Matrix4x4.TRS(mid + Vector3.up * y, rotation, new Vector3(0.04f, 0.04f, length)));
             var run = GrayboxKit.MeshObject(parent, $"Fence_{name}", parent.position, builder.ToMesh($"Base_Fence_{name}"),
-                new[] { GrayboxKit.Mat(GrayMat.Concrete), GrayboxKit.Mat(GrayMat.Metal) }, false);
+                new[] { GrayboxKit.Mat(GrayMat.Concrete), GrayboxKit.Mat(GrayMat.Metal) }, false, false);
             GrayboxKit.Blocker(run.transform, "Blocker", mid + Vector3.up * (height * 0.5f), new Vector3(0.1f, height, length), rotation);
         }
 
@@ -757,9 +761,10 @@ namespace Vesper.Graybox
                 }
             }
 
-            GrayboxKit.MeshObject(mast, "Lattice", mast.position, lattice.ToMesh("Base_MastLattice"), new[] { GrayboxKit.Mat(GrayMat.Metal) }, false);
+            GrayboxKit.MeshObject(mast, "Lattice", mast.position, lattice.ToMesh("Base_MastLattice"), new[] { GrayboxKit.Mat(GrayMat.Metal) }, false, false);
 
-            GrayboxKit.Cylinder(mast, "Antenna", new Vector3(0f, MastHeight + 2.5f, 0f), 0.06f, 5f, GrayMat.Metal, false);
+            GrayboxKit.Cylinder(mast, "Antenna", new Vector3(0f, MastHeight + 2.5f, 0f), 0.06f, 5f, GrayMat.Metal, false)
+                .GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             GrayboxKit.Box(mast, "Dish", new Vector3(0.5f, MastHeight - 6f, 0f), new Vector3(0.15f, 1.6f, 1.6f), GrayMat.Metal, false);
             GrayboxKit.Box(mast, "Cabinet", new Vector3(-2.6f, 0.9f, 0f), new Vector3(1f, 1.8f, 1.4f), GrayMat.Metal);
 

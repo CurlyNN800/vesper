@@ -126,7 +126,7 @@ namespace Vesper.Graybox
                     var builder = new MeshBuilder(1);
                     builder.AddGrid(0, points);
                     var mesh = builder.ToMesh($"Forest_Ground_{index:00}", true);
-                    GrayboxKit.MeshObject(group, $"Ground_{index:00}", origin, mesh, material, true);
+                    GrayboxKit.MeshObject(group, $"Ground_{index:00}", origin, mesh, material, true, false);
                     index++;
                 }
             }

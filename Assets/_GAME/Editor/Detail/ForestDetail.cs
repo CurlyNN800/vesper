@@ -39,6 +39,7 @@ namespace Vesper.Detail
             public ChunkedMeshes small;
             public LodCells forest;
             public LodCells far;
+            public Transform graybox;
             public Transform colliders;
             public int colliderCount;
             public float density;
@@ -60,6 +61,7 @@ namespace Vesper.Detail
                 small = new ChunkedMeshes(ChunkLength),
                 forest = new LodCells(CellLength),
                 far = new LodCells(CellLength),
+                graybox = DetailKit.FindGraybox(scene, ForestGraybox.RootName),
                 colliders = GrayboxKit.Group(root.transform, "Colliders").transform,
                 density = settings.density
             };

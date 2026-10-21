@@ -187,14 +187,14 @@ namespace Vesper.Detail
                 var r = Mathf.Lerp(0.03f, 0.08f, (float)random.NextDouble()) * Mathf.Clamp01(radius / 0.25f);
                 var start = P(y);
                 var end = start + dir * length;
-                cell.high.Cylinder(DetailMat.DeadWood, start, end, r, r * 0.3f, 4, false);
+                (r < 0.05f ? cell.small : cell.high).Cylinder(DetailMat.DeadWood, start, end, r, r * 0.3f, 4, false);
                 if (b < 2)
                     cell.low.Cylinder(DetailMat.DeadWood, start, end, r * 1.3f, r * 0.4f, 3, false);
                 if (length > 1.1f && DetailKit.Chance(random, 0.6f))
                 {
                     var twig = Quaternion.AngleAxis(DetailKit.Range(random, -45f, 45f), Vector3.up) * (dir + Vector3.up * DetailKit.Range(random, -0.4f, 0.6f)).normalized;
                     var mid = Vector3.Lerp(start, end, DetailKit.Range(random, 0.4f, 0.8f));
-                    cell.high.Cylinder(DetailMat.DeadWood, mid, mid + twig * length * 0.45f, r * 0.5f, r * 0.12f, 3, false);
+                    cell.small.Cylinder(DetailMat.DeadWood, mid, mid + twig * length * 0.45f, r * 0.5f, r * 0.12f, 3, false);
                 }
             }
 
@@ -239,7 +239,7 @@ namespace Vesper.Detail
                 var length = DetailKit.Range(random, 2.5f, 6f);
                 var r = DetailKit.Range(random, 0.04f, 0.09f);
                 var end = start + dir * length;
-                cell.high.Cylinder(wood, start, end, r, r * 0.25f, 4, false);
+                (r < 0.06f ? cell.small : cell.high).Cylinder(wood, start, end, r, r * 0.25f, 4, false);
                 if (b < 3)
                     cell.low.Cylinder(wood, start, end, r * 1.4f, r * 0.4f, 3, false);
 
@@ -250,7 +250,7 @@ namespace Vesper.Detail
                     var twigEnd = from + twig * DetailKit.Range(random, 0.4f, 1.1f);
                     if (twigEnd.y - ground.y < minBranchHeight - 1.2f)
                         twigEnd.y = ground.y + minBranchHeight - 1.2f;
-                    cell.high.Cylinder(wood, from, twigEnd, r * 0.45f, r * 0.1f, 3, false);
+                    cell.small.Cylinder(wood, from, twigEnd, r * 0.45f, r * 0.1f, 3, false);
                 }
 
                 if (conifer && b % 2 == 0)
@@ -356,13 +356,13 @@ namespace Vesper.Detail
         public static Color GrassTint(System.Random random, bool snowy = false)
         {
             if (snowy)
-                return Color.Lerp(new Color(1.05f, 0.95f, 0.7f), new Color(1.25f, 1.2f, 1.05f), (float)random.NextDouble());
+                return Color.Lerp(new Color(1.5f, 1.38f, 1.02f), new Color(1.8f, 1.72f, 1.5f), (float)random.NextDouble());
             var roll = random.NextDouble();
             if (roll < 0.22)
-                return Color.Lerp(new Color(1.15f, 1.02f, 0.6f), new Color(1.25f, 1.1f, 0.72f), (float)random.NextDouble());
+                return Color.Lerp(new Color(1.7f, 1.5f, 0.88f), new Color(1.85f, 1.62f, 1.05f), (float)random.NextDouble());
             if (roll < 0.32)
-                return new Color(0.92f, 0.76f, 0.52f);
-            return Color.Lerp(new Color(0.72f, 0.92f, 0.55f), new Color(0.98f, 0.98f, 0.62f), (float)random.NextDouble());
+                return new Color(1.4f, 1.15f, 0.78f);
+            return Color.Lerp(new Color(1.08f, 1.38f, 0.82f), new Color(1.45f, 1.45f, 0.92f), (float)random.NextDouble());
         }
 
         public static void Grass(DetailMesh mesh, System.Random random, Vector3 ground, float size, Color tint)

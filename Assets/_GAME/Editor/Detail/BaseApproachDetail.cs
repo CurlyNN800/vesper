@@ -31,6 +31,7 @@ namespace Vesper.Detail
 
         public static void Build(Transform root, Scene scene, LevelLayout layout, GrayboxDetailSettings settings)
         {
+            var graybox = DetailKit.FindGraybox(scene, BaseGraybox.RootName);
             var c = new Context
             {
                 layout = layout,
@@ -60,6 +61,12 @@ namespace Vesper.Detail
             BuildPathDressing(c);
             BuildDeadForest(c);
             BuildTrackGrass(c);
+            var portalFrame = graybox != null ? graybox.Find("Approach/TunnelPortal") : null;
+            if (portalFrame != null)
+            {
+                PortalMound.HideBoxes(portalFrame);
+                PortalMound.Build(approach, "PortalMound", portalFrame, -1f, -GrayboxTrack.BedDepth, c.random, c.forest, layout.basePortalDistance);
+            }
 
             var props = GrayboxKit.Group(approach, "Props").transform;
             c.casters.Emit(props, "Large", true);
@@ -222,7 +229,7 @@ namespace Vesper.Detail
                     if (BaseGraybox.IsInsidePerimeter(layout, at))
                         continue;
                     var snowy = BaseGraybox.IsSnowy(layout, at.y);
-                    if (snowy && DetailKit.Chance(c.random, 0.6f))
+                    if (snowy && DetailKit.Chance(c.random, 0.88f))
                         continue;
                     TreeKit.Grass(mesh, c.random, at, DetailKit.Range(c.random, 0.3f, Mathf.Abs(offset) < 0.5f ? 0.45f : 0.8f), TreeKit.GrassTint(c.random, snowy));
                 }
@@ -269,7 +276,7 @@ namespace Vesper.Detail
                 if (BaseGraybox.IsInsidePerimeter(layout, ground) || PathDistance(c, ground) < 0.5f)
                     continue;
                 var snowy = BaseGraybox.IsSnowy(layout, ground.y);
-                if (snowy && DetailKit.Chance(c.random, 0.7f))
+                if (snowy && DetailKit.Chance(c.random, 0.9f))
                     continue;
                 if (s > layout.baseTrack.length && Mathf.Abs(lateral) < 6f && s < layout.baseTrack.length + 13f)
                     continue;

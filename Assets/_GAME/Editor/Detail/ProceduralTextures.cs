@@ -77,7 +77,7 @@ namespace Vesper.Detail
 
         private static Spec SpecOf(DetailTex tex) => tex switch
         {
-            DetailTex.Concrete => new Spec { recipe = Concrete, normalStrength = 2.5f },
+            DetailTex.Concrete => new Spec { recipe = Concrete, normalStrength = 1.6f },
             DetailTex.Rust => new Spec { recipe = Rust, normalStrength = 3f },
             DetailTex.Dirt => new Spec { recipe = Dirt, normalStrength = 3f },
             DetailTex.Bark => new Spec { recipe = Bark, normalStrength = 6f },
@@ -253,13 +253,14 @@ namespace Vesper.Detail
             var n = Fbm(u, v, 4, 6, seed);
             var fine = Fbm(u, v, 32, 3, seed + 1);
             var stains = Fbm(u, v, 2, 4, seed + 2);
-            var pits = Cells(u, v, 28, seed + 3).x;
-            var pit = 1f - Smooth(0.05f, 0.12f, pits);
-            var tone = Mathf.Lerp(0.34f, 0.52f, n) + (fine - 0.5f) * 0.08f;
-            tone *= 1f - 0.3f * Smooth(0.55f, 0.75f, stains);
-            tone *= 1f - pit * 0.35f;
+            var pits = Cells(u, v, 40, seed + 3).x;
+            var sparse = Smooth(0.62f, 0.7f, Fbm(u, v, 9, 2, seed + 4));
+            var pit = (1f - Smooth(0.015f, 0.05f, pits)) * sparse;
+            var tone = Mathf.Lerp(0.36f, 0.5f, n) + (fine - 0.5f) * 0.06f;
+            tone *= 1f - 0.22f * Smooth(0.55f, 0.75f, stains);
+            tone *= 1f - pit * 0.2f;
             color = Rgb(tone * 1.02f, tone, tone * 0.96f);
-            height = n * 0.6f + fine * 0.4f - pit * 0.3f;
+            height = n * 0.6f + fine * 0.4f - pit * 0.12f;
         }
 
         private static void Rust(float u, float v, int seed, out Color color, out float height)
@@ -279,12 +280,15 @@ namespace Vesper.Detail
         {
             var n = Fbm(u, v, 4, 6, seed);
             var grass = Smooth(0.5f, 0.62f, Fbm(u, v, 3, 4, seed + 1));
-            var pebbleCell = Cells(u, v, 22, seed + 2).x;
-            var pebble = 1f - Smooth(0.12f, 0.2f, pebbleCell);
+            var pebbleCell = Cells(u, v, 26, seed + 2).x;
+            var sparse = Smooth(0.55f, 0.68f, Fbm(u, v, 6, 2, seed + 3));
+            var pebble = (1f - Smooth(0.05f, 0.13f, pebbleCell)) * sparse;
+            var litter = Smooth(0.58f, 0.7f, Fbm(u, v, 18, 3, seed + 4));
             var soil = Color.Lerp(Rgb(0.16f, 0.13f, 0.1f), Rgb(0.27f, 0.22f, 0.16f), n);
             var moss = Color.Lerp(Rgb(0.11f, 0.14f, 0.08f), Rgb(0.18f, 0.21f, 0.11f), n);
-            color = Color.Lerp(Color.Lerp(soil, moss, grass), Rgb(0.33f, 0.32f, 0.3f), pebble * 0.8f);
-            height = n * 0.7f + pebble * 0.4f;
+            color = Color.Lerp(Color.Lerp(soil, moss, grass), Rgb(0.24f, 0.18f, 0.12f), litter * 0.45f);
+            color = Color.Lerp(color, Rgb(0.3f, 0.29f, 0.27f), pebble * 0.5f);
+            height = n * 0.7f + pebble * 0.25f + litter * 0.1f;
         }
 
         private static void Bark(float u, float v, int seed, out Color color, out float height)

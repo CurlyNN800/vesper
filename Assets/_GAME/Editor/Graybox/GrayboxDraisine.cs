@@ -33,6 +33,7 @@ namespace Vesper.Graybox
             GrayboxKit.Box(t, "Lever_Handle_B", new Vector3(0f, 1.6f, -0.55f), new Vector3(1f, 0.05f, 0.05f), GrayMat.Metal, false);
 
             BuildTurret(t);
+            DraisineModel.Build(t);
 
             var rigAnchor = GrayboxKit.Group(t, "RigAnchor").transform;
             rigAnchor.localPosition = RigAnchorLocal;
