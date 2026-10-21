@@ -15,9 +15,9 @@ namespace Vesper.Detail
         };
 
         public static int Build(Transform parent, Func<float, float, Vector3> ground, float from, float to, float halfWidth,
-            Func<float, float> fade, float chunk = 50f, float step = 5f, float lateralStep = 7f)
+            Func<float, float> fade, float chunk = 50f, float step = 5f, float lateralStep = 7f, float lift = 0f, string name = "GroundFog")
         {
-            var group = GrayboxKit.Group(parent, "GroundFog").transform;
+            var group = GrayboxKit.Group(parent, name).transform;
             var columns = Mathf.Max(2, Mathf.CeilToInt(halfWidth * 2f / lateralStep) + 1);
             var count = 0;
             for (var start = from; start < to - 0.01f; start += chunk)
@@ -39,7 +39,7 @@ namespace Vesper.Detail
                         for (var j = 0; j < columns; j++)
                         {
                             var u = Mathf.Lerp(-1f, 1f, j / (columns - 1f));
-                            vertices.Add(ground(s, u * halfWidth) + Vector3.up * layer.height - origin);
+                            vertices.Add(ground(s, u * halfWidth) + Vector3.up * (layer.height + lift) - origin);
                             uvs.Add(new Vector2(u, f));
                             normals.Add(Vector3.up);
                         }

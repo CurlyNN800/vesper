@@ -21,7 +21,8 @@ namespace Vesper.Graybox
 
         private static readonly float[] LateralFractions =
         {
-            -1f, -0.72f, -0.5f, -0.32f, -0.18f, -0.09f, -0.05f, -0.03f, 0f, 0.03f, 0.05f, 0.09f, 0.18f, 0.32f, 0.5f, 0.72f, 1f
+            -1f, -0.85f, -0.72f, -0.6f, -0.5f, -0.41f, -0.32f, -0.25f, -0.18f, -0.13f, -0.09f, -0.07f, -0.05f, -0.04f, -0.03f, 0f,
+            0.03f, 0.04f, 0.05f, 0.07f, 0.09f, 0.13f, 0.18f, 0.25f, 0.32f, 0.41f, 0.5f, 0.6f, 0.72f, 0.85f, 1f
         };
 
         public static void Build(Scene scene, LevelLayout layout)
@@ -30,6 +31,7 @@ namespace Vesper.Graybox
             if (!layout.IsStraightAndFlat(segment, layout.ForestBridgeStart - 4f, layout.ForestBridgeEnd + 4f))
                 Debug.LogWarning("[Graybox] Мост в LevelLayout попадает на кривую или уклон — геометрия моста может разойтись с путём.");
 
+            ForestFeatures.Refresh(layout);
             var root = GrayboxKit.BeginRoot(scene, RootName);
             var t = root.transform;
 
@@ -49,11 +51,14 @@ namespace Vesper.Graybox
             BuildPortal(t, layout);
             BuildSun(t);
 
+            GrayboxKit.Progress(Title, "Hut, swamp, fork, vista", 0.9f);
+            ForestSpots.Build(t, layout);
+
             BuildMarkers(t, layout);
 
             foreach (Transform child in t)
             {
-                if (child.name is "Markers" || child.GetComponent<Light>() != null)
+                if (child.name is "Markers" || child.name == ForestSpots.BeaconGroup || child.GetComponent<Light>() != null)
                     continue;
                 GrayboxKit.MarkStatic(child.gameObject);
             }
@@ -74,8 +79,14 @@ namespace Vesper.Graybox
                        * Mathf.SmoothStep(0f, 1f, (segment.length - s) / 30f)
                        * ClearingMask(layout, s, lateral);
 
+            mask *= ForestFeatures.FlatMask(s, lateral);
             var noise = (Mathf.PerlinNoise(point.x * 0.025f + 113f, point.z * 0.025f + 71f) - 0.5f) * 4f;
-            point.y = baseY + noise * mask;
+            noise *= 1f - 0.75f * ForestFeatures.SwampMask(s);
+            var y = baseY + noise * mask;
+            var branch = ForestFeatures.BranchDistance(layout, point, out var branchY);
+            if (branch < 16f)
+                y = Mathf.Lerp(branchY, y, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3.5f, 16f, branch)));
+            point.y = y - ForestFeatures.SwampDrop(s, lateral);
             return point;
         }
 
@@ -177,6 +188,19 @@ namespace Vesper.Graybox
                 var z = -half + k * panel;
                 GrayboxKit.Box(bridge, $"Brace_{k}", new Vector3(0f, trussTop, z), new Vector3(trussX * 2f + 0.3f, 0.25f, 0.25f), GrayMat.Metal);
             }
+
+            var guards = GrayboxKit.Group(bridge, "Guards").transform;
+            foreach (var side in new[] { -1f, 1f })
+            {
+                GrayboxKit.Blocker(guards, side < 0f ? "Deck_L" : "Deck_R", new Vector3(side * 2.2f, deckTop + 0.7f, 0f), new Vector3(0.1f, 1.4f, layout.forestBridgeLength + 4f));
+                foreach (var end in new[] { -1f, 1f })
+                {
+                    var x0 = side * 2.15f;
+                    var x1 = side * width;
+                    GrayboxKit.Blocker(guards, $"Cliff_{(end < 0f ? "Start" : "End")}_{(side < 0f ? "L" : "R")}",
+                        new Vector3((x0 + x1) * 0.5f, -bed + 0.8f, end * (half + 0.35f)), new Vector3(Mathf.Abs(x1 - x0), 2.2f, 0.3f));
+                }
+            }
         }
 
         private static void BuildTrees(Transform parent, LevelLayout layout)
@@ -222,7 +246,7 @@ namespace Vesper.Graybox
                 return true;
             if (s > layout.forest.length - 25f && abs < 30f)
                 return true;
-            return false;
+            return ForestFeatures.Excluded(layout, s, lateral);
         }
 
         private static void AddTree(Transform parent, string name, Vector3 ground, float yaw, float height, float trunkRadius, float crownRadius)
@@ -314,6 +338,7 @@ namespace Vesper.Graybox
             OnTrack(markers, layout, "Marker_BridgeStart", layout.ForestBridgeStart);
             OnTrack(markers, layout, "Marker_BridgeEnd", layout.ForestBridgeEnd);
             OnTrack(markers, layout, "Marker_TunnelEntrance", segment.length - 5f);
+            ForestSpots.BuildMarkers(markers, layout);
 
             var spawns = new List<Vector2>
             {

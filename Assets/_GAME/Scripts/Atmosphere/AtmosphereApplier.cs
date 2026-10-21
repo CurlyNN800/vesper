@@ -18,6 +18,22 @@ namespace Vesper.Atmosphere
 
         private static readonly int GroundFogColorId = Shader.PropertyToID("_VesperGroundFogColor");
         private static readonly int GroundFogId = Shader.PropertyToID("_VesperGroundFog");
+        private static readonly int MoonRimId = Shader.PropertyToID("_VesperMoonRim");
+
+        private static float fogBaseDensity;
+        private static float fogMultiplier = 1f;
+
+        public static float FogMultiplier => fogMultiplier;
+
+        public static void SetFogMultiplier(float multiplier)
+        {
+            multiplier = Mathf.Max(1f, multiplier);
+            if (Mathf.Approximately(multiplier, fogMultiplier))
+                return;
+            fogMultiplier = multiplier;
+            if (Application.isPlaying)
+                RenderSettings.fogDensity = fogBaseDensity * fogMultiplier;
+        }
 
         public static void ApplyGlobals(in AtmosphereValues v)
         {
@@ -25,6 +41,7 @@ namespace Vesper.Atmosphere
             mist.a = 1f;
             Shader.SetGlobalColor(GroundFogColorId, mist);
             Shader.SetGlobalFloat(GroundFogId, v.groundFog);
+            Shader.SetGlobalFloat(MoonRimId, v.moonRim);
         }
 
         public static void ApplyRender(in AtmosphereValues v, Material sky, Light moon, Texture reflection)
@@ -33,7 +50,8 @@ namespace Vesper.Atmosphere
             RenderSettings.fog = v.fogDensity > 0f;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = v.fogColor;
-            RenderSettings.fogDensity = v.fogDensity;
+            fogBaseDensity = v.fogDensity;
+            RenderSettings.fogDensity = v.fogDensity * (Application.isPlaying ? fogMultiplier : 1f);
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = v.ambientSky;

@@ -39,6 +39,8 @@ namespace Vesper.Detail
                 DetailKit.RemoveRoot(scene, DetailRootName(name));
                 if (name == ForestGraybox.SceneName)
                     ForestDetail.SetGrayboxTrees(scene, true);
+                if (name == BaseGraybox.SceneName)
+                    BaseDetail.SetGrayboxReplaced(scene, true);
             }
 
             var swapped = DetailMaterials.SwapGraybox(scene, textured);
@@ -47,6 +49,9 @@ namespace Vesper.Detail
                 AtmosphereBuilder.BuildLocation(scene, settings);
             else
                 AtmosphereBuilder.ClearLocation(scene);
+
+            if (name == BaseGraybox.SceneName)
+                BaseGraybox.BakeNavMesh(scene);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);

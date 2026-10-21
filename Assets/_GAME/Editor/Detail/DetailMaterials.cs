@@ -31,13 +31,15 @@ namespace Vesper.Detail
         Ash,
         Cloth,
         GroundFog,
-        GroundFogHigh
+        GroundFogHigh,
+        Impostor
     }
 
     internal static class DetailMaterials
     {
         public const string Folder = "Assets/_GAME/Materials/Detail";
         public const string TriplanarShader = "Vesper/TriplanarSimpleLit";
+        public const string RimShader = "Vesper/MoonRimSimpleLit";
         public const string SignTexturePath = ProceduralTextures.Folder + "/T_StationSign.png";
 
         private const string SimpleLit = "Universal Render Pipeline/Simple Lit";
@@ -54,6 +56,7 @@ namespace Vesper.Detail
             public float smoothness;
             public Color emission;
             public bool lit;
+            public bool rim;
         }
 
         private static readonly Dictionary<DetailMat, Material> Cache = new Dictionary<DetailMat, Material>();
@@ -61,9 +64,10 @@ namespace Vesper.Detail
 
         private static Spec SpecOf(DetailMat mat) => mat switch
         {
-            DetailMat.Bark => new Spec { tex = DetailTex.Bark, tint = Color.white, tiling = 1f, specular = 0.05f, smoothness = 0.15f },
-            DetailMat.DeadWood => new Spec { tex = DetailTex.Bark, tint = new Color(0.8f, 0.78f, 0.74f), tiling = 1f, specular = 0.05f, smoothness = 0.2f },
-            DetailMat.Foliage => new Spec { tex = DetailTex.Foliage, tint = Color.white, tiling = 0.6f, specular = 0.05f, smoothness = 0.2f },
+            DetailMat.Bark => new Spec { tex = DetailTex.Bark, tint = Color.white, tiling = 1f, specular = 0.05f, smoothness = 0.15f, rim = true },
+            DetailMat.DeadWood => new Spec { tex = DetailTex.Bark, tint = new Color(0.8f, 0.78f, 0.74f), tiling = 1f, specular = 0.05f, smoothness = 0.2f, rim = true },
+            DetailMat.Foliage => new Spec { tex = DetailTex.Foliage, tint = Color.white, tiling = 0.6f, specular = 0.05f, smoothness = 0.2f, rim = true },
+            DetailMat.Impostor => new Spec { tex = DetailTex.Foliage, tint = new Color(0.42f, 0.47f, 0.45f), tiling = 0.5f, specular = 0.01f, smoothness = 0.05f, rim = true },
             DetailMat.Rock => new Spec { tex = DetailTex.Rock, tint = Color.white, tiling = 0.5f, specular = 0.08f, smoothness = 0.2f },
             DetailMat.Dirt => new Spec { tex = DetailTex.Dirt, tint = Color.white, tiling = 0.5f, specular = 0.03f, smoothness = 0.1f },
             DetailMat.Rust => new Spec { tex = DetailTex.Rust, tint = Color.white, tiling = 0.5f, specular = 0.15f, smoothness = 0.3f },
@@ -94,13 +98,20 @@ namespace Vesper.Detail
 
             var path = $"{Folder}/Detail_{mat}.mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var spec = SpecOf(mat);
+            var shader = ShaderFor(spec);
             if (material == null)
             {
                 GrayboxKit.EnsureFolder(Folder);
-                var spec = SpecOf(mat);
-                material = new Material(Shader.Find(spec.lit ? Lit : SimpleLit));
+                material = new Material(shader);
                 Configure(material, mat, spec);
                 AssetDatabase.CreateAsset(material, path);
+            }
+            else if (shader != null && material.shader != shader)
+            {
+                material.shader = shader;
+                Configure(material, mat, spec);
+                EditorUtility.SetDirty(material);
             }
 
             Cache[mat] = material;
@@ -130,6 +141,19 @@ namespace Vesper.Detail
                 if (material != null)
                     EditorUtility.SetDirty(material);
             }
+        }
+
+        private static Shader ShaderFor(Spec spec)
+        {
+            if (spec.rim)
+            {
+                var rim = Shader.Find(RimShader);
+                if (rim != null)
+                    return rim;
+                Debug.LogError($"[Detail] Не найден шейдер {RimShader}.");
+            }
+
+            return Shader.Find(spec.lit ? Lit : SimpleLit);
         }
 
         private static Material Fog(DetailMat mat)

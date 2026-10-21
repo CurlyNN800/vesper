@@ -36,8 +36,11 @@ namespace Vesper.Debugging
         private float nextLookupTime;
         private GUIStyle hintStyle;
         private DraisineSeat seat;
+        private DraisineDismount dismount;
 
         public float GlobalDistance => distance;
+
+        public float Speed => speed;
 
         public void PlaceAt(float globalDistance)
         {
@@ -63,6 +66,7 @@ namespace Vesper.Debugging
         private void Start()
         {
             EnsureSeat();
+            EnsureDismount();
             ApplyPose();
         }
 
@@ -76,6 +80,12 @@ namespace Vesper.Debugging
             }
 
             ReadInput();
+            if (dismount != null && dismount.OnFoot)
+            {
+                targetSpeed = 0f;
+                braking = true;
+            }
+
             var rate = braking ? brakeDeceleration : acceleration;
             speed = Mathf.MoveTowards(speed, targetSpeed, rate * Time.deltaTime);
             distance += speed * Time.deltaTime;
@@ -162,6 +172,16 @@ namespace Vesper.Debugging
             Debug.LogWarning("[DraisineDebugMover] На дрезине не было DraisineSeat — добавлен в Play. Перезапустите Vesper → Setup Core, чтобы сохранить его в сцене.", this);
         }
 
+        private void EnsureDismount()
+        {
+            dismount = GetComponent<DraisineDismount>();
+            if (dismount != null)
+                return;
+
+            dismount = gameObject.AddComponent<DraisineDismount>();
+            Debug.LogWarning("[DraisineDebugMover] На дрезине не было DraisineDismount — добавлен в Play. Перезапустите Vesper → Setup Core, чтобы сохранить его в сцене.", this);
+        }
+
         private void OnGUI()
         {
             if (!showHint || layout == null)
@@ -181,8 +201,9 @@ namespace Vesper.Debugging
                        $"{segment.trackName}: {local:0} / {segment.length:0} м ({source})\n" +
                        $"Всего: {distance:0} / {layout.TotalLength:0} м\n" +
                        $"{fasterKey} / {slowerKey} — скорость, {brakeKey} — тормоз\n" +
-                       $"Игрок: {SeatStatus()}";
-            GUI.Box(new Rect(Screen.width - 330f, 10f, 320f, 100f), text, hintStyle);
+                       $"Игрок: {SeatStatus()}\n" +
+                       DismountStatus();
+            GUI.Box(new Rect(Screen.width - 330f, 10f, 320f, 150f), text, hintStyle);
         }
 
         private string SeatStatus()
@@ -192,6 +213,31 @@ namespace Vesper.Debugging
             if (!seat.IsMounted)
                 return "пешком";
             return seat.ReattachCount > 0 ? $"на дрезине (возвращён {seat.ReattachCount} раз)" : "на дрезине";
+        }
+
+        private string DismountStatus()
+        {
+            if (dismount == null)
+                return "";
+
+            var message = dismount.Message;
+            var status = dismount.Current switch
+            {
+                DraisineDismount.State.ReadyToDismount => "Можно сойти: правый стик",
+                DraisineDismount.State.Riding => "Сойти можно только на остановке",
+                DraisineDismount.State.CanMount => "Правый стик — сесть на дрезину",
+                _ => ""
+            };
+
+            if (dismount.OnFoot)
+            {
+                var leash = dismount.InFreeZone
+                    ? $"Поводок: зона базы, без ограничения ({dismount.LeashDistance:0.0} м)"
+                    : $"Поводок: {dismount.LeashDistance:0.0} / {dismount.LeashRadius:0} м";
+                status = string.IsNullOrEmpty(status) ? leash : $"{leash}\n{status}";
+            }
+
+            return string.IsNullOrEmpty(message) ? status : $"{status}\n{message}";
         }
 
         private static bool IsPressed(Keyboard keyboard, Key key) => key != Key.None && keyboard[key].isPressed;

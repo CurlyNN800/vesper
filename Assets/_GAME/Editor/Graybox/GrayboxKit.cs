@@ -22,7 +22,8 @@ namespace Vesper.Graybox
         Props,
         Marker,
         Beacon,
-        Lamp
+        Lamp,
+        Water
     }
 
     internal static class GrayboxKit
@@ -61,7 +62,8 @@ namespace Vesper.Graybox
             { GrayMat.Props, new MatSpec { color = new Color(0.78f, 0.74f, 0.66f), smoothness = 0.2f, instanced = true } },
             { GrayMat.Marker, new MatSpec { color = new Color(1f, 0.15f, 0.75f), smoothness = 0.3f, instanced = true } },
             { GrayMat.Beacon, new MatSpec { color = new Color(0.6f, 0.05f, 0.04f), smoothness = 0.6f, emission = new Color(12f, 0.6f, 0.4f) } },
-            { GrayMat.Lamp, new MatSpec { color = new Color(1f, 0.92f, 0.75f), smoothness = 0.5f, instanced = true, emission = new Color(4f, 3.3f, 2.4f) } }
+            { GrayMat.Lamp, new MatSpec { color = new Color(1f, 0.92f, 0.75f), smoothness = 0.5f, instanced = true, emission = new Color(4f, 3.3f, 2.4f) } },
+            { GrayMat.Water, new MatSpec { color = new Color(0.015f, 0.02f, 0.018f), smoothness = 0.92f, instanced = true } }
         };
 
         private static readonly Dictionary<GrayMat, Material> MaterialCache = new Dictionary<GrayMat, Material>();
@@ -220,6 +222,16 @@ namespace Vesper.Graybox
             var min = Vector3.Min(a, b);
             var max = Vector3.Max(a, b);
             return Box(parent, name, (min + max) * 0.5f, max - min, mat, collider);
+        }
+
+        public static GameObject Blocker(Transform parent, string name, Vector3 center, Vector3 size, Quaternion? rotation = null)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = center;
+            go.transform.localRotation = rotation ?? Quaternion.identity;
+            go.AddComponent<BoxCollider>().size = size;
+            return go;
         }
 
         public static GameObject Cylinder(Transform parent, string name, Vector3 center, float radius, float height, GrayMat mat,

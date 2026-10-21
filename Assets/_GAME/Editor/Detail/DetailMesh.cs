@@ -14,9 +14,11 @@ namespace Vesper.Detail
         private readonly List<Vector3> vertices = new List<Vector3>();
         private readonly List<Vector3> normals = new List<Vector3>();
         private readonly List<Vector2> uvs = new List<Vector2>();
+        private readonly List<Color> colors = new List<Color>();
         private readonly Dictionary<DetailMat, List<int>> triangles = new Dictionary<DetailMat, List<int>>();
 
         public Vector3 Origin { get; }
+        public Color Tint { get; set; } = Color.white;
         public bool IsEmpty => vertices.Count == 0;
         public int VertexCount => vertices.Count;
 
@@ -41,6 +43,7 @@ namespace Vesper.Detail
             vertices.Add(position - Origin);
             normals.Add(normal);
             uvs.Add(uv);
+            colors.Add(Tint);
             return vertices.Count - 1;
         }
 
@@ -248,6 +251,19 @@ namespace Vesper.Detail
                 AddTriangle(list, c, ring + i, ring + (i + 1) % sides, Vector3.up);
         }
 
+        public void Card(DetailMat mat, Vector3 a, Vector3 b, Vector3 c, Vector3 facing, float uvScale = 0.5f)
+        {
+            var list = Tris(mat);
+            foreach (var side in new[] { 1f, -1f })
+            {
+                var normal = (facing * (0.8f * side) + Vector3.up * 0.35f).normalized;
+                var ia = Vertex(a, normal, new Vector2(a.x + a.z, a.y) * uvScale);
+                var ib = Vertex(b, normal, new Vector2(b.x + b.z, b.y) * uvScale);
+                var ic = Vertex(c, normal, new Vector2(c.x + c.z, c.y) * uvScale);
+                AddTriangle(list, ia, ib, ic, facing * side);
+            }
+        }
+
         public void Append(DetailMesh other)
         {
             var offset = vertices.Count;
@@ -257,6 +273,7 @@ namespace Vesper.Detail
                 vertices.Add(other.vertices[i] + shift);
                 normals.Add(other.normals[i]);
                 uvs.Add(other.uvs[i]);
+                colors.Add(other.colors[i]);
             }
 
             foreach (var pair in other.triangles)
@@ -275,6 +292,7 @@ namespace Vesper.Detail
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
             mesh.SetUVs(0, uvs);
+            mesh.SetColors(colors);
 
             var keys = new List<DetailMat>();
             foreach (var pair in triangles)

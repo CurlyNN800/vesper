@@ -132,8 +132,8 @@ namespace Vesper.Level
         public float baseHangarLength = 40f;
         [Tooltip("Где путь выходит из тоннеля на поверхность, м от начала базового пути")]
         public float basePortalDistance = 14f;
-        [Tooltip("За сколько метров до ангара стоят ворота периметра")]
-        public float baseGateOffset = 20f;
+        [Tooltip("За сколько метров до начала двора базы (BaseHangarStart) стоят ворота")]
+        public float baseGateOffset = 8f;
 
         [Header("Сцены локаций")]
         public string forestScene = "Forest";

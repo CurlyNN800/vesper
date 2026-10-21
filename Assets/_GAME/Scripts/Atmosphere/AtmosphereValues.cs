@@ -22,6 +22,8 @@ namespace Vesper.Atmosphere
         public Color lightColor;
         [Min(0f)] public float lightIntensity;
         [Range(0f, 1f)] public float shadowStrength;
+        [Tooltip("Лунный контур силуэтов деревьев")]
+        [Range(0f, 3f)] public float moonRim;
 
         [Header("Туман")]
         public Color fogColor;
@@ -64,6 +66,7 @@ namespace Vesper.Atmosphere
             lightColor = new Color(0.6f, 0.7f, 0.9f),
             lightIntensity = 0.25f,
             shadowStrength = 0.8f,
+            moonRim = 1f,
             fogColor = new Color(0.06f, 0.075f, 0.1f),
             fogDensity = 0.02f,
             groundFog = 0.6f,
@@ -101,6 +104,7 @@ namespace Vesper.Atmosphere
                 lightColor = Color.Lerp(a.lightColor, b.lightColor, t),
                 lightIntensity = Mathf.Lerp(a.lightIntensity, b.lightIntensity, t),
                 shadowStrength = Mathf.Lerp(a.shadowStrength, b.shadowStrength, t),
+                moonRim = Mathf.Lerp(a.moonRim, b.moonRim, t),
                 fogColor = Color.Lerp(a.fogColor, b.fogColor, t),
                 fogDensity = Mathf.Lerp(a.fogDensity, b.fogDensity, t),
                 groundFog = Mathf.Lerp(a.groundFog, b.groundFog, t),

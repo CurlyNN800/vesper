@@ -4,6 +4,8 @@ namespace Vesper.Level
     {
         float GlobalDistance { get; }
 
+        float Speed { get; }
+
         void PlaceAt(float globalDistance);
     }
 }

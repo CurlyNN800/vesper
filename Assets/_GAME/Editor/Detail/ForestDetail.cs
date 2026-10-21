@@ -7,7 +7,7 @@ using Vesper.Level;
 
 namespace Vesper.Detail
 {
-    internal static class ForestDetail
+    internal static partial class ForestDetail
     {
         public const string RootName = "Forest_Detail";
 
@@ -19,10 +19,14 @@ namespace Vesper.Detail
         private const float PoleHeight = 7.5f;
         private const float MinTrackDistance = GrayboxTrack.RailHalfGauge + 3f;
         private const float OverheadClearance = 5.2f;
+        private const float NearBand = 40f;
+        private const float LeashBand = 19f;
 
         private static readonly float[] InsulatorX = { -0.7f, -0.3f, 0.3f, 0.7f };
 
         public static ForestStats LastStats { get; private set; }
+        public static ForestStats LastFarStats { get; private set; }
+        public static int LastColliders { get; private set; }
 
         private class Context
         {
@@ -34,12 +38,16 @@ namespace Vesper.Detail
             public ChunkedMeshes casters;
             public ChunkedMeshes small;
             public LodCells forest;
+            public LodCells far;
+            public Transform colliders;
+            public int colliderCount;
             public float density;
             public readonly List<float> poleS = new List<float>();
         }
 
         public static void Build(Scene scene, LevelLayout layout, GrayboxDetailSettings settings)
         {
+            ForestFeatures.Refresh(layout);
             var root = GrayboxKit.BeginRoot(scene, RootName);
             var c = new Context
             {
@@ -51,6 +59,8 @@ namespace Vesper.Detail
                 casters = new ChunkedMeshes(ChunkLength),
                 small = new ChunkedMeshes(ChunkLength),
                 forest = new LodCells(CellLength),
+                far = new LodCells(CellLength),
+                colliders = GrayboxKit.Group(root.transform, "Colliders").transform,
                 density = settings.density
             };
 
@@ -70,6 +80,8 @@ namespace Vesper.Detail
             BuildForest(c);
             GrayboxKit.Progress(Title, "Ground clutter", 0.6f);
             BuildGroundClutter(c);
+            GrayboxKit.Progress(Title, "Hut, swamp, fork, vista", 0.68f);
+            BuildSpots(c, root.transform);
 
             GrayboxKit.Progress(Title, "Meshes", 0.75f);
             var statics = GrayboxKit.Group(root.transform, "Props").transform;
@@ -77,14 +89,19 @@ namespace Vesper.Detail
             c.small.Emit(statics, "Small", false);
             GrayboxKit.MarkStatic(statics.gameObject);
             LastStats = c.forest.Emit(root.transform, "Forest", 0.4f, 0.17f);
+            LastFarStats = c.far.Emit(root.transform, "ForestFar", 0.12f, 0.12f, true);
+            GrayboxKit.MarkStatic(c.colliders.gameObject);
+            LastColliders = c.colliderCount;
 
             GrayboxKit.Progress(Title, "Ground fog", 0.9f);
             var end = c.segment.length;
-            DetailFog.Build(root.transform, (s, l) => ForestGraybox.GroundPoint(layout, s, l), -layout.forestGroundBehindStart, end - 4f,
+            DetailFog.Build(root.transform, (s, l) => Surface(c, s, l), -layout.forestGroundBehindStart, end - 4f,
                 layout.forestGroundHalfWidth - 2f,
                 s => Mathf.Clamp01((s + layout.forestGroundBehindStart) / 15f) * Mathf.Clamp01((end - 10f - s) / 30f));
+            BuildSwampMist(c, root.transform);
 
-            Debug.Log($"[Detail] Лес: ячеек {LastStats.cells}, рендереров {LastStats.renderers}, треугольников LOD0 {LastStats.lod0Triangles:N0}, LOD1 {LastStats.lod1Triangles:N0}.");
+            Debug.Log($"[Detail] Лес: ячеек {LastStats.cells}, рендереров {LastStats.renderers}, треугольников LOD0 {LastStats.lod0Triangles:N0}, LOD1 {LastStats.lod1Triangles:N0}; " +
+                      $"импостеры: ячеек {LastFarStats.cells}, треугольников {LastFarStats.lod0Triangles:N0}; коллайдеров {LastColliders}.");
             GrayboxKit.EndRoot(scene, root);
         }
 
@@ -119,6 +136,30 @@ namespace Vesper.Detail
         }
 
         private static Vector3 Ground(Context c, float s, float lateral) => ForestGraybox.GroundPoint(c.layout, s, lateral);
+
+        private static Vector3 Surface(Context c, float s, float lateral)
+        {
+            var ground = Ground(c, s, lateral);
+            if (ForestFeatures.SwampMask(s) > 0f)
+                ground.y = Mathf.Max(ground.y, ForestFeatures.WaterY(c.layout, s));
+            return ground;
+        }
+
+        private static void Solid(Context c, float lateral, Vector3 ground, float radius, float height = 3f)
+        {
+            if (Mathf.Abs(lateral) > LeashBand)
+                return;
+            DetailKit.Trunk(c.colliders, ground, radius, height);
+            c.colliderCount++;
+        }
+
+        private static void SolidBox(Context c, float lateral, Vector3 center, Quaternion rotation, Vector3 size)
+        {
+            if (Mathf.Abs(lateral) > LeashBand)
+                return;
+            DetailKit.Collider(c.colliders, "Box", center, rotation, size);
+            c.colliderCount++;
+        }
 
         private static bool Free(Context c, float s, float lateral, Vector3 position, float radius, bool solid)
         {
@@ -169,6 +210,7 @@ namespace Vesper.Detail
                 }
 
                 c.solids.Add(ground, 1.2f);
+                Solid(c, PoleLateral, ground, 0.16f, PoleHeight);
                 c.poleS.Add(s);
                 tops.Add((s, basePoint, rotation));
             }
@@ -219,6 +261,8 @@ namespace Vesper.Detail
 
                     BuildSignal(c, s, ground);
                     c.solids.Add(ground, 1.2f);
+                    SolidBox(c, lateral, ground + Vector3.up * 0.4f, c.layout.Evaluate(c.segment, s).FlatRotation, new Vector3(0.8f, 1.2f, 0.8f));
+                    Solid(c, lateral, ground, 0.12f, 5.3f);
                     break;
                 }
             }
@@ -297,6 +341,7 @@ namespace Vesper.Detail
                         DetailKit.Range(c.random, 0.6f, 1.1f));
 
                 c.solids.Add(ground, 5.5f);
+                SolidBox(c, lateral, center + rotation * new Vector3(0f, -0.5f, 0f), rotation, new Vector3(3f, 3.6f, 10.4f));
                 return;
             }
 
@@ -339,6 +384,7 @@ namespace Vesper.Detail
                     TreeKit.Overhang(cell, c.random, ground, toward, DetailKit.Range(c.random, 12f, 17f), DetailKit.Range(c.random, 0.2f, 0.34f), conifer,
                         OverheadClearance);
                     c.solids.Add(ground, 1.1f);
+                    Solid(c, lateral, ground, 0.3f, 4f);
                     placed++;
                 }
             }
@@ -369,6 +415,7 @@ namespace Vesper.Detail
                     TreeKit.Pine(cell, position, rotation, height, DetailKit.Range(c.random, 0.2f, 0.34f), Mathf.Min(DetailKit.Range(c.random, 1.6f, 2.5f), room),
                         c.random.Next(3, 6));
                 c.solids.Add(position, 1f);
+                Solid(c, lateral, position, 0.3f);
             }
         }
 
@@ -392,6 +439,8 @@ namespace Vesper.Detail
             lateral = Vector3.Dot(position - pose.position, pose.Right);
         }
 
+        private static float NearLateral(Context c, float min) => (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, min, NearBand);
+
         private static void BuildForest(Context c)
         {
             var minS = -c.layout.forestGroundBehindStart + 2f;
@@ -400,22 +449,24 @@ namespace Vesper.Detail
             var d = c.density;
             var kinds = new[]
             {
-                (name: "big", count: Mathf.RoundToInt(900 * d), min: MinTrackDistance + 2.2f),
-                (name: "dead", count: Mathf.RoundToInt(380 * d), min: MinTrackDistance + 1.5f),
-                (name: "young", count: Mathf.RoundToInt(650 * d), min: MinTrackDistance + 0.8f),
-                (name: "shrub", count: Mathf.RoundToInt(300 * d), min: MinTrackDistance + 0.3f)
+                (name: "big", count: Mathf.RoundToInt(1010 * d), min: MinTrackDistance + 2.2f),
+                (name: "dead", count: Mathf.RoundToInt(430 * d), min: MinTrackDistance + 1.5f),
+                (name: "young", count: Mathf.RoundToInt(730 * d), min: MinTrackDistance + 0.8f),
+                (name: "shrub", count: Mathf.RoundToInt(340 * d), min: MinTrackDistance + 0.3f),
+                (name: "farPine", count: Mathf.RoundToInt(1240 * d), min: NearBand),
+                (name: "farDead", count: Mathf.RoundToInt(520 * d), min: NearBand)
             };
 
             foreach (var kind in kinds)
             {
                 var placed = 0;
+                var far = kind.name.StartsWith("far");
                 for (var attempt = 0; attempt < kind.count * 12 && placed < kind.count; attempt++)
                 {
                     var s = DetailKit.Range(c.random, minS, maxS);
-                    var lateral = SampleLateral(c, kind.min, maxLateral);
+                    var lateral = far ? SampleLateral(c, kind.min, maxLateral) : NearLateral(c, kind.min);
                     var ground = Ground(c, s, lateral);
                     var rotation = Quaternion.Euler(DetailKit.Range(c.random, -3f, 3f), DetailKit.Range(c.random, 0f, 360f), DetailKit.Range(c.random, -3f, 3f));
-                    var cell = c.forest.At(s, lateral, ground);
                     switch (kind.name)
                     {
                         case "big":
@@ -424,8 +475,10 @@ namespace Vesper.Detail
                             if (!Free(c, s, lateral, ground, crown, false) || c.solids.Blocked(ground, 1.6f))
                                 continue;
                             var height = DetailKit.Range(c.random, 10f, 21f);
-                            TreeKit.Pine(cell, ground, rotation, height, DetailKit.Range(c.random, 0.22f, 0.42f), crown, c.random.Next(3, 6));
+                            var radius = DetailKit.Range(c.random, 0.22f, 0.42f);
+                            TreeKit.Pine(c.forest.At(s, lateral, ground), ground, rotation, height, radius, crown, c.random.Next(3, 6));
                             c.solids.Add(ground, 1.2f);
+                            Solid(c, lateral, ground, radius + 0.05f);
                             break;
                         }
                         case "dead":
@@ -436,9 +489,11 @@ namespace Vesper.Detail
                             var lean = DetailKit.Chance(c.random, 0.3f)
                                 ? Quaternion.AngleAxis(DetailKit.Range(c.random, -20f, 20f), c.layout.Evaluate(c.segment, s).FlatForward)
                                 : Quaternion.identity;
-                            TreeKit.Dead(cell, c.random, ground, lean * rotation, DetailKit.Range(c.random, 6f, 15f), DetailKit.Range(c.random, 0.15f, 0.34f), reach,
+                            var radius = DetailKit.Range(c.random, 0.15f, 0.34f);
+                            TreeKit.Dead(c.forest.At(s, lateral, ground), c.random, ground, lean * rotation, DetailKit.Range(c.random, 6f, 15f), radius, reach,
                                 DetailKit.Chance(c.random, 0.45f), true, c.layout.Evaluate(c.segment, s).Right * Mathf.Sign(lateral));
                             c.solids.Add(ground, 0.9f);
+                            Solid(c, lateral, ground, radius);
                             break;
                         }
                         case "young":
@@ -446,17 +501,36 @@ namespace Vesper.Detail
                             var crown = DetailKit.Range(c.random, 0.5f, 1.1f);
                             if (!Free(c, s, lateral, ground, crown, false) || c.solids.Blocked(ground, 0.7f))
                                 continue;
-                            TreeKit.Pine(cell, ground, rotation, DetailKit.Range(c.random, 2f, 5.5f), DetailKit.Range(c.random, 0.05f, 0.1f), crown, 2,
+                            TreeKit.Pine(c.forest.At(s, lateral, ground), ground, rotation, DetailKit.Range(c.random, 2f, 5.5f), DetailKit.Range(c.random, 0.05f, 0.1f), crown, 2,
                                 DetailKit.Chance(c.random, 0.3f) ? DetailMat.DeadWood : DetailMat.Foliage);
                             c.solids.Add(ground, 0.5f);
+                            Solid(c, lateral, ground, 0.14f, 2f);
                             break;
                         }
-                        default:
+                        case "shrub":
                         {
                             var size = DetailKit.Range(c.random, 0.5f, 1.2f);
                             if (!Free(c, s, lateral, ground, size, true))
                                 continue;
-                            TreeKit.DeadShrub(cell.small, c.random, ground, size);
+                            TreeKit.DeadShrub(c.forest.At(s, lateral, ground).small, c.random, ground, size);
+                            break;
+                        }
+                        case "farPine":
+                        {
+                            var crown = DetailKit.Range(c.random, 1.6f, 2.9f);
+                            if (!Free(c, s, lateral, ground, crown * 0.6f, false) || c.solids.Blocked(ground, 1.4f))
+                                continue;
+                            TreeKit.PineImpostor(c.far.At(s, lateral, ground).small, c.random, ground, DetailKit.Range(c.random, 0f, 360f), DetailKit.Range(c.random, 11f, 22f), crown);
+                            c.solids.Add(ground, 1.1f);
+                            break;
+                        }
+                        default:
+                        {
+                            if (!Free(c, s, lateral, ground, 1f, false) || c.solids.Blocked(ground, 1.1f))
+                                continue;
+                            TreeKit.DeadImpostor(c.far.At(s, lateral, ground).small, c.random, ground, DetailKit.Range(c.random, 0f, 360f), DetailKit.Range(c.random, 7f, 15f),
+                                DetailKit.Range(c.random, 1.2f, 2.4f));
+                            c.solids.Add(ground, 0.9f);
                             break;
                         }
                     }
@@ -473,14 +547,13 @@ namespace Vesper.Detail
         {
             var minS = -c.layout.forestGroundBehindStart + 2f;
             var maxS = c.segment.length - 2f;
-            var maxLateral = c.layout.forestGroundHalfWidth - 2f;
             var d = c.density;
 
             for (int i = 0, placed = 0, target = Mathf.RoundToInt(1300 * d); i < target * 10 && placed < target; i++)
             {
                 var size = DetailKit.Range(c.random, 0.5f, 1.3f);
                 var s = DetailKit.Range(c.random, minS, maxS);
-                var lateral = SampleLateral(c, MinTrackDistance + size * 1.4f, maxLateral);
+                var lateral = NearLateral(c, MinTrackDistance + size * 1.4f);
                 var ground = Ground(c, s, lateral);
                 if (!Free(c, s, lateral, ground, size * 1.4f, false))
                     continue;
@@ -491,7 +564,7 @@ namespace Vesper.Detail
             for (int i = 0, placed = 0, target = Mathf.RoundToInt(90 * d); i < target * 15 && placed < target; i++)
             {
                 var s = DetailKit.Range(c.random, minS, maxS);
-                var lateral = SampleLateral(c, MinTrackDistance + 0.5f, maxLateral);
+                var lateral = NearLateral(c, MinTrackDistance + 0.5f);
                 var ground = Ground(c, s, lateral);
                 var radius = DetailKit.Range(c.random, 0.2f, 0.5f);
                 if (!Free(c, s, lateral, ground, radius, true))
@@ -500,13 +573,14 @@ namespace Vesper.Detail
                 var tilt = Quaternion.Euler(DetailKit.Range(c.random, -8f, 8f), 0f, DetailKit.Range(c.random, -8f, 8f));
                 c.forest.At(s, lateral, ground).small.Cylinder(DetailMat.DeadWood, ground - Vector3.up * 0.2f, ground + tilt * Vector3.up * height, radius, radius * 0.9f, 7);
                 c.solids.Add(ground, radius + 0.3f);
+                Solid(c, lateral, ground, radius, height + 0.2f);
                 placed++;
             }
 
             for (int i = 0, placed = 0, target = Mathf.RoundToInt(70 * d); i < target * 20 && placed < target; i++)
             {
                 var s = DetailKit.Range(c.random, minS, maxS);
-                var lateral = SampleLateral(c, MinTrackDistance + 4f, maxLateral - 4f);
+                var lateral = NearLateral(c, MinTrackDistance + 4f);
                 var length = DetailKit.Range(c.random, 3f, 9f);
                 var radius = DetailKit.Range(c.random, 0.14f, 0.34f);
                 var pose = c.layout.Evaluate(c.segment, s);
@@ -524,6 +598,7 @@ namespace Vesper.Detail
                 b.y = Ground(c, s + Vector3.Dot(b - center, pose.FlatForward), lb).y + radius * 0.6f;
                 c.forest.At(s, lateral, center).small.Cylinder(DetailMat.DeadWood, a, b, radius, radius * 0.8f, 7);
                 c.solids.Add(center, length * 0.35f);
+                SolidBox(c, lateral, (a + b) * 0.5f, Quaternion.LookRotation(b - a), new Vector3(radius * 1.8f, radius * 1.8f, Vector3.Distance(a, b)));
                 placed++;
             }
 
@@ -531,10 +606,12 @@ namespace Vesper.Detail
             {
                 var size = Mathf.Lerp(0.25f, 1.5f, Mathf.Pow((float)c.random.NextDouble(), 2.5f));
                 var s = DetailKit.Range(c.random, minS, maxS);
-                var lateral = SampleLateral(c, MinTrackDistance + size, maxLateral);
+                var lateral = NearLateral(c, MinTrackDistance + size);
                 var ground = Ground(c, s, lateral);
                 if (!Free(c, s, lateral, ground, size, true))
                     continue;
+                if (size > 0.55f)
+                    Solid(c, lateral, ground, size * 0.75f, size);
                 var radii = new Vector3(size * DetailKit.Range(c.random, 0.8f, 1.3f), size * DetailKit.Range(c.random, 0.45f, 0.8f), size * DetailKit.Range(c.random, 0.8f, 1.2f));
                 var rotation = Quaternion.Euler(DetailKit.Range(c.random, -10f, 10f), DetailKit.Range(c.random, 0f, 360f), DetailKit.Range(c.random, -10f, 10f));
                 var cell = c.forest.At(s, lateral, ground);
@@ -576,7 +653,10 @@ namespace Vesper.Detail
             s = 700f;
             var lantern = FindSpot(c, ref s, 4.5f, 0.5f);
             if (float.IsFinite(lantern.x))
+            {
                 Lantern(c.small.At(s, lantern), c.layout.Evaluate(c.segment, s).FlatRotation * Quaternion.Euler(0f, 180f, 0f), lantern, c.solids);
+                Solid(c, 4.5f, lantern, 0.12f, 2.6f);
+            }
         }
 
         private static void Campfire(Context c, float s, Vector3 center)
@@ -626,6 +706,7 @@ namespace Vesper.Detail
             }
 
             c.solids.Add(ground, 1.2f);
+            Solid(c, -7f, ground, 0.22f);
         }
 
         private static void FallenSign(Context c, float s, Vector3 ground)

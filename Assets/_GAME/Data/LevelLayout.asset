@@ -117,7 +117,7 @@ MonoBehaviour:
   metroLoopLength: 60
   baseHangarLength: 40
   basePortalDistance: 14
-  baseGateOffset: 20
+  baseGateOffset: 8
   forestScene: Forest
   metroScene: Metro
   baseScene: Base

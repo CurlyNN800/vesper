@@ -85,7 +85,7 @@ namespace Vesper.Graybox
             }
         }
 
-        public void AddGrid(int submesh, Vector3[,] points)
+        public void AddGrid(int submesh, Vector3[,] points, System.Func<int, int, bool> skipQuad = null)
         {
             var rows = points.GetLength(0);
             var cols = points.GetLength(1);
@@ -105,6 +105,8 @@ namespace Vesper.Graybox
             {
                 for (var j = 0; j < cols - 1; j++)
                 {
+                    if (skipQuad != null && skipQuad(i, j))
+                        continue;
                     var p00 = start + i * cols + j;
                     var p01 = p00 + 1;
                     var p10 = p00 + cols;

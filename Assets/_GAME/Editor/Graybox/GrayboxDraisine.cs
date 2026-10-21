@@ -49,6 +49,8 @@ namespace Vesper.Graybox
             serializedSeat.FindProperty("fallbackCamera").objectReferenceValue = cameraGo;
             serializedSeat.ApplyModifiedPropertiesWithoutUndo();
 
+            draisine.AddComponent<DraisineDismount>();
+
             var mover = draisine.AddComponent<DraisineDebugMover>();
             var serialized = new SerializedObject(mover);
             serialized.FindProperty("layout").objectReferenceValue = layout;

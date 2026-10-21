@@ -162,6 +162,17 @@ namespace Vesper.Detail
             return points;
         }
 
+        public static void Trunk(Transform parent, Vector3 ground, float radius, float height = 3f)
+        {
+            var go = new GameObject("Trunk");
+            go.transform.SetParent(parent, false);
+            go.transform.position = ground;
+            var capsule = go.AddComponent<CapsuleCollider>();
+            capsule.radius = Mathf.Max(0.12f, radius);
+            capsule.height = Mathf.Max(height, capsule.radius * 2f);
+            capsule.center = new Vector3(0f, capsule.height * 0.5f - 0.2f, 0f);
+        }
+
         public static void Collider(Transform parent, string name, Vector3 center, Quaternion rotation, Vector3 size)
         {
             var go = new GameObject(name);

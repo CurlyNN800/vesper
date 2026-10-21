@@ -41,7 +41,7 @@ namespace Vesper.Detail
         public Cell At(float s, float lateral, Vector3 origin)
         {
             var abs = Mathf.Abs(lateral);
-            var band = (lateral < 0f ? 0 : 4) + (abs < 15f ? 0 : abs < 35f ? 1 : 2);
+            var band = (lateral < 0f ? 0 : 4) + (abs < 15f ? 0 : abs < 40f ? 1 : 2);
             var key = (long)Mathf.FloorToInt(s / cellLength) * 16 + band;
             if (!cells.TryGetValue(key, out var cell))
             {
@@ -52,7 +52,7 @@ namespace Vesper.Detail
             return cell;
         }
 
-        public ForestStats Emit(Transform parent, string prefix, float lod0Height = 0.25f, float cullHeight = 0.01f)
+        public ForestStats Emit(Transform parent, string prefix, float lod0Height = 0.25f, float cullHeight = 0.01f, bool singleLod = false)
         {
             var stats = new ForestStats();
             var group = GrayboxKit.Group(parent, prefix).transform;
@@ -77,7 +77,13 @@ namespace Vesper.Detail
 
                 var group0 = go.AddComponent<LODGroup>();
                 group0.fadeMode = LODFadeMode.None;
-                group0.SetLODs(new[] { new LOD(lod0Height, lod0.ToArray()), new LOD(cullHeight, lod1.ToArray()) });
+                if (singleLod)
+                {
+                    lod0.AddRange(lod1);
+                    group0.SetLODs(new[] { new LOD(cullHeight, lod0.ToArray()) });
+                }
+                else
+                    group0.SetLODs(new[] { new LOD(lod0Height, lod0.ToArray()), new LOD(cullHeight, lod1.ToArray()) });
                 group0.RecalculateBounds();
                 stats.cells++;
                 stats.renderers += lod0.Count + lod1.Count;
@@ -99,11 +105,55 @@ namespace Vesper.Detail
 
     internal static class TreeKit
     {
+        private static readonly Color White = Color.white;
+
+        private static float H(Vector3 p, int salt) => DetailMesh.Hash(salt, Mathf.RoundToInt(p.x * 7f), Mathf.RoundToInt(p.z * 7f));
+
+        public static Color FoliageTint(Vector3 ground)
+        {
+            var h = H(ground, 11);
+            var k = H(ground, 12);
+            if (h < 0.07f)
+                return new Color(1.2f, 1.05f, 0.62f);
+            if (h < 0.12f)
+                return new Color(0.98f, 0.74f, 0.5f);
+            var dark = new Color(0.68f, 0.78f, 0.74f);
+            var olive = new Color(1.08f, 1.04f, 0.84f);
+            var c = Color.Lerp(dark, olive, k);
+            return h > 0.85f ? c * new Color(0.88f, 0.95f, 1.05f) : c;
+        }
+
+        public static Color BarkTint(Vector3 ground)
+        {
+            var k = H(ground, 21);
+            var warm = H(ground, 22);
+            var v = Mathf.Lerp(0.72f, 1.12f, k);
+            return new Color(v * Mathf.Lerp(0.95f, 1.06f, warm), v, v * Mathf.Lerp(1.04f, 0.92f, warm));
+        }
+
+        public static Color DeadTint(Vector3 ground)
+        {
+            var k = H(ground, 31);
+            return k < 0.3f
+                ? Color.Lerp(new Color(1.15f, 1.13f, 1.08f), new Color(1.3f, 1.28f, 1.22f), k / 0.3f)
+                : Color.Lerp(new Color(0.58f, 0.56f, 0.53f), new Color(0.95f, 0.9f, 0.84f), (k - 0.3f) / 0.7f);
+        }
+
+        private static void SetTint(LodCells.Cell cell, Color tint)
+        {
+            cell.high.Tint = tint;
+            cell.low.Tint = tint;
+            cell.small.Tint = tint;
+        }
         public static void Pine(LodCells.Cell cell, Vector3 ground, Quaternion rotation, float height, float radius, float crown, int tiers,
             DetailMat foliage = DetailMat.Foliage)
         {
             Vector3 P(float y) => ground + rotation * new Vector3(0f, y, 0f);
+            var needles = foliage == DetailMat.Foliage ? FoliageTint(ground) : DeadTint(ground);
+            SetTint(cell, BarkTint(ground));
             cell.high.Cylinder(DetailMat.Bark, P(-0.3f), P(height * 0.85f), radius, radius * 0.35f, 6);
+            cell.low.Cylinder(DetailMat.Bark, P(-0.3f), P(height * 0.35f), radius, radius * 0.6f, 4, false);
+            SetTint(cell, needles);
             for (var k = 0; k < tiers; k++)
             {
                 var bottom = height * (0.22f + 0.62f * k / tiers);
@@ -112,8 +162,8 @@ namespace Vesper.Detail
                 cell.high.Cylinder(foliage, P(bottom), P(top), r, 0f, 7);
             }
 
-            cell.low.Cylinder(DetailMat.Bark, P(-0.3f), P(height * 0.35f), radius, radius * 0.6f, 4, false);
             cell.low.Cylinder(foliage, P(height * 0.22f), P(height), crown * 0.95f, 0f, 5);
+            SetTint(cell, White);
         }
 
         public static void Dead(LodCells.Cell cell, System.Random random, Vector3 ground, Quaternion rotation, float height, float radius, float reach,
@@ -121,6 +171,7 @@ namespace Vesper.Detail
         {
             var top = broken ? height * DetailKit.Range(random, 0.45f, 0.75f) : height;
             Vector3 P(float y) => ground + rotation * new Vector3(0f, y, 0f);
+            SetTint(cell, DeadTint(ground));
             cell.high.Cylinder(DetailMat.DeadWood, P(-0.3f), P(top), radius, broken ? radius * 0.62f : radius * 0.15f, 6);
             cell.low.Cylinder(DetailMat.DeadWood, P(-0.3f), P(top), radius, radius * 0.4f, 4, false);
 
@@ -153,6 +204,8 @@ namespace Vesper.Detail
                 var b = a + lie * (height - top) + Vector3.up * DetailKit.Range(random, -0.2f, 0.4f);
                 cell.small.Cylinder(DetailMat.DeadWood, a, b, radius * 0.6f, radius * 0.12f, 5);
             }
+
+            SetTint(cell, White);
         }
 
         public static void Overhang(LodCells.Cell cell, System.Random random, Vector3 ground, Vector3 towardTrack, float height, float radius,
@@ -162,6 +215,8 @@ namespace Vesper.Detail
             var upper = Vector3.up * Mathf.Cos(18f * Mathf.Deg2Rad) + towardTrack * Mathf.Sin(18f * Mathf.Deg2Rad);
             var top = mid + upper * (height * 0.5f);
             var wood = conifer ? DetailMat.Bark : DetailMat.DeadWood;
+            var needles = FoliageTint(ground);
+            SetTint(cell, conifer ? BarkTint(ground) : DeadTint(ground));
             cell.high.Cylinder(wood, ground - Vector3.up * 0.3f, mid, radius, radius * 0.75f, 6);
             cell.high.Cylinder(wood, mid, top, radius * 0.75f, radius * 0.25f, 6, false);
             cell.low.Cylinder(wood, ground - Vector3.up * 0.3f, mid, radius, radius * 0.75f, 4, false);
@@ -196,14 +251,103 @@ namespace Vesper.Detail
                 }
 
                 if (conifer && b % 2 == 0)
+                {
+                    var woodTint = cell.high.Tint;
+                    cell.high.Tint = needles;
                     cell.high.Cylinder(DetailMat.Foliage, end - Vector3.up * 0.4f, end + Vector3.up * 1.4f, 1f, 0f, 6);
+                    cell.high.Tint = woodTint;
+                }
             }
 
             if (conifer)
             {
+                SetTint(cell, needles);
                 cell.high.Cylinder(DetailMat.Foliage, Vector3.Lerp(mid, top, 0.35f), top + upper * 1.5f, 2.1f, 0f, 7);
                 cell.low.Cylinder(DetailMat.Foliage, Vector3.Lerp(mid, top, 0.35f), top + upper * 1.5f, 2f, 0f, 5);
             }
+
+            SetTint(cell, White);
+        }
+
+        private static Color ImpostorTint(System.Random random, bool dead)
+        {
+            if (dead)
+            {
+                var g = DetailKit.Range(random, 0.55f, 0.85f);
+                return new Color(g, g * 0.97f, g * 0.95f, 0f);
+            }
+
+            var roll = random.NextDouble();
+            var v = DetailKit.Range(random, 0.5f, 0.85f);
+            if (roll < 0.08)
+                return new Color(v * 1.1f, v * 0.85f, v * 0.55f, 0f);
+            return new Color(v * DetailKit.Range(random, 0.85f, 1f), v, v * DetailKit.Range(random, 0.95f, 1.12f), 0f);
+        }
+
+        public static void PineImpostor(DetailMesh mesh, System.Random random, Vector3 ground, float yaw, float height, float crown)
+        {
+            mesh.Tint = ImpostorTint(random, false);
+            var thin = DetailKit.Chance(random, 0.2f);
+            if (thin)
+            {
+                crown *= 0.6f;
+                height *= 1.15f;
+            }
+
+            var tiers = random.Next(3, 7);
+            var broken = DetailKit.Chance(random, 0.1f) ? DetailKit.Range(random, 0.65f, 0.85f) : 1f;
+            var lean = new Vector3(DetailKit.Range(random, -0.05f, 0.05f), 0f, DetailKit.Range(random, -0.05f, 0.05f));
+            var second = DetailKit.Range(random, 60f, 120f);
+            for (var k = 0; k < 2; k++)
+            {
+                var rotation = Quaternion.Euler(0f, yaw + k * second, 0f);
+                var side = rotation * Vector3.right;
+                var facing = rotation * Vector3.forward;
+                Vector3 At(float y) => ground + Vector3.up * y + lean * y;
+                var trunk = Mathf.Max(0.12f, crown * 0.1f);
+                mesh.Card(DetailMat.Impostor, ground - side * trunk, ground + side * trunk, At(height * 0.3f), facing);
+                for (var t = 0; t < tiers; t++)
+                {
+                    var bottom = height * (0.18f + 0.64f * t / tiers) * DetailKit.Range(random, 0.95f, 1.05f);
+                    var top = Mathf.Min(height * broken, bottom + height * (0.4f - 0.04f * t) * DetailKit.Range(random, 0.85f, 1.15f));
+                    if (top <= bottom + 0.3f)
+                        break;
+                    var r = crown * (1f - 0.7f * t / tiers);
+                    var left = r * DetailKit.Range(random, 0.7f, 1.25f);
+                    var right = r * DetailKit.Range(random, 0.7f, 1.25f);
+                    var apex = At(top) + side * (r * DetailKit.Range(random, -0.15f, 0.15f));
+                    var b = At(bottom - DetailKit.Range(random, 0f, 0.4f));
+                    mesh.Card(DetailMat.Impostor, b - side * left, b + side * right, apex, facing);
+                }
+            }
+
+            mesh.Tint = Color.white;
+        }
+
+        public static void DeadImpostor(DetailMesh mesh, System.Random random, Vector3 ground, float yaw, float height, float reach)
+        {
+            mesh.Tint = ImpostorTint(random, true);
+            var second = DetailKit.Range(random, 60f, 120f);
+            var lean = new Vector3(DetailKit.Range(random, -0.08f, 0.08f), 0f, DetailKit.Range(random, -0.08f, 0.08f));
+            var branches = random.Next(1, 5);
+            for (var k = 0; k < 2; k++)
+            {
+                var rotation = Quaternion.Euler(0f, yaw + k * second, 0f);
+                var side = rotation * Vector3.right;
+                var facing = rotation * Vector3.forward;
+                var top = ground + Vector3.up * height + lean * height;
+                mesh.Card(DetailMat.Impostor, ground - side * 0.22f, ground + side * 0.22f, top, facing);
+                for (var b = 0; b < branches; b++)
+                {
+                    var y = height * DetailKit.Range(random, 0.35f, 0.9f);
+                    var dir = DetailKit.Chance(random, 0.5f) ? side : -side;
+                    var start = ground + Vector3.up * y + lean * y;
+                    var end = start + (dir + Vector3.up * DetailKit.Range(random, 0.2f, 1f)).normalized * reach * DetailKit.Range(random, 0.5f, 1.2f);
+                    mesh.Card(DetailMat.Impostor, start - Vector3.up * 0.1f, start + Vector3.up * 0.1f, end, facing);
+                }
+            }
+
+            mesh.Tint = Color.white;
         }
 
         public static void Bush(DetailMesh mesh, System.Random random, Vector3 ground, float size, DetailMat mat = DetailMat.Foliage)

@@ -43,10 +43,10 @@ namespace Vesper.Detail
         public LocationTuning forestTuning = new LocationTuning
         {
             skyScale = 0.85f,
-            lightScale = 1f,
+            lightScale = 1.1f,
             ambientScale = 1.05f,
-            fogColorScale = 1f,
-            fogDensityScale = 1.15f,
+            fogColorScale = 1.15f,
+            fogDensityScale = 0.95f,
             exposureOffset = 0f,
             vignetteOffset = 0.05f,
             groundFogScale = 1f

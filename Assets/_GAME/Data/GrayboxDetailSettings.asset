@@ -33,10 +33,10 @@ MonoBehaviour:
   basePreset: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
   forestTuning:
     skyScale: 0.85
-    lightScale: 1
+    lightScale: 1.1
     ambientScale: 1.05
-    fogColorScale: 1
-    fogDensityScale: 1.15
+    fogColorScale: 1.15
+    fogDensityScale: 0.95
     exposureOffset: 0
     vignetteOffset: 0.05
     groundFogScale: 1
