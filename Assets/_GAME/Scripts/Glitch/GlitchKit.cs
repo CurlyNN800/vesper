@@ -187,6 +187,56 @@ namespace Vesper.Glitch
                 target.position = start + offset;
         }
 
+        public static GlitchHandle Rotate(object owner, Transform target, Quaternion localDelta)
+        {
+            if (target == null)
+                return Track(owner, new GlitchHandle(null));
+            var start = target.localRotation;
+            target.localRotation = start * localDelta;
+            return Track(owner, new GlitchHandle(() =>
+            {
+                if (target != null)
+                    target.localRotation = start;
+            }));
+        }
+
+        // Копия предмета в другом месте; при восстановлении копия исчезает.
+        public static GlitchHandle Spawn(object owner, GameObject template, Vector3 position, Quaternion rotation)
+        {
+            if (template == null)
+                return Track(owner, new GlitchHandle(null));
+            var copy = UnityEngine.Object.Instantiate(template, position, rotation, template.transform.parent);
+            copy.name = template.name + "_Echo";
+            return Track(owner, new GlitchHandle(() =>
+            {
+                if (copy != null)
+                    UnityEngine.Object.Destroy(copy);
+            }));
+        }
+
+        public static GlitchHandle PropertyBlock(object owner, Renderer renderer, Action<MaterialPropertyBlock> fill)
+        {
+            if (renderer == null || fill == null)
+                return Track(owner, new GlitchHandle(null));
+            MaterialPropertyBlock previous = null;
+            if (renderer.HasPropertyBlock())
+            {
+                previous = new MaterialPropertyBlock();
+                renderer.GetPropertyBlock(previous);
+            }
+
+            var block = new MaterialPropertyBlock();
+            if (previous != null)
+                renderer.GetPropertyBlock(block);
+            fill(block);
+            renderer.SetPropertyBlock(block);
+            return Track(owner, new GlitchHandle(() =>
+            {
+                if (renderer != null)
+                    renderer.SetPropertyBlock(previous);
+            }));
+        }
+
         public static GlitchHandle SetVisible(object owner, GameObject target, bool visible)
         {
             if (target == null)

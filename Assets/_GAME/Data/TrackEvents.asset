@@ -9,7 +9,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 61b921a0a30e4cdc8585612770a6a1e5, type: 3}
   m_Name: TrackEvents
   m_EditorClassIdentifier: Assembly-CSharp:Vesper.Events:TrackEventList
   events:
@@ -145,7 +145,7 @@ MonoBehaviour:
     scene: Metro
     distance: 1054
     length: 6
-    anchorPosition: {x: 132.71347, y: -3.0016482, z: 1042.0394}
+    anchorPosition: {x: 132.71347, y: -3.0020602, z: 1042.0394}
     anchorRotation: {x: -0, y: 0.050592944, z: -0, w: 0.99871933}
     spawns: []
     manual: 0
@@ -154,7 +154,7 @@ MonoBehaviour:
     scene: Metro
     distance: 1060
     length: 120
-    anchorPosition: {x: 132.71347, y: -3.0016482, z: 1042.0394}
+    anchorPosition: {x: 132.71347, y: -3.0020602, z: 1042.0394}
     anchorRotation: {x: -0, y: 0.050592944, z: -0, w: 0.99871933}
     spawns:
     - position: {x: 130.93997, y: -3, z: 1025.1323}
@@ -165,37 +165,37 @@ MonoBehaviour:
       rotation: {x: -0, y: 0.052335955, z: -0, w: 0.9986295}
       distance: 1055.0001
       lateral: -0.0000151752
-    - position: {x: 122.51523, y: -3.3859196, z: 1055.8778}
-      rotation: {x: -0, y: 0.7343226, z: -0, w: 0.6788007}
-      distance: 1074.9966
-      lateral: -11.400034
-    - position: {x: 146.49016, y: -3.711105, z: 1074.445}
+    - position: {x: 122.51516, y: -3.407394, z: 1055.8771}
+      rotation: {x: -0, y: 0.73432255, z: -0, w: 0.67880076}
+      distance: 1074.9958
+      lateral: -11.400026
+    - position: {x: 146.49008, y: -3.8138614, z: 1074.4434}
       rotation: {x: -0, y: -0.69151306, z: -0, w: 0.72236395}
-      distance: 1094.994
-      lateral: 11.400018
-    - position: {x: 124.22514, y: -4.175197, z: 1095.0326}
+      distance: 1094.9924
+      lateral: 11.4000025
+    - position: {x: 124.22513, y: -4.393967, z: 1095.0308}
       rotation: {x: -0, y: 0.71018535, z: -0, w: 0.7040147}
-      distance: 1114.9926
-      lateral: -11.400002
-    - position: {x: 146.84654, y: -4.667105, z: 1115.2301}
+      distance: 1114.9906
+      lateral: -11.400017
+    - position: {x: 146.84659, y: -5.008856, z: 1115.2284}
       rotation: {x: -0, y: -0.716302, z: -0, w: 0.69779044}
-      distance: 1134.993
-      lateral: 11.400007
-    - position: {x: 123.19948, y: -5.0757113, z: 1134.2178}
+      distance: 1134.9915
+      lateral: 11.400019
+    - position: {x: 123.199554, y: -5.5196266, z: 1134.2166}
       rotation: {x: -0, y: 0.68518305, z: -0, w: 0.72837096}
-      distance: 1154.9949
+      distance: 1154.9937
       lateral: -11.399992
-    - position: {x: 144.35645, y: -5.2898707, z: 1155.9474}
+    - position: {x: 144.35648, y: -5.7873373, z: 1155.9471}
       rotation: {x: -0, y: -0.74021816, z: -0, w: 0.6723668}
-      distance: 1174.9988
-      lateral: 11.399973
+      distance: 1174.9985
+      lateral: 11.400003
     manual: 0
   - id: DarkHour
     kind: 10
     scene: Metro
     distance: 1175
     length: 16
-    anchorPosition: {x: 131.98524, y: -5, z: 1164.8035}
+    anchorPosition: {x: 131.98524, y: -5.5, z: 1164.8035}
     anchorRotation: {x: -0, y: -0.05233596, z: -0, w: 0.9986295}
     spawns: []
     manual: 0
@@ -204,7 +204,7 @@ MonoBehaviour:
     scene: Metro
     distance: 1200
     length: 60
-    anchorPosition: {x: 130.41731, y: -5, z: 1179.7212}
+    anchorPosition: {x: 130.41731, y: -5.5, z: 1179.7212}
     anchorRotation: {x: -0, y: -0.05233596, z: -0, w: 0.9986295}
     spawns: []
     manual: 0
@@ -213,7 +213,7 @@ MonoBehaviour:
     scene: Metro
     distance: 1298
     length: 2
-    anchorPosition: {x: 120.17352, y: -5.496375, z: 1277.1843}
+    anchorPosition: {x: 120.17352, y: -5.5, z: 1277.1843}
     anchorRotation: {x: -0, y: -0.05233596, z: -0, w: 0.9986295}
     spawns: []
     manual: 0

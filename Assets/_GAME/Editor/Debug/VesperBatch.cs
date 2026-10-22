@@ -1,0 +1,122 @@
+using System;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+using Vesper.Detail;
+using Vesper.Graybox;
+using Vesper.Level;
+
+namespace Vesper.EditorDebug
+{
+    // Запуск без окна редактора:
+    // Unity.exe -batchmode -projectPath <проект> -executeMethod Vesper.EditorDebug.VesperBatch.BuildAll -logFile build.log
+    internal static class VesperBatch
+    {
+        // То же, что Vesper → Graybox → Build All.
+        public static void BuildAll()
+        {
+            var ok = false;
+            try
+            {
+                var forest = GrayboxKit.OpenScene(ForestGraybox.SceneName, false);
+                var metro = GrayboxKit.OpenScene(MetroGraybox.SceneName, true);
+                var baseScene = GrayboxKit.OpenScene(BaseGraybox.SceneName, true);
+                var layout = GrayboxKit.LoadLayout();
+                ForestGraybox.Build(forest, layout);
+                MetroGraybox.Build(metro, layout);
+                BaseGraybox.Build(baseScene, layout);
+                DetailLayer.Apply(forest, layout);
+                DetailLayer.Apply(metro, layout);
+                DetailLayer.Apply(baseScene, layout);
+                DetailLayer.SyncCore();
+                Vesper.EditorEvents.TrackEventBuilder.Rebuild();
+                Vesper.EditorCutscenes.CutsceneBuilder.RebuildAll();
+                AssetDatabase.SaveAssets();
+                Debug.Log("[Batch] Build All: готово.");
+                ok = true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+
+            EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        [MenuItem("Vesper/Debug/Track Roughness Report", priority = 202)]
+        private static void RoughnessMenu() => Debug.Log(RoughnessReport(GrayboxKit.LoadLayout()));
+
+        public static void Roughness()
+        {
+            try
+            {
+                Debug.Log(RoughnessReport(GrayboxKit.LoadLayout()));
+                EditorApplication.Exit(0);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                EditorApplication.Exit(1);
+            }
+        }
+
+        // Наклоны дрезины по всей трассе: максимумы по зонам и самая быстрая смена угла (°/м и °/с на 8 м/с).
+        public static string RoughnessReport(LevelLayout layout)
+        {
+            const float step = 0.05f;
+            const float halfWheelbase = 0.8f;
+            var text = new StringBuilder("[Track] Неровности пути (дрезина, база 1.6 м)\n");
+            var zones = layout.roughZones;
+            var names = new string[zones.Count + 1];
+            var pitch = new float[names.Length];
+            var roll = new float[names.Length];
+            var heave = new float[names.Length];
+            var rate = new float[names.Length];
+            names[zones.Count] = "Спокойный путь";
+            for (var i = 0; i < zones.Count; i++)
+                names[i] = zones[i].name;
+
+            var previous = layout.SampleVehicle(0f, halfWheelbase);
+            var loopZero = true;
+            var metroOffset = layout.forest.length;
+            for (var d = step; d < layout.TotalLength; d += step)
+            {
+                var tilt = layout.SampleVehicle(d, halfWheelbase);
+                var index = zones.Count;
+                for (var i = 0; i < zones.Count; i++)
+                {
+                    if (d >= zones[i].from && d <= zones[i].to)
+                        index = i;
+                }
+
+                if (index == zones.Count && layout.Roughness(d) > layout.roughCalm + 0.02f)
+                {
+                    previous = tilt;
+                    continue;
+                }
+
+                pitch[index] = Mathf.Max(pitch[index], Mathf.Abs(tilt.bumpPitch));
+                roll[index] = Mathf.Max(roll[index], Mathf.Abs(tilt.roll));
+                heave[index] = Mathf.Max(heave[index], Mathf.Abs(tilt.heave));
+                var change = Mathf.Max(Mathf.Abs(tilt.bumpPitch - previous.bumpPitch), Mathf.Abs(tilt.roll - previous.roll)) / step;
+                rate[index] = Mathf.Max(rate[index], change);
+                previous = tilt;
+
+                var local = d - metroOffset;
+                var inside = local > layout.MetroLoopZoneStart + halfWheelbase && local < layout.MetroLoopZoneEnd - halfWheelbase;
+                if (inside && (Mathf.Abs(tilt.bumpPitch) > 1e-4f || Mathf.Abs(tilt.roll) > 1e-4f || Mathf.Abs(tilt.heave) > 1e-5f))
+                    loopZero = false;
+            }
+
+            for (var i = 0; i < names.Length; i++)
+                text.Append($"  {names[i],-22} тангаж ±{pitch[i]:0.00}°  крен ±{roll[i]:0.00}°  подъём ±{heave[i] * 100f:0.0} см  " +
+                            $"макс. скорость смены {rate[i]:0.00}°/м ({rate[i] * 8f:0.0}°/с на 8 м/с)\n");
+            text.Append(loopZero ? "  Зона повтора петли метро: ровно 0 ✓\n" : "  Зона повтора петли метро: ЕСТЬ неровности ✗\n");
+            return text.ToString();
+        }
+    }
+}

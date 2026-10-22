@@ -33,6 +33,8 @@ namespace Vesper.Graybox
                 Debug.LogWarning("[Graybox] Станция в LevelLayout попадает на кривую или уклон.");
             if (!layout.IsStraightAndFlat(segment, layout.metroLoopStart, layout.MetroLoopEnd))
                 Debug.LogWarning("[Graybox] Петля в LevelLayout попадает на кривую или уклон — модуль нельзя будет повторять.");
+            else if (!layout.IsStraightAndFlat(segment, layout.MetroLoopZoneStart, layout.MetroLoopZoneEnd))
+                Debug.LogWarning("[Graybox] Полосы до/после петли (metroLoopGuardBehind/Ahead) попадают на кривую или уклон — в момент переноса может быть заметен шов.");
 
             var root = GrayboxKit.BeginRoot(scene, RootName);
             var t = root.transform;
@@ -75,6 +77,9 @@ namespace Vesper.Graybox
                 foreach (var prop in loopProps.GetComponentsInChildren<Transform>(true))
                     UnityEditor.GameObjectUtility.SetStaticEditorFlags(prop.gameObject, 0);
             }
+
+            if (layout.MetroLoopZoneEnd - layout.MetroLoopEnd < layout.metroLoopGuardAhead - 0.01f)
+                Debug.LogWarning($"[Graybox] После петли до конца метро меньше {layout.metroLoopGuardAhead:0} м — взгляд вперёд в момент переноса может выдать шов.");
 
             GrayboxKit.EndRoot(scene, root);
         }
@@ -244,6 +249,8 @@ namespace Vesper.Graybox
                     20f, 3f, new Color(1f, 0.85f, 0.65f));
         }
 
+        // Модуль петли. Всё в зоне [MetroLoopZoneStart, MetroLoopZoneEnd) повторяется с периодом metroLoopLength:
+        // ниша «тёмного часа» перед петлёй продублирована внутри модуля, а предметы — в полосах до и после него.
         private static void BuildLoopModule(Transform parent, LevelLayout layout)
         {
             var pose = layout.Evaluate(layout.metro, layout.metroLoopStart);
@@ -252,33 +259,95 @@ namespace Vesper.Graybox
             var module = layout.metroModuleLength;
             var count = Mathf.Max(1, Mathf.RoundToInt(length / module));
             var step = length / count;
+            var nicheZ = layout.metroDarkHourStop + length - layout.metroLoopStart;
+            var nicheAlias = layout.InMetroLoopZone(layout.metroDarkHourStop) && nicheZ > 0f && nicheZ < length;
 
             for (var i = 0; i < count; i++)
             {
                 var piece = GrayboxKit.Group(loop, $"Loop_{i:00}").transform;
-                BuildTunnelBoxes(piece, step * (i + 0.5f), step + 0.15f, GrayMat.Metal, new Vector3[0], new Vector3[0]);
+                var center = step * (i + 0.5f);
+                var hasNiche = nicheAlias && Mathf.Abs(nicheZ - center) < step * 0.5f;
+                var right = hasNiche ? new[] { new Vector3(nicheZ - center, 4f, 3f) } : new Vector3[0];
+                BuildTunnelBoxes(piece, center, step + 0.15f, GrayMat.Concrete, new Vector3[0], right);
+                if (hasNiche)
+                    BuildNiche(piece, nicheZ);
             }
 
-            foreach (var ring in new[] { (name: "Ring_Start", z: 0.4f), (name: "Ring_End", z: length - 0.4f) })
-            {
-                var frame = GrayboxKit.Group(loop, ring.name).transform;
-                GrayboxKit.BoxMinMax(frame, "Post_L", new Vector3(-InnerHalfWidth, FloorTop, ring.z - 0.2f), new Vector3(-InnerHalfWidth + 0.3f, CeilingHeight, ring.z + 0.2f), GrayMat.Marker, false);
-                GrayboxKit.BoxMinMax(frame, "Post_R", new Vector3(InnerHalfWidth - 0.3f, FloorTop, ring.z - 0.2f), new Vector3(InnerHalfWidth, CeilingHeight, ring.z + 0.2f), GrayMat.Marker, false);
-                GrayboxKit.BoxMinMax(frame, "Beam", new Vector3(-InnerHalfWidth, CeilingHeight - 0.3f, ring.z - 0.2f), new Vector3(InnerHalfWidth, CeilingHeight, ring.z + 0.2f), GrayMat.Marker, false);
-            }
-
+            // Предметы стоят у правой стены — там лампы петли (каждые 20 м), иначе в темноте подмен не разглядеть.
             var props = GrayboxKit.Group(loop, "LoopProps").transform;
-            GrayboxKit.Box(props, "Glitch_Bench", new Vector3(-InnerHalfWidth + 0.35f, FloorTop + 0.25f, 12f), new Vector3(0.5f, 0.5f, 1.8f), GrayMat.Wood);
-            GrayboxKit.Box(props, "Glitch_Crate", new Vector3(-InnerHalfWidth + 0.45f, FloorTop + 0.4f, 38f), new Vector3(0.8f, 0.8f, 0.8f), GrayMat.Wood);
-            GrayboxKit.Cylinder(props, "Glitch_Barrel", new Vector3(InnerHalfWidth - 0.45f, FloorTop + 0.45f, 26f), 0.32f, 0.9f, GrayMat.Metal);
-            GrayboxKit.Box(props, "Glitch_Sign", new Vector3(InnerHalfWidth - 0.03f, 2.2f, 18f), new Vector3(0.04f, 0.5f, 0.9f), GrayMat.Props, false);
-            var figure = GrayboxKit.Primitive(PrimitiveType.Capsule, props, "Glitch_Figure", GrayMat.Props, false);
-            figure.transform.localPosition = new Vector3(-1.6f, FloorTop + 0.95f, length - 6f);
-            figure.transform.localScale = new Vector3(0.5f, 0.95f, 0.4f);
-            figure.GetComponent<MeshRenderer>().enabled = false;
+            var signMaterial = LoopSignMaterial(layout);
+            LoopProp(props, layout, "Glitch_Bench", InnerHalfWidth - 0.35f, 9f, frame =>
+                GrayboxKit.Box(frame, "Body", new Vector3(0f, 0.25f, 0f), new Vector3(0.5f, 0.5f, 1.8f), GrayMat.Wood));
+            LoopProp(props, layout, "Glitch_Crate", InnerHalfWidth - 0.45f, 33f, frame =>
+                GrayboxKit.Box(frame, "Body", new Vector3(0f, 0.4f, 0f), new Vector3(0.8f, 0.8f, 0.8f), GrayMat.Wood));
+            LoopProp(props, layout, "Glitch_Barrel", InnerHalfWidth - 0.45f, 26f, frame =>
+                GrayboxKit.Cylinder(frame, "Body", new Vector3(0f, 0.45f, 0f), 0.32f, 0.9f, GrayMat.Metal));
+            LoopProp(props, layout, "Glitch_Sign", InnerHalfWidth - 0.03f, 18f, frame =>
+            {
+                frame.position += Vector3.up * (2.2f - FloorTop);
+                frame.rotation *= Quaternion.Euler(0f, 90f, 0f);
+                GrayboxKit.Box(frame, "Board", new Vector3(0f, 0f, 0.01f), new Vector3(0.88f, 0.48f, 0.04f), GrayMat.Props, false);
+                var face = GrayboxKit.Primitive(PrimitiveType.Quad, frame, Vesper.Events.LoopController.SignFaceName, GrayMat.Props, false);
+                face.transform.localPosition = new Vector3(0f, 0f, -0.012f);
+                face.transform.localScale = new Vector3(0.8f, 0.4f, 1f);
+                face.GetComponent<MeshRenderer>().sharedMaterial = signMaterial;
+            });
+            LoopProp(props, layout, "Glitch_Figure", -1.6f, 38f, frame =>
+            {
+                var figure = GrayboxKit.Primitive(PrimitiveType.Capsule, frame, "Body", GrayMat.Props, false);
+                figure.transform.localPosition = new Vector3(0f, 0.95f, 0f);
+                figure.transform.localScale = new Vector3(0.5f, 0.95f, 0.4f);
+                figure.GetComponent<MeshRenderer>().enabled = false;
+            });
 
             GrayboxKit.Marker(loop, "Marker_LoopStart", pose.position, pose.FlatRotation);
             GrayboxKit.Marker(loop, "Marker_LoopEnd", pose.Offset(0f, 0f, length), pose.FlatRotation);
+        }
+
+        // Предмет петли и его копии на ±длину модуля, если копия попадает в зону повтора (имя «…@+1» / «…@-1»).
+        private static void LoopProp(Transform parent, LevelLayout layout, string name, float lateral, float z, System.Action<Transform> build)
+        {
+            for (var layer = -1; layer <= 1; layer++)
+            {
+                var s = layout.metroLoopStart + z + layer * layout.metroLoopLength;
+                if (layer != 0 && !layout.InMetroLoopZone(s))
+                    continue;
+                var pose = layout.Evaluate(layout.metro, s);
+                var frame = GrayboxKit.Frame(parent, layer == 0 ? name : $"{name}@{layer:+0;-0}", pose.position + pose.Right * lateral + Vector3.up * FloorTop,
+                    pose.FlatRotation).transform;
+                build(frame);
+            }
+        }
+
+        public const string LoopSignTexturePath = "Assets/_GAME/Textures/Detail/T_LoopSign.png";
+        private const string LoopSignMaterialPath = GrayboxKit.MaterialFolder + "/Graybox_LoopSign.mat";
+
+        // Строки таблички — по проходам петли (см. LoopController): пикет здесь, пикет на модуль назад, «нет выхода», пусто.
+        private static Material LoopSignMaterial(LevelLayout layout)
+        {
+            string Picket(float s) => $"ПК {Mathf.FloorToInt(s / 100f)}+{Mathf.FloorToInt(Mathf.Repeat(s, 100f)):00}";
+            var at = layout.metroLoopStart + 18f;
+            var dark = new Color(0.1f, 0.09f, 0.08f);
+            Vesper.Detail.StationSignBaker.BakeRows(LoopSignTexturePath, new[] { Picket(at), Picket(at - layout.metroLoopLength), "НЕТ ВЫХОДА", "" },
+                new[] { dark, dark, new Color(0.55f, 0.04f, 0.03f), dark }, 512, 256, 42);
+            var texture = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(LoopSignTexturePath);
+
+            var material = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(LoopSignMaterialPath);
+            if (material == null)
+            {
+                GrayboxKit.EnsureFolder(GrayboxKit.MaterialFolder);
+                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                UnityEditor.AssetDatabase.CreateAsset(material, LoopSignMaterialPath);
+            }
+
+            material.SetTexture("_BaseMap", texture);
+            material.SetColor("_BaseColor", Color.white);
+            material.SetFloat("_Smoothness", 0.25f);
+            material.SetTextureScale("_BaseMap", new Vector2(1f, 1f / Vesper.Events.LoopController.SignRows));
+            material.SetTextureOffset("_BaseMap", new Vector2(0f, (Vesper.Events.LoopController.SignRows - 1f) / Vesper.Events.LoopController.SignRows));
+            material.enableInstancing = true;
+            UnityEditor.EditorUtility.SetDirty(material);
+            return material;
         }
 
         private static void BuildDepotGates(Transform parent, Transform markers, LevelLayout layout)

@@ -36,6 +36,25 @@ namespace Vesper.Level
             public float length;
         }
 
+        [Serializable]
+        public struct RoughZone
+        {
+            public string name;
+            [Tooltip("Начало, глобальная дистанция, м")] public float from;
+            [Tooltip("Конец, глобальная дистанция, м")] public float to;
+            [Tooltip("Сила неровностей 0–1 (1 — разбитый старый путь)")] [Range(0f, 1f)] public float strength;
+            [Tooltip("Плавный вход и выход, м. 0 — общий «Плавность зон»")] [Min(0f)] public float fade;
+
+            public RoughZone(string name, float from, float to, float strength, float fade = 0f)
+            {
+                this.name = name;
+                this.from = from;
+                this.to = to;
+                this.strength = strength;
+                this.fade = fade;
+            }
+        }
+
         public struct TrackPose
         {
             public Vector3 position;
@@ -82,10 +101,10 @@ namespace Vesper.Level
                 new TrackLeg(60f),
                 new TrackLeg(100f, 10f, -3f),
                 new TrackLeg(100f),
-                new TrackLeg(120f, -12f, -2f),
+                new TrackLeg(120f, -12f, -2.5f),
                 new TrackLeg(20f),
                 new TrackLeg(60f),
-                new TrackLeg(40f, 0f, -0.5f)
+                new TrackLeg(40f)
             }
         };
 
@@ -126,6 +145,10 @@ namespace Vesper.Level
         public float metroDarkHourStop = 385f;
         public float metroLoopStart = 400f;
         public float metroLoopLength = 60f;
+        [Tooltip("Сколько метров перед петлёй выглядят как её конец — чтобы при взгляде назад в момент переноса не было шва")]
+        [Min(0f)] public float metroLoopGuardBehind = 20f;
+        [Tooltip("Сколько метров после петли выглядят как её начало — взгляд вперёд в момент переноса")]
+        [Min(0f)] public float metroLoopGuardAhead = 40f;
 
         [Header("База")]
         public float baseHangarLength = 40f;
@@ -133,6 +156,22 @@ namespace Vesper.Level
         public float basePortalDistance = 14f;
         [Tooltip("За сколько метров до начала двора базы (BaseHangarStart) стоят ворота")]
         public float baseGateOffset = 8f;
+
+        [Header("Неровности пути (для платформы)")]
+        public bool trackRoughness = true;
+        [Tooltip("Сила неровностей там, где путь в порядке (0–1)")]
+        [Range(0f, 1f)] public float roughCalm = 0.3f;
+        [Tooltip("Просадки и горбы при силе 1, м (±)")]
+        [Min(0f)] public float roughDip = 0.07f;
+        [Tooltip("Перекос — разница высот левого и правого рельса при силе 1, м (±)")]
+        [Min(0f)] public float roughCant = 0.06f;
+        [Tooltip("Просадка на стыке рельсов при силе 1, м")]
+        [Min(0f)] public float roughJoint = 0.018f;
+        [Tooltip("Плавность зон по умолчанию, м")]
+        [Min(0f)] public float roughFade = 15f;
+        public int roughSeed = 1977;
+        [Tooltip("Зоны применяются по порядку: каждая плавно подмешивает свою силу. Пусто — заполнится по умолчанию.")]
+        public List<RoughZone> roughZones = new List<RoughZone>();
 
         [Header("Сцены локаций")]
         public string forestScene = "Forest";
@@ -146,6 +185,7 @@ namespace Vesper.Level
         [Min(0f)] public float streamUnloadDistance = 100f;
 
         public const int LocationCount = 3;
+        public const float RailGauge = 1.58f;
 
         public float TotalLength => forest.length + metro.length + baseTrack.length;
 
@@ -162,6 +202,17 @@ namespace Vesper.Level
             1 => metroScene,
             _ => baseScene
         };
+
+        public int IndexOf(TrackSegment segment)
+        {
+            for (var i = 0; i < LocationCount; i++)
+            {
+                if (GetSegment(i) == segment)
+                    return i;
+            }
+
+            return -1;
+        }
 
         public int IndexOfScene(string sceneName)
         {
@@ -206,6 +257,12 @@ namespace Vesper.Level
         public float MetroStationEnd => metroStationStart + metroStationLength;
         public float MetroAmbushEnd => metroAmbushStart + metroAmbushLength;
         public float MetroLoopEnd => metroLoopStart + metroLoopLength;
+        public float MetroLoopZoneStart => Mathf.Max(0f, metroLoopStart - metroLoopGuardBehind);
+        public float MetroLoopZoneEnd => Mathf.Max(MetroLoopEnd, Mathf.Min(metro.length, MetroLoopEnd + metroLoopGuardAhead));
+        public bool InMetroLoopZone(float metroDistance) => metroDistance >= MetroLoopZoneStart && metroDistance < MetroLoopZoneEnd;
+
+        // Где внутри модуля петли окажется точка зоны: всё, что в зоне, повторяется с периодом metroLoopLength.
+        public float MetroLoopPhase(float metroDistance) => Mathf.Repeat(metroDistance - metroLoopStart, Mathf.Max(1f, metroLoopLength));
         public float BaseHangarStart => baseTrack.length - (baseHangarLength - 2f);
         public float BaseGateDistance => BaseHangarStart - baseGateOffset;
 
@@ -219,9 +276,47 @@ namespace Vesper.Level
             }
         }
 
-        private void OnEnable() => Recalculate();
+        private void OnEnable()
+        {
+            Recalculate();
+            EnsureRoughZones();
+        }
 
-        private void OnValidate() => Recalculate();
+        private void OnValidate()
+        {
+            Recalculate();
+            EnsureRoughZones();
+        }
+
+        private void EnsureRoughZones()
+        {
+            if (roughZones == null || roughZones.Count == 0)
+                roughZones = DefaultRoughZones();
+        }
+
+        [ContextMenu("Сбросить зоны неровностей")]
+        private void ResetRoughZones()
+        {
+            Recalculate();
+            roughZones = DefaultRoughZones();
+        }
+
+        public List<RoughZone> DefaultRoughZones()
+        {
+            var metroOffset = forest.length;
+            var baseOffset = forest.length + metro.length;
+            return new List<RoughZone>
+            {
+                // ForestFeatures.SwampStart … SwampEnd (160–236 м) с запасом
+                new RoughZone("Болотная насыпь", 150f, 246f, 1f),
+                new RoughZone("Подход к мосту", ForestBridgeStart - 45f, ForestBridgeStart - 1f, 0.9f, 10f),
+                new RoughZone("Мост", ForestBridgeStart + 1f, ForestBridgeEnd - 1f, 0.12f, 4f),
+                new RoughZone("Съезд с моста", ForestBridgeEnd + 1f, ForestBridgeEnd + 22f, 0.65f, 6f),
+                new RoughZone("Станция", metroOffset + metroStationStart, metroOffset + MetroStationEnd, 0.15f, 10f),
+                new RoughZone("Подъём к базе", baseOffset + basePortalDistance + 4f, baseOffset + baseTrack.length - 30f, 0.85f),
+                new RoughZone("Разбитый конец пути", baseOffset + baseTrack.length - 30f, baseOffset + baseTrack.length + 5f, 1f, 10f)
+            };
+        }
 
         public void Recalculate()
         {
@@ -328,6 +423,122 @@ namespace Vesper.Level
                    && Mathf.Abs(a.grade) < 1e-4f
                    && Mathf.Abs(b.grade) < 1e-4f
                    && (expected - b.position).sqrMagnitude < 1e-4f;
+        }
+
+        // Сила неровностей 0–1 в точке пути. В зоне петли метро всегда 0, чтобы повтор модуля был без шва.
+        public float Roughness(float globalDistance)
+        {
+            if (!trackRoughness)
+                return 0f;
+
+            var strength = roughCalm;
+            if (roughZones != null)
+            {
+                foreach (var zone in roughZones)
+                    strength = Mathf.Lerp(strength, zone.strength, ZoneWeight(globalDistance, zone.from, zone.to, zone.fade > 0f ? zone.fade : roughFade));
+            }
+
+            var metroOffset = forest.length;
+            var loop = ZoneWeight(globalDistance, metroOffset + MetroLoopZoneStart, metroOffset + MetroLoopZoneEnd, 10f);
+            return Mathf.Clamp01(strength) * (1f - loop);
+        }
+
+        // Высота верха левого и правого рельса относительно идеального пути, м (+ вверх).
+        public void RailHeights(float globalDistance, out float left, out float right)
+        {
+            var k = Roughness(globalDistance);
+            if (k <= 0f)
+            {
+                left = 0f;
+                right = 0f;
+                return;
+            }
+
+            var d = globalDistance;
+            // Длинные волны (7–11 м) дают основной плавный наклон, короткие (3–5 м) — мелкую дрожь.
+            var dip = (Noise(d / 7.3f, 11.3f) * 0.8f + Noise(d / 3.4f, 37.1f) * 0.2f) * roughDip;
+            var cant = (Noise(d / 11f, 71.7f) * 0.8f + Noise(d / 4.6f, 93.9f) * 0.2f) * roughCant;
+            JointDips(d, out var jointLeft, out var jointRight);
+            left = k * (dip + cant * 0.5f - jointLeft);
+            right = k * (dip - cant * 0.5f - jointRight);
+        }
+
+        // Путь в точке: тангаж и крен самих рельсов.
+        public TrackTilt SampleTrack(float globalDistance)
+        {
+            const float half = 0.25f;
+            RailHeights(globalDistance, out var left, out var right);
+            RailHeights(globalDistance - half, out var l0, out var r0);
+            RailHeights(globalDistance + half, out var l1, out var r1);
+            var grade = Mathf.Atan(EvaluateGlobal(globalDistance).grade) * Mathf.Rad2Deg;
+            var bump = Mathf.Atan2((l1 + r1 - l0 - r0) * 0.5f, half * 2f) * Mathf.Rad2Deg;
+            return new TrackTilt
+            {
+                gradePitch = grade,
+                bumpPitch = bump,
+                pitch = grade + bump,
+                roll = Mathf.Atan2(left - right, RailGauge) * Mathf.Rad2Deg,
+                heave = (left + right) * 0.5f,
+                roughness = Roughness(globalDistance)
+            };
+        }
+
+        // Тележка с двумя осями на ±halfWheelbase от центра: так дрезина «ложится» на неровности.
+        public TrackTilt SampleVehicle(float globalDistance, float halfWheelbase)
+        {
+            halfWheelbase = Mathf.Max(0.05f, halfWheelbase);
+            RailHeights(globalDistance + halfWheelbase, out var frontLeft, out var frontRight);
+            RailHeights(globalDistance - halfWheelbase, out var rearLeft, out var rearRight);
+            var front = (frontLeft + frontRight) * 0.5f;
+            var rear = (rearLeft + rearRight) * 0.5f;
+            var grade = Mathf.Atan(EvaluateGlobal(globalDistance).grade) * Mathf.Rad2Deg;
+            var bump = Mathf.Atan2(front - rear, halfWheelbase * 2f) * Mathf.Rad2Deg;
+            return new TrackTilt
+            {
+                gradePitch = grade,
+                bumpPitch = bump,
+                pitch = grade + bump,
+                roll = Mathf.Atan2((frontLeft - frontRight + rearLeft - rearRight) * 0.5f, RailGauge) * Mathf.Rad2Deg,
+                heave = (front + rear) * 0.5f,
+                roughness = Roughness(globalDistance)
+            };
+        }
+
+        private float Noise(float x, float salt) => (Mathf.PerlinNoise(x + roughSeed * 0.618f, salt + roughSeed * 0.137f) - 0.5f) * 2f;
+
+        private void JointDips(float d, out float left, out float right)
+        {
+            const float spacing = 12.5f;
+            const float width = 0.6f;
+            var joint = Mathf.Round(d / spacing) * spacing;
+            var x = (d - joint) / width;
+            var shape = Mathf.Exp(-x * x);
+            var seed = Mathf.RoundToInt(joint / spacing) * 7919 + roughSeed * 104729;
+            left = roughJoint * shape * (0.55f + 0.45f * Hash01(seed));
+            right = roughJoint * shape * (0.55f + 0.45f * Hash01(seed + 1));
+        }
+
+        private static float Hash01(int value)
+        {
+            unchecked
+            {
+                var h = (uint)value * 2654435761u;
+                h ^= h >> 15;
+                h *= 2246822519u;
+                h ^= h >> 13;
+                return (h & 0xffff) / 65535f;
+            }
+        }
+
+        private static float ZoneWeight(float d, float from, float to, float fade)
+        {
+            var outside = Mathf.Max(from - d, d - to, 0f);
+            if (outside <= 0f)
+                return 1f;
+            if (fade <= 0f)
+                return 0f;
+            var t = Mathf.Clamp01(1f - outside / fade);
+            return t * t * (3f - 2f * t);
         }
 
         private static TrackPose Straight(Vector3 position, float yaw, float distance)

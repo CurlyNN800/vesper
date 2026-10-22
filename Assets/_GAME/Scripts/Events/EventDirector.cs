@@ -282,7 +282,7 @@ namespace Vesper.Events
             if (inside.Count > 0)
                 text += $"\nСейчас: {string.Join(", ", inside)}";
             text += $"\n{previousKey} / {nextKey} — прыжок к предыдущему / следующему";
-            GUI.Box(new Rect(Screen.width - 330f, 170f, 320f, 62f), text, hintStyle);
+            GUI.Box(new Rect(Screen.width - 330f, 184f, 320f, 62f), text, hintStyle);
         }
     }
 }

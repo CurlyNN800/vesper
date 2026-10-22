@@ -230,6 +230,21 @@ namespace Vesper.Detail
             }
         }
 
+        // Трипланар берёт узор из мировых координат. Петля метро переносит дрезину на длину модуля — шаг узора бетона
+        // чуть подогнан, чтобы перенос вдоль тоннеля был целым числом повторов и пятна на стенах не «прыгали».
+        private static float LoopAligned(float tiling)
+        {
+            var layout = AssetDatabase.LoadAssetAtPath<Vesper.Level.LevelLayout>(GrayboxKit.LayoutPath);
+            if (layout == null)
+                return tiling;
+            layout.Recalculate();
+            var jump = layout.Evaluate(layout.metro, layout.MetroLoopEnd).position - layout.Evaluate(layout.metro, layout.metroLoopStart).position;
+            var along = Mathf.Max(Mathf.Abs(jump.x), Mathf.Abs(jump.z));
+            if (along < 1f)
+                return tiling;
+            return Mathf.Max(1f, Mathf.Round(along * tiling)) / along;
+        }
+
         public static Material Textured(GrayMat type)
         {
             if (TexturedCache.TryGetValue(type, out var cached) && cached != null)
@@ -247,7 +262,7 @@ namespace Vesper.Detail
                 case GrayMat.Sleepers: tex = DetailTex.Wood; tiling = 0.6f; tint = new Color(0.6f, 0.55f, 0.5f); specular = 0.05f; smoothness = 0.15f; break;
                 case GrayMat.TreeTrunk: tex = DetailTex.Bark; tiling = 0.6f; tint = Color.white; specular = 0.05f; smoothness = 0.15f; break;
                 case GrayMat.TreeFoliage: tex = DetailTex.Foliage; tiling = 0.4f; tint = Color.white; specular = 0.05f; smoothness = 0.2f; break;
-                case GrayMat.Concrete: tex = DetailTex.Concrete; tiling = 0.3f; tint = Color.white; specular = 0.05f; smoothness = 0.2f; break;
+                case GrayMat.Concrete: tex = DetailTex.Concrete; tiling = LoopAligned(0.3f); tint = Color.white; specular = 0.05f; smoothness = 0.2f; break;
                 case GrayMat.Metal: tex = DetailTex.Rust; tiling = 0.4f; tint = Color.white; specular = 0.2f; smoothness = 0.35f; break;
                 case GrayMat.Wood: tex = DetailTex.Wood; tiling = 0.5f; tint = Color.white; specular = 0.08f; smoothness = 0.25f; break;
                 case GrayMat.RailHead: tex = DetailTex.Metal; tiling = 1.5f; tint = new Color(1.05f, 1.05f, 1.08f); specular = 0.55f; smoothness = 0.7f; break;

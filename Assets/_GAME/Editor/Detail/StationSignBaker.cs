@@ -30,7 +30,7 @@ namespace Vesper.Detail
                 }
             }
 
-            if (!DrawText(pixels, text))
+            if (!DrawText(pixels, Width, new RectInt(0, 0, Width, Height), text, Letters, FontSize, 80f, 50f))
                 Debug.LogWarning("[Detail] Не удалось отрисовать текст вывески — вывеска будет без надписи.");
 
             for (var y = 0; y < Height; y++)
@@ -62,13 +62,66 @@ namespace Vesper.Detail
             }
         }
 
+        // Атлас табличек: строки сверху вниз, каждая width × rowHeight, у каждой свой цвет букв.
+        public static void BakeRows(string path, string[] rows, Color[] letters, int width, int rowHeight, int seed)
+        {
+            GrayboxKit.EnsureFolder(System.IO.Path.GetDirectoryName(path).Replace('\\', '/'));
+            var height = rowHeight * rows.Length;
+            var pixels = new Color[width * height];
+            var enamel = new Color(0.86f, 0.86f, 0.82f);
+            var rim = new Color(0.16f, 0.17f, 0.18f);
+            var drawn = true;
+            for (var r = 0; r < rows.Length; r++)
+            {
+                var y0 = (rows.Length - 1 - r) * rowHeight;
+                for (var y = 0; y < rowHeight; y++)
+                for (var x = 0; x < width; x++)
+                {
+                    var edge = Mathf.Min(Mathf.Min(x, width - 1 - x), Mathf.Min(y, rowHeight - 1 - y));
+                    pixels[(y0 + y) * width + x] = edge < 10 ? rim : enamel;
+                }
+
+                if (!string.IsNullOrEmpty(rows[r]))
+                    drawn &= DrawText(pixels, width, new RectInt(0, y0, width, rowHeight), rows[r], letters[Mathf.Min(r, letters.Length - 1)], FontSize, 50f, 70f);
+            }
+
+            if (!drawn)
+                Debug.LogWarning($"[Detail] Не удалось отрисовать текст в {path} (нужна видеокарта: Unity без -nographics) — таблички будут пустыми.");
+
+            for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                var u = (float)x / width;
+                var v = (float)y / height;
+                var rust = Mathf.PerlinNoise(u * 9f + seed, v * 9f) * 0.6f + Mathf.PerlinNoise(u * 45f, v * 45f + seed) * 0.4f;
+                var k = 1f - Smooth(0.55f, 0.85f, rust) * 0.5f;
+                var c = pixels[y * width + x] * k;
+                c.a = 1f;
+                pixels[y * width + x] = c;
+            }
+
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            texture.SetPixels(pixels);
+            texture.Apply(false);
+            File.WriteAllBytes(path, texture.EncodeToPNG());
+            Object.DestroyImmediate(texture);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            if (AssetImporter.GetAtPath(path) is TextureImporter importer)
+            {
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.anisoLevel = 4;
+                importer.npotScale = TextureImporterNPOTScale.None;
+                importer.SaveAndReimport();
+            }
+        }
+
         private static float Smooth(float edge0, float edge1, float x)
         {
             var t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
             return t * t * (3f - 2f * t);
         }
 
-        private static bool DrawText(Color[] pixels, string text)
+        private static bool DrawText(Color[] pixels, int width, RectInt area, string text, Color letters, int fontSize, float padX, float padY)
         {
             if (string.IsNullOrEmpty(text))
                 return false;
@@ -77,7 +130,7 @@ namespace Vesper.Detail
             if (font == null)
                 return false;
 
-            font.RequestCharactersInTexture(text, FontSize, FontStyle.Bold);
+            font.RequestCharactersInTexture(text, fontSize, FontStyle.Bold);
             var source = font.material.mainTexture;
             if (source == null)
                 return false;
@@ -92,42 +145,42 @@ namespace Vesper.Detail
             RenderTexture.active = previous;
             RenderTexture.ReleaseTemporary(rt);
 
-            var width = 0;
+            var textWidth = 0;
             foreach (var c in text)
             {
-                if (font.GetCharacterInfo(c, out var info, FontSize, FontStyle.Bold))
-                    width += info.advance;
+                if (font.GetCharacterInfo(c, out var info, fontSize, FontStyle.Bold))
+                    textWidth += info.advance;
             }
 
-            if (width <= 0)
+            if (textWidth <= 0)
             {
                 Object.DestroyImmediate(atlas);
                 return false;
             }
 
-            var scale = Mathf.Min((Width - 80f) / width, (Height - 50f) / (FontSize * 0.75f));
-            var penX = (Width - width * scale) * 0.5f;
-            var baseline = Height * 0.5f - FontSize * 0.36f * scale;
+            var scale = Mathf.Min((area.width - padX) / textWidth, (area.height - padY) / (fontSize * 0.75f));
+            var penX = area.x + (area.width - textWidth * scale) * 0.5f;
+            var baseline = area.y + area.height * 0.5f - fontSize * 0.36f * scale;
 
             foreach (var c in text)
             {
-                if (!font.GetCharacterInfo(c, out var info, FontSize, FontStyle.Bold))
+                if (!font.GetCharacterInfo(c, out var info, fontSize, FontStyle.Bold))
                     continue;
 
                 var x0 = Mathf.FloorToInt(penX + info.minX * scale);
                 var x1 = Mathf.CeilToInt(penX + info.maxX * scale);
                 var y0 = Mathf.FloorToInt(baseline + info.minY * scale);
                 var y1 = Mathf.CeilToInt(baseline + info.maxY * scale);
-                for (var y = Mathf.Max(0, y0); y < Mathf.Min(Height, y1); y++)
+                for (var y = Mathf.Max(area.y, y0); y < Mathf.Min(area.yMax, y1); y++)
                 {
                     var fy = Mathf.InverseLerp(baseline + info.minY * scale, baseline + info.maxY * scale, y + 0.5f);
-                    for (var x = Mathf.Max(0, x0); x < Mathf.Min(Width, x1); x++)
+                    for (var x = Mathf.Max(area.x, x0); x < Mathf.Min(area.xMax, x1); x++)
                     {
                         var fx = Mathf.InverseLerp(penX + info.minX * scale, penX + info.maxX * scale, x + 0.5f);
                         var uv = info.uvBottomLeft + (info.uvBottomRight - info.uvBottomLeft) * fx + (info.uvTopLeft - info.uvBottomLeft) * fy;
                         var coverage = atlas.GetPixelBilinear(uv.x, uv.y).a;
-                        var index = y * Width + x;
-                        pixels[index] = Color.Lerp(pixels[index], Letters, coverage);
+                        var index = y * width + x;
+                        pixels[index] = Color.Lerp(pixels[index], letters, coverage);
                     }
                 }
 

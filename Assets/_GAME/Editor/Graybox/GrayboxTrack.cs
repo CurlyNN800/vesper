@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Splines;
@@ -7,7 +8,7 @@ namespace Vesper.Graybox
 {
     internal static class GrayboxTrack
     {
-        public const float RailHalfGauge = 0.79f;
+        public const float RailHalfGauge = LevelLayout.RailGauge * 0.5f;
         public const float RailWidth = 0.07f;
         public const float RailHeight = 0.15f;
         public const float SleeperSpacing = 0.7f;
@@ -17,7 +18,45 @@ namespace Vesper.Graybox
         public const float BedDepth = RailHeight + SleeperThickness;
 
         private const float ChunkLength = 50f;
-        private const float RailSampleStep = 1f;
+        private const float RailSampleStep = 0.5f;
+        private const float FarRailSampleStep = 1f;
+
+        // Путь одного сегмента. В зоне повтора петли метро шпалы и стыки кладутся по сетке, кратной длине модуля.
+        private readonly struct Track
+        {
+            public readonly LevelLayout layout;
+            public readonly LevelLayout.TrackSegment segment;
+            public readonly float offset;
+            public readonly bool loop;
+            public readonly float zoneStart;
+            public readonly float zoneEnd;
+            public readonly float loopStart;
+            public readonly float loopLength;
+
+            public Track(LevelLayout layout, LevelLayout.TrackSegment segment)
+            {
+                this.layout = layout;
+                this.segment = segment;
+                offset = layout.GetSegmentOffset(Mathf.Max(0, layout.IndexOf(segment)));
+                loop = segment == layout.metro && layout.metroLoopLength > 1f;
+                zoneStart = layout.MetroLoopZoneStart;
+                zoneEnd = layout.MetroLoopZoneEnd;
+                loopStart = layout.metroLoopStart;
+                loopLength = layout.metroLoopLength;
+            }
+
+            public bool InZone(float s) => loop && s >= zoneStart && s < zoneEnd;
+
+            public float Key(float s) => InZone(s) ? loopStart + Mathf.Repeat(s - loopStart, loopLength) : s;
+        }
+
+        private struct RailFrame
+        {
+            public Vector3 center;
+            public Vector3 right;
+            public Vector3 up;
+            public Quaternion rotation;
+        }
 
         public static SplineContainer Build(Transform parent, LevelLayout layout, LevelLayout.TrackSegment segment, bool sleepers)
         {
@@ -33,6 +72,7 @@ namespace Vesper.Graybox
                 GrayboxKit.Mat(GrayMat.Rails), GrayboxKit.Mat(GrayMat.RailHead), GrayboxKit.Mat(GrayMat.Sleepers), GrayboxKit.Mat(GrayMat.Metal), GrayboxKit.Mat(GrayMat.Ballast)
             };
 
+            var track = new Track(layout, segment);
             var index = 0;
             for (var from = 0f; from < segment.length - 0.01f; from += ChunkLength)
             {
@@ -40,8 +80,8 @@ namespace Vesper.Graybox
                 var origin = layout.Evaluate(segment, from).position;
                 var chunk = GrayboxKit.Group(go.transform, $"Rails_{index:00}");
                 chunk.transform.position = origin;
-                var near = GrayboxKit.MeshObject(chunk.transform, "LOD0", origin, BuildDetailed(layout, segment, from, to, origin, sleepers), detailed, false, false);
-                var far = GrayboxKit.MeshObject(chunk.transform, "LOD1", origin, BuildChunk(layout, segment, from, to, origin, sleepers), simple, false, false);
+                var near = GrayboxKit.MeshObject(chunk.transform, "LOD0", origin, BuildDetailed(track, from, to, origin, sleepers), detailed, false, false);
+                var far = GrayboxKit.MeshObject(chunk.transform, "LOD1", origin, BuildChunk(track, from, to, origin, sleepers), simple, false, false);
                 var lod = chunk.AddComponent<LODGroup>();
                 lod.fadeMode = LODFadeMode.None;
                 lod.SetLODs(new[]
@@ -57,6 +97,7 @@ namespace Vesper.Graybox
             return container;
         }
 
+        // Сплайн — идеальная ось пути. Неровности дрезина получает поверх него из LevelLayout.SampleVehicle.
         public static Spline BuildSpline(LevelLayout layout, LevelLayout.TrackSegment segment)
         {
             var spline = new Spline();
@@ -105,154 +146,201 @@ namespace Vesper.Graybox
             }
         }
 
-        private static void Frame(LevelLayout.TrackPose pose, out Quaternion rotation, out Vector3 right, out Vector3 up)
+        // Рама рельсов с неровностями: центр поднят на среднюю высоту рельсов, крен — от их разницы.
+        private static RailFrame Frame(Track t, float s)
         {
-            rotation = Quaternion.LookRotation(pose.forward, Vector3.up);
-            right = rotation * Vector3.right;
-            up = rotation * Vector3.up;
+            var pose = t.layout.Evaluate(t.segment, s);
+            t.layout.RailHeights(t.offset + s, out var left, out var right);
+            var level = Quaternion.LookRotation(pose.forward, Vector3.up);
+            var roll = Mathf.Atan2(left - right, LevelLayout.RailGauge) * Mathf.Rad2Deg;
+            var rotation = level * Quaternion.Euler(0f, 0f, -roll);
+            return new RailFrame
+            {
+                center = pose.position + level * Vector3.up * ((left + right) * 0.5f),
+                right = rotation * Vector3.right,
+                up = rotation * Vector3.up,
+                rotation = rotation
+            };
         }
 
-        private static void Extrude(MeshBuilder builder, int submesh, int topSubmesh, LevelLayout.TrackPose a, LevelLayout.TrackPose b, Vector2[] profile, float lateral,
+        // Балласт неровности не повторяет: шпалы и так утоплены в него на ~13 см.
+        private static RailFrame Level(Track t, float s)
+        {
+            var pose = t.layout.Evaluate(t.segment, s);
+            var rotation = Quaternion.LookRotation(pose.forward, Vector3.up);
+            return new RailFrame { center = pose.position, right = rotation * Vector3.right, up = rotation * Vector3.up, rotation = rotation };
+        }
+
+        private static IEnumerable<float> Sleepers(Track t, float from, float to)
+        {
+            var first = Mathf.Ceil((from - SleeperSpacing * 0.5f) / SleeperSpacing) * SleeperSpacing + SleeperSpacing * 0.5f;
+            for (var d = first; d < to; d += SleeperSpacing)
+            {
+                if (d < from || t.loop && d > t.zoneStart - SleeperSpacing * 0.5f && d < t.zoneEnd + SleeperSpacing * 0.5f)
+                    continue;
+                yield return d;
+            }
+
+            if (!t.loop)
+                yield break;
+            foreach (var d in ZoneGrid(t, SleeperSpacing, from, to))
+                yield return d;
+        }
+
+        private static IEnumerable<float> Joints(Track t, float from, float to)
+        {
+            for (var d = Mathf.Ceil(from / JointSpacing) * JointSpacing; d < to; d += JointSpacing)
+            {
+                if (!t.InZone(d))
+                    yield return d;
+            }
+
+            if (!t.loop)
+                yield break;
+            foreach (var d in ZoneGrid(t, JointSpacing, from, to))
+                yield return d;
+        }
+
+        // Сетка с шагом, близким к spacing, но целым числом раз укладывающимся в длину модуля петли.
+        private static IEnumerable<float> ZoneGrid(Track t, float spacing, float from, float to)
+        {
+            var step = t.loopLength / Mathf.Max(1f, Mathf.Round(t.loopLength / spacing));
+            var start = Mathf.Max(from, t.zoneStart);
+            var end = Mathf.Min(to, t.zoneEnd);
+            for (var k = Mathf.CeilToInt((start - t.loopStart) / step - 0.5f);; k++)
+            {
+                var d = t.loopStart + (k + 0.5f) * step;
+                if (d >= end)
+                    yield break;
+                if (d >= start)
+                    yield return d;
+            }
+        }
+
+        private static void Extrude(MeshBuilder builder, int submesh, int topSubmesh, RailFrame a, RailFrame b, Vector2[] profile, float lateral,
             Vector3 origin, bool closed)
         {
-            Frame(a, out _, out var ra, out var ua);
-            Frame(b, out _, out var rb, out var ub);
-            var ca = a.position + ra * lateral - origin;
-            var cb = b.position + rb * lateral - origin;
+            var ca = a.center + a.right * lateral - origin;
+            var cb = b.center + b.right * lateral - origin;
             var count = closed ? profile.Length : profile.Length - 1;
             for (var k = 0; k < count; k++)
             {
                 var p0 = profile[k];
                 var p1 = profile[(k + 1) % profile.Length];
-                var a0 = ca + ra * p0.x + ua * p0.y;
-                var a1 = ca + ra * p1.x + ua * p1.y;
-                var b0 = cb + rb * p0.x + ub * p0.y;
-                var b1 = cb + rb * p1.x + ub * p1.y;
+                var a0 = ca + a.right * p0.x + a.up * p0.y;
+                var a1 = ca + a.right * p1.x + a.up * p1.y;
+                var b0 = cb + b.right * p0.x + b.up * p0.y;
+                var b1 = cb + b.right * p1.x + b.up * p1.y;
                 var edge = p1 - p0;
-                var normal = (ua * edge.x - ra * edge.y).normalized;
-                if (Vector3.Dot(normal, ua) < -0.95f)
+                var normal = (a.up * edge.x - a.right * edge.y).normalized;
+                if (Vector3.Dot(normal, a.up) < -0.95f)
                     continue;
                 builder.AddQuad(k == 0 ? topSubmesh : submesh, a0, b0, b1, a1, normal);
             }
         }
 
-        private static Mesh BuildDetailed(LevelLayout layout, LevelLayout.TrackSegment segment, float from, float to, Vector3 origin, bool sleepers)
+        private static RailFrame[] Frames(Track t, float from, float to, float step, out int samples)
+        {
+            samples = Mathf.Max(1, Mathf.CeilToInt((to - from) / step));
+            var frames = new RailFrame[samples + 1];
+            for (var i = 0; i <= samples; i++)
+                frames[i] = Frame(t, Mathf.Lerp(from, to, (float)i / samples));
+            return frames;
+        }
+
+        private static Mesh BuildDetailed(Track t, float from, float to, Vector3 origin, bool sleepers)
         {
             var builder = new MeshBuilder(5);
-            var samples = Mathf.Max(1, Mathf.CeilToInt((to - from) / RailSampleStep));
-            var step = (to - from) / samples;
+            var frames = Frames(t, from, to, RailSampleStep, out var samples);
             for (var i = 0; i < samples; i++)
             {
-                var a = layout.Evaluate(segment, from + i * step);
-                var b = layout.Evaluate(segment, from + (i + 1) * step);
                 for (var side = -1; side <= 1; side += 2)
-                    Extrude(builder, 0, 1, a, b, RailProfile, side * RailHalfGauge, origin, true);
-                if (i % 2 == 0)
-                {
-                    var b2 = layout.Evaluate(segment, Mathf.Min(to, from + (i + 2) * step));
-                    Extrude(builder, 4, 4, a, b2, BallastProfile, 0f, origin, false);
-                }
+                    Extrude(builder, 0, 1, frames[i], frames[i + 1], RailProfile, side * RailHalfGauge, origin, true);
             }
 
-            for (var d = Mathf.Ceil(from / JointSpacing) * JointSpacing; d < to; d += JointSpacing)
+            for (var d = from; d < to - 0.01f; d += 2f)
+                Extrude(builder, 4, 4, Level(t, d), Level(t, Mathf.Min(to, d + 2f)), BallastProfile, 0f, origin, false);
+
+            foreach (var d in Joints(t, from, to))
             {
-                var pose = layout.Evaluate(segment, d);
-                Frame(pose, out var rotation, out var right, out var up);
+                var frame = Frame(t, d);
                 for (var side = -1; side <= 1; side += 2)
                 {
                     foreach (var face in new[] { -1f, 1f })
                     {
-                        var center = pose.position + right * (side * RailHalfGauge + face * 0.017f) - up * 0.088f - origin;
-                        builder.AddBox(3, Matrix4x4.TRS(center, rotation, new Vector3(0.012f, 0.07f, 0.62f)));
+                        var center = frame.center + frame.right * (side * RailHalfGauge + face * 0.017f) - frame.up * 0.088f - origin;
+                        builder.AddBox(3, Matrix4x4.TRS(center, frame.rotation, new Vector3(0.012f, 0.07f, 0.62f)));
                     }
                 }
             }
 
             if (!sleepers)
-                return builder.ToMesh($"{segment.trackName}_Detail_{from:000}");
+                return builder.ToMesh($"{t.segment.trackName}_Detail_{from:000}");
 
-            var first = Mathf.Ceil((from - SleeperSpacing * 0.5f) / SleeperSpacing) * SleeperSpacing + SleeperSpacing * 0.5f;
-            for (var d = first; d < to; d += SleeperSpacing)
+            foreach (var d in Sleepers(t, from, to))
             {
-                if (d < from)
-                    continue;
-                var jitter = (Hash(d, 1) - 0.5f) * 0.08f;
-                var pose = layout.Evaluate(segment, d + jitter);
-                Frame(pose, out var rotation, out var right, out var up);
-                var yaw = Quaternion.AngleAxis((Hash(d, 2) - 0.5f) * 3f, up);
-                var sink = Hash(d, 3) < 0.12f ? 0.025f : 0f;
-                var r = yaw * rotation;
-                var center = pose.position - up * (RailHeight + SleeperThickness * 0.5f + sink) + right * ((Hash(d, 4) - 0.5f) * 0.06f) - origin;
-                builder.AddBox(2, Matrix4x4.TRS(center, r, new Vector3(SleeperLength * (0.97f + Hash(d, 5) * 0.05f), SleeperThickness, SleeperWidth)));
+                var key = t.Key(d);
+                var jitter = (Hash(key, 1) - 0.5f) * 0.08f;
+                var frame = Frame(t, d + jitter);
+                var yaw = Quaternion.AngleAxis((Hash(key, 2) - 0.5f) * 3f, frame.up);
+                var sink = Hash(key, 3) < 0.12f ? 0.025f : 0f;
+                var r = yaw * frame.rotation;
+                var center = frame.center - frame.up * (RailHeight + SleeperThickness * 0.5f + sink) + frame.right * ((Hash(key, 4) - 0.5f) * 0.06f) - origin;
+                builder.AddBox(2, Matrix4x4.TRS(center, r, new Vector3(SleeperLength * (0.97f + Hash(key, 5) * 0.05f), SleeperThickness, SleeperWidth)));
                 for (var side = -1; side <= 1; side += 2)
                 {
-                    var plate = pose.position + right * (side * RailHalfGauge) - up * (RailHeight + 0.006f) - origin;
-                    builder.AddBox(3, Matrix4x4.TRS(plate, rotation, new Vector3(0.32f, 0.014f, 0.19f)));
+                    var plate = frame.center + frame.right * (side * RailHalfGauge) - frame.up * (RailHeight + 0.006f) - origin;
+                    builder.AddBox(3, Matrix4x4.TRS(plate, frame.rotation, new Vector3(0.32f, 0.014f, 0.19f)));
                 }
             }
 
-            return builder.ToMesh($"{segment.trackName}_Detail_{from:000}");
+            return builder.ToMesh($"{t.segment.trackName}_Detail_{from:000}");
         }
 
-        private static Mesh BuildChunk(LevelLayout layout, LevelLayout.TrackSegment segment, float from, float to, Vector3 origin, bool sleepers)
+        private static Mesh BuildChunk(Track t, float from, float to, Vector3 origin, bool sleepers)
         {
             var builder = new MeshBuilder(3);
-            var samples = Mathf.Max(1, Mathf.CeilToInt((to - from) / RailSampleStep));
-            var step = (to - from) / samples;
-
+            var frames = Frames(t, from, to, FarRailSampleStep, out var samples);
             for (var side = -1; side <= 1; side += 2)
             {
                 for (var i = 0; i < samples; i++)
-                {
-                    var a = layout.Evaluate(segment, from + i * step);
-                    var b = layout.Evaluate(segment, from + (i + 1) * step);
-                    AddRailPiece(builder, a, b, side * RailHalfGauge, origin);
-                }
+                    AddRailPiece(builder, frames[i], frames[i + 1], side * RailHalfGauge, origin);
             }
 
             if (sleepers)
             {
-                var first = Mathf.Ceil((from - SleeperSpacing * 0.5f) / SleeperSpacing) * SleeperSpacing + SleeperSpacing * 0.5f;
-                for (var d = first; d < to; d += SleeperSpacing)
+                foreach (var d in Sleepers(t, from, to))
                 {
-                    if (d < from)
-                        continue;
-                    var pose = layout.Evaluate(segment, d);
-                    var rotation = Quaternion.LookRotation(pose.forward, Vector3.up);
-                    var up = rotation * Vector3.up;
-                    var center = pose.position - up * (RailHeight + SleeperThickness * 0.5f) - origin;
-                    builder.AddBox(1, Matrix4x4.TRS(center, rotation, new Vector3(SleeperLength, SleeperThickness, SleeperWidth)));
+                    var frame = Frame(t, d);
+                    var center = frame.center - frame.up * (RailHeight + SleeperThickness * 0.5f) - origin;
+                    builder.AddBox(1, Matrix4x4.TRS(center, frame.rotation, new Vector3(SleeperLength, SleeperThickness, SleeperWidth)));
                 }
             }
 
             for (var d = from; d < to - 0.01f; d += 5f)
-                Extrude(builder, 2, 2, layout.Evaluate(segment, d), layout.Evaluate(segment, Mathf.Min(to, d + 5f)), BallastProfile, 0f, origin, false);
+                Extrude(builder, 2, 2, Level(t, d), Level(t, Mathf.Min(to, d + 5f)), BallastProfile, 0f, origin, false);
 
-            return builder.ToMesh($"{segment.trackName}_Chunk_{from:000}");
+            return builder.ToMesh($"{t.segment.trackName}_Chunk_{from:000}");
         }
 
-        private static void AddRailPiece(MeshBuilder builder, LevelLayout.TrackPose a, LevelLayout.TrackPose b, float lateral, Vector3 origin)
+        private static void AddRailPiece(MeshBuilder builder, RailFrame a, RailFrame b, float lateral, Vector3 origin)
         {
-            Corners(a, lateral, origin, out var aTopL, out var aTopR, out var aBotL, out var aBotR, out var aUp, out var aRight);
-            Corners(b, lateral, origin, out var bTopL, out var bTopR, out var bBotL, out var bBotR, out _, out _);
+            Corners(a, lateral, origin, out var aTopL, out var aTopR, out var aBotL, out var aBotR);
+            Corners(b, lateral, origin, out var bTopL, out var bTopR, out var bBotL, out var bBotR);
 
-            builder.AddQuad(0, aTopL, bTopL, bTopR, aTopR, aUp);
-            builder.AddQuad(0, aTopL, aBotL, bBotL, bTopL, -aRight);
-            builder.AddQuad(0, aTopR, bTopR, bBotR, aBotR, aRight);
+            builder.AddQuad(0, aTopL, bTopL, bTopR, aTopR, a.up);
+            builder.AddQuad(0, aTopL, aBotL, bBotL, bTopL, -a.right);
+            builder.AddQuad(0, aTopR, bTopR, bBotR, aBotR, a.right);
         }
 
-        private static void Corners(LevelLayout.TrackPose pose, float lateral, Vector3 origin,
-            out Vector3 topL, out Vector3 topR, out Vector3 botL, out Vector3 botR, out Vector3 up, out Vector3 right)
+        private static void Corners(RailFrame frame, float lateral, Vector3 origin, out Vector3 topL, out Vector3 topR, out Vector3 botL, out Vector3 botR)
         {
-            var rotation = Quaternion.LookRotation(pose.forward, Vector3.up);
-            up = rotation * Vector3.up;
-            right = rotation * Vector3.right;
-            var center = pose.position + right * lateral - origin;
-            var half = right * (RailWidth * 0.5f);
+            var center = frame.center + frame.right * lateral - origin;
+            var half = frame.right * (RailWidth * 0.5f);
             topL = center - half;
             topR = center + half;
-            botL = topL - up * RailHeight;
-            botR = topR - up * RailHeight;
+            botL = topL - frame.up * RailHeight;
+            botR = topR - frame.up * RailHeight;
         }
     }
 }

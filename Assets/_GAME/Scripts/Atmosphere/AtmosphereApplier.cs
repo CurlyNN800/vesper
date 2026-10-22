@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -20,19 +21,40 @@ namespace Vesper.Atmosphere
         private static readonly int GroundFogId = Shader.PropertyToID("_VesperGroundFog");
         private static readonly int MoonRimId = Shader.PropertyToID("_VesperMoonRim");
 
+        private static readonly Dictionary<object, float> FogSources = new Dictionary<object, float>();
+        private static readonly object DefaultFogSource = new object();
         private static float fogBaseDensity;
         private static float fogMultiplier = 1f;
 
         public static float FogMultiplier => fogMultiplier;
 
-        public static void SetFogMultiplier(float multiplier)
+        public static void SetFogMultiplier(float multiplier) => SetFogMultiplier(DefaultFogSource, multiplier);
+
+        // Несколько источников (поводок, петля метро…) — берётся самый густой.
+        public static void SetFogMultiplier(object source, float multiplier)
         {
-            multiplier = Mathf.Max(1f, multiplier);
-            if (Mathf.Approximately(multiplier, fogMultiplier))
+            if (source == null)
                 return;
-            fogMultiplier = multiplier;
+            if (multiplier <= 1f)
+                FogSources.Remove(source);
+            else
+                FogSources[source] = multiplier;
+
+            var combined = 1f;
+            foreach (var value in FogSources.Values)
+                combined = Mathf.Max(combined, value);
+            if (Mathf.Approximately(combined, fogMultiplier))
+                return;
+            fogMultiplier = combined;
             if (Application.isPlaying)
                 RenderSettings.fogDensity = fogBaseDensity * fogMultiplier;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            FogSources.Clear();
+            fogMultiplier = 1f;
         }
 
         public static void ApplyGlobals(in AtmosphereValues v)

@@ -55,7 +55,7 @@ MonoBehaviour:
       rise: 0
     - length: 120
       turn: -12
-      rise: -2
+      rise: -2.5
     - length: 20
       turn: 0
       rise: 0
@@ -64,7 +64,7 @@ MonoBehaviour:
       rise: 0
     - length: 40
       turn: 0
-      rise: -0.5
+      rise: 0
     start: {x: 124.497406, y: 0, z: 780.88617}
     startYaw: -4
     end: {x: 119.96447, y: -5.5, z: 1279.1733}
@@ -112,9 +112,55 @@ MonoBehaviour:
   metroDarkHourStop: 385
   metroLoopStart: 400
   metroLoopLength: 60
+  metroLoopGuardBehind: 20
+  metroLoopGuardAhead: 40
   baseHangarLength: 40
   basePortalDistance: 14
   baseGateOffset: 8
+  trackRoughness: 1
+  roughCalm: 0.3
+  roughDip: 0.07
+  roughCant: 0.06
+  roughJoint: 0.018
+  roughFade: 15
+  roughSeed: 1977
+  roughZones:
+  - name: "\u0411\u043E\u043B\u043E\u0442\u043D\u0430\u044F \u043D\u0430\u0441\u044B\u043F\u044C"
+    from: 150
+    to: 246
+    strength: 1
+    fade: 0
+  - name: "\u041F\u043E\u0434\u0445\u043E\u0434 \u043A \u043C\u043E\u0441\u0442\u0443"
+    from: 420
+    to: 464
+    strength: 0.9
+    fade: 10
+  - name: "\u041C\u043E\u0441\u0442"
+    from: 466
+    to: 494
+    strength: 0.12
+    fade: 4
+  - name: "\u0421\u044A\u0435\u0437\u0434 \u0441 \u043C\u043E\u0441\u0442\u0430"
+    from: 496
+    to: 517
+    strength: 0.65
+    fade: 6
+  - name: "\u0421\u0442\u0430\u043D\u0446\u0438\u044F"
+    from: 960
+    to: 1060
+    strength: 0.15
+    fade: 10
+  - name: "\u041F\u043E\u0434\u044A\u0451\u043C \u043A \u0431\u0430\u0437\u0435"
+    from: 1318
+    to: 1486
+    strength: 0.85
+    fade: 0
+  - name: "\u0420\u0430\u0437\u0431\u0438\u0442\u044B\u0439 \u043A\u043E\u043D\u0435\u0446
+      \u043F\u0443\u0442\u0438"
+    from: 1486
+    to: 1521
+    strength: 1
+    fade: 10
   forestScene: Forest
   metroScene: Metro
   baseScene: Base

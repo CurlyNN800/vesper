@@ -24,6 +24,7 @@ namespace Vesper.Detail
             public LodCells forest;
             public Transform colliders;
             public List<Vector3> path;
+            public Collider walk;
             public float density;
             public float from;
             public float to;
@@ -47,6 +48,10 @@ namespace Vesper.Detail
                 path = BaseGraybox.PathPoints(layout)
             };
 
+            var walk = graybox != null ? graybox.Find("Footpath/" + BaseGraybox.WalkGroundName) : null;
+            c.walk = walk != null ? walk.GetComponent<Collider>() : null;
+            Physics.SyncTransforms();
+
             var approach = GrayboxKit.Group(root, "Approach").transform;
             c.colliders = GrayboxKit.Group(approach, "Colliders").transform;
             BuildWaterTower(c, 78f, -40f);
@@ -59,6 +64,7 @@ namespace Vesper.Detail
             BuildWreck(c);
             BuildHill(c);
             BuildPathDressing(c);
+            BuildWalkDressing(c);
             BuildDeadForest(c);
             BuildTrackGrass(c);
             var portalFrame = graybox != null ? graybox.Find("Approach/TunnelPortal") : null;
@@ -83,6 +89,15 @@ namespace Vesper.Detail
         }
 
         private static Vector3 Ground(Context c, float s, float lateral) => BaseGraybox.ApproachGround(c.layout, s, lateral);
+
+        // Высота неровной тропы (WalkGround), если точка на ней; иначе — обычная земля.
+        private static float WalkY(Context c, Vector3 at)
+        {
+            var ground = BaseGraybox.GroundAt(c.layout, at).y;
+            if (c.walk != null && c.walk.Raycast(new Ray(new Vector3(at.x, ground + 3f, at.z), Vector3.down), out var hit, 6f))
+                return hit.point.y;
+            return ground;
+        }
 
         private static Quaternion Frame(Context c, float s, float yaw) => c.layout.Evaluate(c.layout.baseTrack, s).FlatRotation * Quaternion.Euler(0f, yaw, 0f);
 
@@ -225,7 +240,7 @@ namespace Vesper.Detail
                     if (DetailKit.Chance(c.random, 0.12f))
                         offset = DetailKit.Range(c.random, -0.4f, 0.4f);
                     var at = p + side * offset + dir.normalized * DetailKit.Range(c.random, -0.5f, 0.5f);
-                    at.y = BaseGraybox.GroundAt(layout, at).y;
+                    at.y = WalkY(c, at);
                     if (BaseGraybox.IsInsidePerimeter(layout, at))
                         continue;
                     var snowy = BaseGraybox.IsSnowy(layout, at.y);
@@ -237,7 +252,7 @@ namespace Vesper.Detail
                 if (i % 9 == 0 && !BaseGraybox.IsSnowy(layout, p.y))
                 {
                     var edge = p + side * ((i / 9) % 2 == 0 ? 1.1f : -1.1f);
-                    edge.y = BaseGraybox.GroundAt(layout, edge).y;
+                    edge.y = WalkY(c, edge);
                     if (!BaseGraybox.IsInsidePerimeter(layout, edge))
                         TreeKit.Bush(mesh, c.random, edge + side * 0.8f, DetailKit.Range(c.random, 0.4f, 0.8f));
                 }
@@ -245,7 +260,7 @@ namespace Vesper.Detail
                 if (i % 6 == 3)
                 {
                     var stone = p + side * DetailKit.Range(c.random, -1f, 1f) * 0.9f;
-                    stone.y = BaseGraybox.GroundAt(layout, stone).y;
+                    stone.y = WalkY(c, stone);
                     var size = DetailKit.Range(c.random, 0.08f, 0.22f);
                     mesh.Blob(DetailMat.Rock, stone, Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 360f), 0f), new Vector3(size, size * 0.5f, size), c.random.Next(), 0.3f, 3, 5);
                 }
@@ -253,7 +268,7 @@ namespace Vesper.Detail
                 if (i % 14 == 7 && i > 10)
                 {
                     var post = p + side * 1.4f;
-                    post.y = BaseGraybox.GroundAt(layout, post).y;
+                    post.y = WalkY(c, post);
                     if (!BaseGraybox.IsInsidePerimeter(layout, post))
                     {
                         var tilt = Quaternion.Euler(DetailKit.Range(c.random, -10f, 10f), 0f, DetailKit.Range(c.random, -10f, 10f));
@@ -262,6 +277,119 @@ namespace Vesper.Detail
                     }
                 }
             }
+        }
+
+        // Камни и корни на тропе и на площадке схода — низкие (до ~10 см), с коллайдерами, капсула игрока их перешагивает.
+        private static void BuildWalkDressing(Context c)
+        {
+            var layout = c.layout;
+            var length = layout.baseTrack.length;
+            var stones = 0;
+            var roots = 0;
+            var nextRoot = DetailKit.Range(c.random, 6f, 10f);
+            var travelled = 0f;
+            for (var i = 0; i + 1 < c.path.Count; i++)
+            {
+                var p = c.path[i];
+                var dir = c.path[i + 1] - p;
+                dir.y = 0f;
+                var step = dir.magnitude;
+                if (step < 1e-4f)
+                    continue;
+                dir /= step;
+                travelled += step;
+                var side = Vector3.Cross(Vector3.up, dir);
+                if (BaseGraybox.IsInsidePerimeter(layout, p))
+                    continue;
+
+                if (DetailKit.Chance(c.random, 0.5f))
+                {
+                    var offset = DetailKit.Range(c.random, -2f, 2f);
+                    var size = Mathf.Abs(offset) < 0.75f ? DetailKit.Range(c.random, 0.05f, 0.11f) : DetailKit.Range(c.random, 0.07f, 0.2f);
+                    if (Stone(c, p + side * offset + dir * DetailKit.Range(c.random, -0.4f, 0.4f), size, length + i))
+                        stones++;
+                }
+
+                if (travelled < nextRoot)
+                    continue;
+                travelled = 0f;
+                nextRoot = DetailKit.Range(c.random, 7f, 12f);
+                if (BaseGraybox.IsSnowy(layout, p.y) && DetailKit.Chance(c.random, 0.6f))
+                    continue;
+                var angle = DetailKit.Range(c.random, 55f, 80f) * (DetailKit.Chance(c.random, 0.5f) ? 1f : -1f);
+                var axis = Quaternion.Euler(0f, angle, 0f) * dir;
+                if (Root(c, p + side * DetailKit.Range(c.random, -0.3f, 0.3f), axis, DetailKit.Range(c.random, 3.2f, 4.6f), DetailKit.Range(c.random, 0.03f, 0.05f), length + i))
+                    roots++;
+            }
+
+            var end = layout.Evaluate(layout.baseTrack, length);
+            for (var k = 0; k < Mathf.RoundToInt(36 * c.density); k++)
+            {
+                var s = DetailKit.Range(c.random, -24f, 2f);
+                var lateral = (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, 2.5f, 8.4f);
+                if (Stone(c, end.position + end.FlatForward * s + end.Right * lateral, DetailKit.Range(c.random, 0.05f, 0.18f), length + s))
+                    stones++;
+            }
+
+            for (var k = 0; k < 4; k++)
+            {
+                var s = DetailKit.Range(c.random, -22f, -4f);
+                var lateral = (k % 2 == 0 ? -1f : 1f) * DetailKit.Range(c.random, 4.5f, 7.5f);
+                var axis = Quaternion.Euler(0f, DetailKit.Range(c.random, -50f, 50f), 0f) * end.FlatForward;
+                if (Root(c, end.position + end.FlatForward * s + end.Right * lateral, axis, DetailKit.Range(c.random, 2.5f, 4f), DetailKit.Range(c.random, 0.03f, 0.055f), length + s))
+                    roots++;
+            }
+
+            Debug.Log($"[Detail] Тропа и площадка схода: камней {stones}, корней {roots} (с коллайдерами).");
+        }
+
+        private static bool Stone(Context c, Vector3 at, float size, float chunk)
+        {
+            if (BaseGraybox.IsInsidePerimeter(c.layout, at) || c.markers.Blocked(at, 0.3f))
+                return false;
+            at.y = WalkY(c, at);
+            var rotation = Quaternion.Euler(0f, DetailKit.Range(c.random, 0f, 360f), 0f);
+            c.small.At(chunk, at).Blob(DetailMat.Rock, at + Vector3.up * size * 0.18f, rotation, new Vector3(size, size * 0.55f, size * 0.85f), c.random.Next(), 0.3f, 3, 6);
+            DetailKit.Collider(c.colliders, "Stone", at + Vector3.up * size * 0.2f, rotation, new Vector3(size * 1.5f, size * 0.55f, size * 1.3f));
+            return true;
+        }
+
+        // Корень поперёк тропы: наполовину в земле, с горбом посередине. Коллайдер — низкие плоские бруски под ним:
+        // на круглую капсулу CharacterController «шагнуть» не может (нормаль слишком крутая) и застревает.
+        private static bool Root(Context c, Vector3 center, Vector3 axis, float length, float radius, float chunk)
+        {
+            const int segments = 7;
+            var points = new List<Vector3>(segments + 1);
+            var ground = new List<float>(segments + 1);
+            for (var k = 0; k <= segments; k++)
+            {
+                var u = (float)k / segments;
+                var at = center + axis * ((u - 0.5f) * length) + Vector3.Cross(Vector3.up, axis) * (Mathf.Sin(u * 7f) * 0.08f);
+                if (BaseGraybox.IsInsidePerimeter(c.layout, at))
+                    return false;
+                ground.Add(WalkY(c, at));
+                at.y = ground[k] + radius * 0.35f + Mathf.Sin(u * Mathf.PI) * 0.025f;
+                points.Add(at);
+            }
+
+            var mesh = c.small.At(chunk, center);
+            mesh.Tube(DetailMat.Bark, points.GetRange(0, segments / 2 + 1), radius * 1.25f, 6);
+            mesh.Tube(DetailMat.Bark, points.GetRange(segments / 2, segments - segments / 2 + 1), radius, 6);
+            for (var k = 0; k < segments; k++)
+            {
+                var r = k < segments / 2 ? radius * 1.25f : radius;
+                var a = points[k];
+                var b = points[k + 1];
+                var floor = Mathf.Min(ground[k], ground[k + 1]);
+                var top = Mathf.Max(a.y, b.y) + r * 0.7f;
+                var along = b - a;
+                along.y = 0f;
+                var mid = (a + b) * 0.5f;
+                mid.y = (floor + top) * 0.5f;
+                DetailKit.Collider(c.colliders, "Root", mid, Quaternion.LookRotation(along), new Vector3(r * 1.8f, top - floor, along.magnitude + 0.04f));
+            }
+
+            return true;
         }
 
         private static void BuildTrackGrass(Context c)

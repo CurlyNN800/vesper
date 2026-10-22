@@ -28,6 +28,13 @@ namespace Vesper.Detail
             return go;
         }
 
+        // Холм лежит над тоннелем метро. Где его склон опускается ниже потолка тоннеля, над тоннелем нет ни земли,
+        // ни деревьев — иначе трава и стволы торчали внутрь тоннеля (было видно у конца петли метро).
+        private const float TunnelKeep = 3.5f;
+        private const float TunnelRoof = 6.6f;
+
+        private static bool OverTunnel(float x, float h, float margin = 0f) => Mathf.Abs(x) < TunnelKeep + margin && h < TunnelRoof + margin;
+
         private static float Height(float x, float z)
         {
             const float halfWidth = 66f;
@@ -51,6 +58,9 @@ namespace Vesper.Detail
             var points = new Vector3[rows, columns];
             var origin = portal.position;
 
+            // Холм «назад» (direction < 0) зеркален по z: ряды кладутся в обратном порядке, иначе треугольники
+            // смотрят вниз и сверху холм не виден (так было у портала базы).
+            int Row(int i) => direction < 0f ? rows - 1 - i : i;
             for (var i = 0; i < rows; i++)
             {
                 var z = -8f + i * step;
@@ -59,12 +69,17 @@ namespace Vesper.Detail
                     var x = -halfWidth + j * step;
                     var h = Height(x, z);
                     var local = new Vector3(x, groundY + h - (h <= 0.01f ? 0.4f : 0f), z * direction);
-                    points[i, j] = portal.TransformPoint(local) - origin;
+                    points[Row(i), j] = portal.TransformPoint(local) - origin;
                 }
             }
 
             var builder = new MeshBuilder(1);
-            builder.AddGrid(0, points, (i, j) => Mathf.Abs(-halfWidth + (j + 0.5f) * step) < 9.5f && -8f + i * step < 1f);
+            builder.AddGrid(0, points, (i, j) =>
+            {
+                var x = -halfWidth + (j + 0.5f) * step;
+                var z = -8f + ((direction < 0f ? rows - 2 - i : i) + 0.5f) * step;
+                return Mathf.Abs(x) < 9.5f && z < 1f || OverTunnel(x, Height(x, z));
+            });
             var mesh = builder.ToMesh(name, true);
             var material = DetailMaterials.Textured(GrayMat.Ground) ?? GrayboxKit.Mat(GrayMat.Ground);
             var go = GrayboxKit.MeshObject(parent, name, origin, mesh, new[] { material }, true, false);
@@ -94,7 +109,7 @@ namespace Vesper.Detail
                 if (Mathf.Abs(x) < 9f && z < 4f)
                     continue;
                 var h = Height(x, z);
-                if (h < 0.5f)
+                if (h < 0.5f || OverTunnel(x, h, 2f))
                     continue;
                 var ground = portal.TransformPoint(new Vector3(x, groundY + h, z * direction));
                 var cell = cells.At(s + z, x, ground);
@@ -122,7 +137,7 @@ namespace Vesper.Detail
                 var x = DetailKit.Range(random, -halfWidth + 3f, halfWidth - 3f);
                 var z = DetailKit.Range(random, -4f, depth - 4f);
                 var h = Height(x, z);
-                if (h < 0.2f || (Mathf.Abs(x) < 9f && z < 2f))
+                if (h < 0.2f || (Mathf.Abs(x) < 9f && z < 2f) || OverTunnel(x, h, 0.5f))
                     continue;
                 var ground = portal.TransformPoint(new Vector3(x, groundY + h, z * direction));
                 TreeKit.Grass(cells.At(s + z, x, ground).small, random, ground, DetailKit.Range(random, 0.35f, 0.8f), TreeKit.GrassTint(random));

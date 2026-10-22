@@ -289,27 +289,7 @@ namespace Vesper.Graybox
         {
             var group = GrayboxKit.Group(parent, "Footpath").transform;
             var points = PathPoints(layout);
-            var origin = points[0];
-            var builder = new MeshBuilder(1);
-            const float half = 0.75f;
-            var grid = new Vector3[points.Count, 3];
-            for (var i = 0; i < points.Count; i++)
-            {
-                var prev = points[Mathf.Max(0, i - 1)];
-                var next = points[Mathf.Min(points.Count - 1, i + 1)];
-                var dir = next - prev;
-                dir.y = 0f;
-                var side = Vector3.Cross(Vector3.up, dir.normalized);
-                for (var j = 0; j < 3; j++)
-                {
-                    var p = points[i] + side * ((j - 1) * half);
-                    p.y = GroundAt(layout, p).y + (j == 1 ? 0.035f : 0.02f);
-                    grid[i, j] = p - origin;
-                }
-            }
-
-            builder.AddGrid(0, grid);
-            GrayboxKit.MeshObject(group, "Path", origin, builder.ToMesh("Base_Footpath", true), new[] { GrayboxKit.Mat(GrayMat.Path) }, false, false);
+            BuildWalkGround(group, parent.Find("Approach/Ground"), layout, points);
 
             var step = 8;
             for (var i = 0; i < points.Count - 1; i += step)
@@ -322,6 +302,149 @@ namespace Vesper.Graybox
                 GrayboxKit.Frame(zones, $"Path_{i:000}", mid + Vector3.up * 1f, Quaternion.LookRotation(flat.normalized))
                     .AddComponent<LeashFreeZone>().Setup(new Vector3(10f, 12f + Mathf.Abs(dir.y), flat.magnitude + 4f));
             }
+        }
+
+        public const string WalkGroundName = "WalkGround";
+        public const float WalkPathHalf = 2.4f;
+        private const float WalkCell = 0.4f;
+        private const float DismountBack = 26f;
+        private const float DismountAhead = 4f;
+        private const float DismountOuter = 9f;
+
+        // Неровная земля там, где ходят пешком: тропа на горку и площадка схода у конца пути. Мелкие бугры ±5 см
+        // поверх основной земли (поднята на 1–8 см, чтобы не мерцать), с MeshCollider — по ней можно ходить.
+        private static void BuildWalkGround(Transform group, Transform ground, LevelLayout layout, List<Vector3> path)
+        {
+            if (ground == null)
+            {
+                Debug.LogWarning("[Graybox] Нет Approach/Ground — неровная тропа не построена.");
+                return;
+            }
+
+            Physics.SyncTransforms();
+            var end = layout.Evaluate(layout.baseTrack, layout.baseTrack.length);
+            var min = new Vector2(float.MaxValue, float.MaxValue);
+            var max = new Vector2(float.MinValue, float.MinValue);
+            void Grow(Vector3 point, float r)
+            {
+                min = Vector2.Min(min, new Vector2(point.x - r, point.z - r));
+                max = Vector2.Max(max, new Vector2(point.x + r, point.z + r));
+            }
+
+            foreach (var point in path)
+                Grow(point, WalkPathHalf + 0.5f);
+            foreach (var s in new[] { -DismountBack, DismountAhead })
+            foreach (var l in new[] { -DismountOuter, DismountOuter })
+                Grow(end.position + end.FlatForward * s + end.Right * l, 0.5f);
+
+            var x0 = Mathf.Floor(min.x / WalkCell) * WalkCell;
+            var z0 = Mathf.Floor(min.y / WalkCell) * WalkCell;
+            var cols = Mathf.CeilToInt((max.x - x0) / WalkCell) + 1;
+            var rows = Mathf.CeilToInt((max.y - z0) / WalkCell) + 1;
+            var origin = path[0];
+            var points = new Vector3[rows, cols];
+            var mask = new float[rows, cols];
+            var trail = new float[rows, cols];
+            var valid = new bool[rows, cols];
+            var hits = new RaycastHit[16];
+            var snowLine = PlateauY(layout) - SnowDrop;
+
+            for (var i = 0; i < rows; i++)
+            {
+                for (var j = 0; j < cols; j++)
+                {
+                    var world = new Vector3(x0 + j * WalkCell, 0f, z0 + i * WalkCell);
+                    var distance = TrailDistance(path, world);
+                    var m = WalkMask(layout, end, world, distance);
+                    trail[i, j] = distance;
+                    mask[i, j] = m;
+                    var guess = m > 0f ? GroundAt(layout, world).y : 0f;
+                    points[i, j] = new Vector3(world.x, guess, world.z) - origin;
+                    if (m <= 0f)
+                        continue;
+
+                    var count = Physics.RaycastNonAlloc(new Vector3(world.x, guess + 4f, world.z), Vector3.down, hits, 10f, ~0, QueryTriggerInteraction.Ignore);
+                    var best = float.NegativeInfinity;
+                    for (var k = 0; k < count; k++)
+                    {
+                        if (hits[k].collider.transform.IsChildOf(ground) && hits[k].point.y > best)
+                            best = hits[k].point.y;
+                    }
+
+                    if (float.IsNegativeInfinity(best))
+                        continue;
+                    valid[i, j] = true;
+                    points[i, j].y = best + 0.012f + 0.065f * m + WalkBumps(world.x, world.z, distance) * m - origin.y;
+                }
+            }
+
+            bool Skip(int i, int j)
+            {
+                if (!valid[i, j] || !valid[i + 1, j] || !valid[i, j + 1] || !valid[i + 1, j + 1])
+                    return true;
+                return Mathf.Max(Mathf.Max(mask[i, j], mask[i + 1, j]), Mathf.Max(mask[i, j + 1], mask[i + 1, j + 1])) <= 0.001f;
+            }
+
+            int Surface(int i, int j)
+            {
+                var center = (points[i, j] + points[i + 1, j] + points[i, j + 1] + points[i + 1, j + 1]) * 0.25f + origin;
+                var distance = (trail[i, j] + trail[i + 1, j] + trail[i, j + 1] + trail[i + 1, j + 1]) * 0.25f;
+                if (distance < 0.72f + (Mathf.PerlinNoise(center.x * 0.8f + 2f, center.z * 0.8f) - 0.5f) * 0.25f)
+                    return 2;
+                var jitter = (Mathf.PerlinNoise(center.x * 0.09f + 17f, center.z * 0.09f + 5f) - 0.5f) * 4f;
+                return center.y > snowLine + jitter ? 1 : 0;
+            }
+
+            var builder = new MeshBuilder(3);
+            builder.AddGrid(0, points, Skip, Surface);
+            var materials = new[] { GrayboxKit.Mat(GrayMat.Ground), GrayboxKit.Mat(GrayMat.Snow), GrayboxKit.Mat(GrayMat.Path) };
+            GrayboxKit.MeshObject(group, WalkGroundName, origin, builder.ToMesh("Base_WalkGround", true), materials, true, false);
+        }
+
+        private static float WalkMask(LevelLayout layout, LevelLayout.TrackPose end, Vector3 world, float trailDistance)
+        {
+            var trail = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(WalkPathHalf - 0.9f, WalkPathHalf, trailDistance));
+            var rel = world - end.position;
+            var s = Vector3.Dot(rel, end.FlatForward);
+            var lateral = Mathf.Abs(Vector3.Dot(rel, end.Right));
+            var dismount = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-DismountBack, -DismountBack + 2f, s))
+                           * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(DismountAhead - 2f, DismountAhead, s)))
+                           * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(DismountOuter - 1.2f, DismountOuter, lateral)));
+            var rails = s < 1.5f ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.95f, 2.55f, lateral)) : 1f;
+            var yard = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 1.5f, PerimeterGap(layout, world)));
+            return Mathf.Clamp01(Mathf.Max(trail, dismount) * rails * yard);
+        }
+
+        // Сколько метров снаружи до ограды двора (с запасом 2 м, как в IsInsidePerimeter); 0 — внутри.
+        private static float PerimeterGap(LevelLayout layout, Vector3 world)
+        {
+            var local = YardLocal(layout, world);
+            var dx = Mathf.Max(YardX0 - 2f - local.x, local.x - YardX1 - 2f, 0f);
+            var dz = Mathf.Max(YardZ0(layout) - 2f - local.z, local.z - YardZ1 - 2f, 0f);
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        // Мелкие бугры, ±5 см. На самой тропе — вдвое ровнее (натоптано).
+        public static float WalkBumps(float x, float z, float trailDistance)
+        {
+            var n = (Mathf.PerlinNoise(x * 0.55f + 3.1f, z * 0.55f + 8.7f) - 0.5f) * 2f * 0.045f
+                    + (Mathf.PerlinNoise(x * 1.7f + 13.3f, z * 1.7f + 5.9f) - 0.5f) * 2f * 0.018f;
+            return n * Mathf.Lerp(0.45f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 1.1f, trailDistance)));
+        }
+
+        public static float TrailDistance(List<Vector3> path, Vector3 world)
+        {
+            var best = float.MaxValue;
+            var p = new Vector2(world.x, world.z);
+            for (var i = 0; i + 1 < path.Count; i++)
+            {
+                var a = new Vector2(path[i].x, path[i].z);
+                var ab = new Vector2(path[i + 1].x, path[i + 1].z) - a;
+                var t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-5f, ab.sqrMagnitude));
+                best = Mathf.Min(best, (a + ab * t - p).sqrMagnitude);
+            }
+
+            return Mathf.Sqrt(best);
         }
 
         public static void BakeNavMesh(Scene scene)
@@ -577,6 +700,8 @@ namespace Vesper.Graybox
             GrayboxKit.BoxMinMax(bunker, "Partition_Radio", new Vector3(CorridorX1 + Partition, InnerFloor, RadioEnd), new Vector3(BunkerX1 - Wall, Ceiling, RadioEnd + Partition),
                 GrayMat.Concrete);
 
+            OpenLintels(bunker, InnerFloor + 1f);
+
             GrayboxKit.BoxMinMax(bunker, "Roof", new Vector3(BunkerX0 - 0.2f, Ceiling, BunkerZ0 - 0.2f), new Vector3(BunkerX1 + 0.2f, RoofTop, BunkerZ1 + 0.2f), GrayMat.Concrete);
             GrayboxKit.BoxMinMax(bunker, "Visor", new Vector3(TrenchX0 - 0.5f, RoofTop - 0.25f, BunkerZ0 - 1.4f), new Vector3(TrenchX1 + 0.5f, RoofTop, BunkerZ0 - 0.2f),
                 GrayMat.Concrete);
@@ -587,13 +712,27 @@ namespace Vesper.Graybox
             GrayboxKit.BoxMinMax(door, "Frame_R", new Vector3(DoorX + FrontDoorWidth * 0.5f, InnerFloor, BunkerZ0 - 0.1f),
                 new Vector3(DoorX + FrontDoorWidth * 0.5f + 0.15f, InnerFloor + 2.35f, BunkerZ0 + 0.05f), GrayMat.Metal);
             GrayboxKit.BoxMinMax(door, "Frame_Top", new Vector3(DoorX - FrontDoorWidth * 0.5f - 0.15f, InnerFloor + 2.2f, BunkerZ0 - 0.1f),
-                new Vector3(DoorX + FrontDoorWidth * 0.5f + 0.15f, InnerFloor + 2.35f, BunkerZ0 + 0.05f), GrayMat.Metal);
+                new Vector3(DoorX + FrontDoorWidth * 0.5f + 0.15f, InnerFloor + 2.35f, BunkerZ0 + 0.05f), GrayMat.Metal, false);
             var hinge = new Vector3(DoorX - FrontDoorWidth * 0.5f - 0.05f, InnerFloor, BunkerZ0 - 0.15f);
             var leaf = GrayboxKit.Frame(door, "Leaf", w.TransformPoint(hinge), w.rotation * Quaternion.Euler(0f, 95f, 0f)).transform;
             GrayboxKit.Box(leaf, "Plate", new Vector3(FrontDoorWidth * 0.5f, 1.1f, -0.1f), new Vector3(FrontDoorWidth, 2.15f, 0.2f), GrayMat.Metal);
             GrayboxKit.Box(leaf, "Wheel", new Vector3(FrontDoorWidth * 0.55f, 1.15f, -0.24f), new Vector3(0.45f, 0.45f, 0.06f), GrayMat.Metal, false);
             for (var i = 0; i < 3; i++)
                 GrayboxKit.Box(leaf, $"Dog_{i}", new Vector3(FrontDoorWidth - 0.05f, 0.4f + i * 0.7f, -0.12f), new Vector3(0.18f, 0.12f, 0.12f), GrayMat.Metal, false);
+        }
+
+        // Перемычки над дверями — без коллайдера. У капсулы XR Origin stepOffset 0.5 м: на «шаге вверх» её макушка
+        // поднималась до ~2.3 м и упиралась в торец перемычки (низ 2.1 м) — в комнаты было не войти. Потолок (2.6 м) остаётся твёрдым.
+        private static void OpenLintels(Transform bunker, float above)
+        {
+            foreach (var collider in bunker.GetComponentsInChildren<BoxCollider>(true))
+            {
+                var t = collider.transform;
+                if (t.parent != bunker || !(t.name.StartsWith("Wall_Front_") || t.name.StartsWith("Partition_")))
+                    continue;
+                if (t.localPosition.y - t.localScale.y * 0.5f > above)
+                    Object.DestroyImmediate(collider);
+            }
         }
 
         private static void BuildEarthCover(Transform w)

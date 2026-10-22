@@ -7,7 +7,7 @@ using Vesper.Level;
 
 namespace Vesper.Debugging
 {
-    public class DraisineDebugMover : MonoBehaviour, ITrackProgress, ITrackSpeedLimit, ITrackTeleport
+    public class DraisineDebugMover : MonoBehaviour, ITrackProgress, ITrackSpeedLimit, ITrackTeleport, ITrackSurface
     {
         [Header("Путь")]
         [SerializeField] private LevelLayout layout;
@@ -25,6 +25,12 @@ namespace Vesper.Debugging
         [SerializeField] private Key slowerKey = Key.PageDown;
         [SerializeField] private Key brakeKey = Key.End;
 
+        [Header("Неровности пути")]
+        [Tooltip("Расстояние от центра дрезины до оси колёс, м (половина базы)")]
+        [SerializeField, Min(0.1f)] private float halfWheelbase = 0.8f;
+        [Tooltip("Качать вместе с дрезиной и игрока. Выключите, если на платформе наклон должна давать только сама платформа.")]
+        [SerializeField] private bool shakeRig = true;
+
         [Header("Подсказка")]
         [SerializeField] private bool showHint = true;
 
@@ -39,10 +45,22 @@ namespace Vesper.Debugging
         private GUIStyle hintStyle;
         private DraisineSeat seat;
         private DraisineDismount dismount;
+        private TrackTilt tilt;
+        private Transform rigAnchor;
+        private Vector3 rigPosition;
+        private Quaternion rigRotation;
 
         public float GlobalDistance => distance;
 
         public float Speed => speed;
+
+        public TrackTilt Tilt => tilt;
+
+        public float LocalPitch => tilt.bumpPitch;
+
+        public float LocalRoll => tilt.roll;
+
+        public TrackTilt SampleTrack(float globalDistance) => layout != null ? layout.SampleTrack(globalDistance) : default;
 
         public float SpeedLimit
         {
@@ -100,6 +118,10 @@ namespace Vesper.Debugging
 
             layout.Recalculate();
         }
+
+        private void OnEnable() => TrackSurface.Register(this);
+
+        private void OnDisable() => TrackSurface.Unregister(this);
 
         private void Start()
         {
@@ -170,13 +192,47 @@ namespace Vesper.Debugging
                 var t = track.Spline.ConvertIndexUnit(Mathf.Min(local, length), PathIndexUnit.Distance, PathIndexUnit.Normalized);
                 if (track.Evaluate(t, out float3 position, out float3 tangent, out float3 up) && math.lengthsq(tangent) > 1e-6f)
                 {
-                    transform.SetPositionAndRotation(position, Quaternion.LookRotation(tangent, up));
+                    SetPose(position, Quaternion.LookRotation(tangent, up));
                     return;
                 }
             }
 
             var pose = layout.Evaluate(layout.GetSegment(index), local);
-            transform.SetPositionAndRotation(pose.position, pose.Rotation);
+            SetPose(pose.position, pose.Rotation);
+        }
+
+        // Неровности ложатся поверх гладкого пути: две оси колёс дают тангаж, перекос рельсов — крен.
+        private void SetPose(Vector3 position, Quaternion rotation)
+        {
+            tilt = layout.SampleVehicle(distance, halfWheelbase);
+            tilt.gradePitch = -Mathf.DeltaAngle(0f, rotation.eulerAngles.x);
+            tilt.pitch = tilt.gradePitch + tilt.bumpPitch;
+            var bump = Quaternion.Euler(-tilt.bumpPitch, 0f, -tilt.roll);
+            transform.SetPositionAndRotation(position + rotation * Vector3.up * tilt.heave, rotation * bump);
+            KeepRigLevel(bump);
+        }
+
+        private void KeepRigLevel(Quaternion bump)
+        {
+            if (rigAnchor == null)
+            {
+                if (seat == null || seat.transform == transform)
+                    return;
+                rigAnchor = seat.transform;
+                rigPosition = rigAnchor.localPosition;
+                rigRotation = rigAnchor.localRotation;
+            }
+
+            if (shakeRig)
+            {
+                rigAnchor.localPosition = rigPosition;
+                rigAnchor.localRotation = rigRotation;
+                return;
+            }
+
+            var inverse = Quaternion.Inverse(bump);
+            rigAnchor.localRotation = inverse * rigRotation;
+            rigAnchor.localPosition = inverse * (rigPosition - Vector3.up * tilt.heave);
         }
 
         private SplineContainer FindTrack(int index)
@@ -242,9 +298,10 @@ namespace Vesper.Debugging
                        $"{segment.trackName}: {local:0} / {segment.length:0} м ({source})\n" +
                        $"Всего: {distance:0} / {layout.TotalLength:0} м\n" +
                        $"{fasterKey} / {slowerKey} — скорость, {brakeKey} — тормоз\n" +
+                       $"Наклон: {tilt}\n" +
                        $"Игрок: {SeatStatus()}\n" +
                        DismountStatus();
-            GUI.Box(new Rect(Screen.width - 330f, 10f, 320f, 150f), text, hintStyle);
+            GUI.Box(new Rect(Screen.width - 330f, 10f, 320f, 166f), text, hintStyle);
         }
 
         private string SeatStatus()
