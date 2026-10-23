@@ -134,7 +134,6 @@ namespace Vesper.Debugging
         {
             if (!launched)
             {
-                // Не в Start: LevelStreamer.Start → PlaceAt обнуляет скорость.
                 launched = true;
                 targetSpeed = Mathf.Min(startSpeed, maxSpeed);
             }
@@ -201,7 +200,6 @@ namespace Vesper.Debugging
             SetPose(pose.position, pose.Rotation);
         }
 
-        // Неровности ложатся поверх гладкого пути: две оси колёс дают тангаж, перекос рельсов — крен.
         private void SetPose(Vector3 position, Quaternion rotation)
         {
             tilt = layout.SampleVehicle(distance, halfWheelbase);

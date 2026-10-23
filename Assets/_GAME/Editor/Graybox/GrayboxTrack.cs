@@ -21,7 +21,6 @@ namespace Vesper.Graybox
         private const float RailSampleStep = 0.5f;
         private const float FarRailSampleStep = 1f;
 
-        // Путь одного сегмента. В зоне повтора петли метро шпалы и стыки кладутся по сетке, кратной длине модуля.
         private readonly struct Track
         {
             public readonly LevelLayout layout;
@@ -97,7 +96,6 @@ namespace Vesper.Graybox
             return container;
         }
 
-        // Сплайн — идеальная ось пути. Неровности дрезина получает поверх него из LevelLayout.SampleVehicle.
         public static Spline BuildSpline(LevelLayout layout, LevelLayout.TrackSegment segment)
         {
             var spline = new Spline();
@@ -146,7 +144,6 @@ namespace Vesper.Graybox
             }
         }
 
-        // Рама рельсов с неровностями: центр поднят на среднюю высоту рельсов, крен — от их разницы.
         private static RailFrame Frame(Track t, float s)
         {
             var pose = t.layout.Evaluate(t.segment, s);
@@ -163,7 +160,6 @@ namespace Vesper.Graybox
             };
         }
 
-        // Балласт неровности не повторяет: шпалы и так утоплены в него на ~13 см.
         private static RailFrame Level(Track t, float s)
         {
             var pose = t.layout.Evaluate(t.segment, s);
@@ -201,7 +197,6 @@ namespace Vesper.Graybox
                 yield return d;
         }
 
-        // Сетка с шагом, близким к spacing, но целым числом раз укладывающимся в длину модуля петли.
         private static IEnumerable<float> ZoneGrid(Track t, float spacing, float from, float to)
         {
             var step = t.loopLength / Mathf.Max(1f, Mathf.Round(t.loopLength / spacing));

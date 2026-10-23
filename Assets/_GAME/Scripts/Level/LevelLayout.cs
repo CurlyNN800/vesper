@@ -261,7 +261,6 @@ namespace Vesper.Level
         public float MetroLoopZoneEnd => Mathf.Max(MetroLoopEnd, Mathf.Min(metro.length, MetroLoopEnd + metroLoopGuardAhead));
         public bool InMetroLoopZone(float metroDistance) => metroDistance >= MetroLoopZoneStart && metroDistance < MetroLoopZoneEnd;
 
-        // Где внутри модуля петли окажется точка зоны: всё, что в зоне, повторяется с периодом metroLoopLength.
         public float MetroLoopPhase(float metroDistance) => Mathf.Repeat(metroDistance - metroLoopStart, Mathf.Max(1f, metroLoopLength));
         public float BaseHangarStart => baseTrack.length - (baseHangarLength - 2f);
         public float BaseGateDistance => BaseHangarStart - baseGateOffset;
@@ -307,7 +306,6 @@ namespace Vesper.Level
             var baseOffset = forest.length + metro.length;
             return new List<RoughZone>
             {
-                // ForestFeatures.SwampStart … SwampEnd (160–236 м) с запасом
                 new RoughZone("Болотная насыпь", 150f, 246f, 1f),
                 new RoughZone("Подход к мосту", ForestBridgeStart - 45f, ForestBridgeStart - 1f, 0.9f, 10f),
                 new RoughZone("Мост", ForestBridgeStart + 1f, ForestBridgeEnd - 1f, 0.12f, 4f),
@@ -425,7 +423,6 @@ namespace Vesper.Level
                    && (expected - b.position).sqrMagnitude < 1e-4f;
         }
 
-        // Сила неровностей 0–1 в точке пути. В зоне петли метро всегда 0, чтобы повтор модуля был без шва.
         public float Roughness(float globalDistance)
         {
             if (!trackRoughness)
@@ -443,7 +440,6 @@ namespace Vesper.Level
             return Mathf.Clamp01(strength) * (1f - loop);
         }
 
-        // Высота верха левого и правого рельса относительно идеального пути, м (+ вверх).
         public void RailHeights(float globalDistance, out float left, out float right)
         {
             var k = Roughness(globalDistance);
@@ -455,7 +451,6 @@ namespace Vesper.Level
             }
 
             var d = globalDistance;
-            // Длинные волны (7–11 м) дают основной плавный наклон, короткие (3–5 м) — мелкую дрожь.
             var dip = (Noise(d / 7.3f, 11.3f) * 0.8f + Noise(d / 3.4f, 37.1f) * 0.2f) * roughDip;
             var cant = (Noise(d / 11f, 71.7f) * 0.8f + Noise(d / 4.6f, 93.9f) * 0.2f) * roughCant;
             JointDips(d, out var jointLeft, out var jointRight);
@@ -463,7 +458,6 @@ namespace Vesper.Level
             right = k * (dip - cant * 0.5f - jointRight);
         }
 
-        // Путь в точке: тангаж и крен самих рельсов.
         public TrackTilt SampleTrack(float globalDistance)
         {
             const float half = 0.25f;
@@ -483,7 +477,6 @@ namespace Vesper.Level
             };
         }
 
-        // Тележка с двумя осями на ±halfWheelbase от центра: так дрезина «ложится» на неровности.
         public TrackTilt SampleVehicle(float globalDistance, float halfWheelbase)
         {
             halfWheelbase = Mathf.Max(0.05f, halfWheelbase);

@@ -12,7 +12,6 @@ using static Vesper.Graybox.BaseGraybox;
 
 namespace Vesper.EditorDebug
 {
-    // Гоняет CharacterController с параметрами XR Origin (r 0.1, шаг 0.5, уклон 45°) по бункеру и по тропе на горку.
     internal static class WalkProbe
     {
         private const float Dt = 1f / 60f;
@@ -112,7 +111,6 @@ namespace Vesper.EditorDebug
 
         private static Vector3 World(Vector3 origin, Quaternion rotation, float x, float y, float z) => origin + rotation * new Vector3(x, y, z);
 
-        // От точки схода у конца пути по тропе до ворот двора, точки через ~3 м.
         private static Waypoint[] PathRoute(Scene scene, LevelLayout layout, out Vector3 start, out Quaternion rotation)
         {
             var marker = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).FirstOrDefault(t => t.name == "Marker_DisembarkPoint");

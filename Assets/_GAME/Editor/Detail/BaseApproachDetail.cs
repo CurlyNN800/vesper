@@ -90,7 +90,6 @@ namespace Vesper.Detail
 
         private static Vector3 Ground(Context c, float s, float lateral) => BaseGraybox.ApproachGround(c.layout, s, lateral);
 
-        // Высота неровной тропы (WalkGround), если точка на ней; иначе — обычная земля.
         private static float WalkY(Context c, Vector3 at)
         {
             var ground = BaseGraybox.GroundAt(c.layout, at).y;
@@ -279,7 +278,6 @@ namespace Vesper.Detail
             }
         }
 
-        // Камни и корни на тропе и на площадке схода — низкие (до ~10 см), с коллайдерами, капсула игрока их перешагивает.
         private static void BuildWalkDressing(Context c)
         {
             var layout = c.layout;
@@ -354,8 +352,6 @@ namespace Vesper.Detail
             return true;
         }
 
-        // Корень поперёк тропы: наполовину в земле, с горбом посередине. Коллайдер — низкие плоские бруски под ним:
-        // на круглую капсулу CharacterController «шагнуть» не может (нормаль слишком крутая) и застревает.
         private static bool Root(Context c, Vector3 center, Vector3 axis, float length, float radius, float chunk)
         {
             const int segments = 7;

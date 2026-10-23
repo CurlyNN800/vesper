@@ -62,7 +62,6 @@ namespace Vesper.Detail
             }
         }
 
-        // Атлас табличек: строки сверху вниз, каждая width × rowHeight, у каждой свой цвет букв.
         public static void BakeRows(string path, string[] rows, Color[] letters, int width, int rowHeight, int seed)
         {
             GrayboxKit.EnsureFolder(System.IO.Path.GetDirectoryName(path).Replace('\\', '/'));

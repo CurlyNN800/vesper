@@ -230,8 +230,6 @@ namespace Vesper.Detail
             }
         }
 
-        // Трипланар берёт узор из мировых координат. Петля метро переносит дрезину на длину модуля — шаг узора бетона
-        // чуть подогнан, чтобы перенос вдоль тоннеля был целым числом повторов и пятна на стенах не «прыгали».
         private static float LoopAligned(float tiling)
         {
             var layout = AssetDatabase.LoadAssetAtPath<Vesper.Level.LevelLayout>(GrayboxKit.LayoutPath);

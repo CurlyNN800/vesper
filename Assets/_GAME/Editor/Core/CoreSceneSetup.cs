@@ -36,8 +36,6 @@ namespace Vesper.EditorSetup
             var group = Undo.GetCurrentGroup();
             try
             {
-                // Сначала сцена, потом layout: OpenScene(Single) выгружает неиспользуемые ассеты,
-                // и загруженный раньше LevelLayout становится «мёртвой» ссылкой → в сцену пишется None.
                 var scene = GrayboxKit.OpenScene(SceneName, false);
                 var layout = GrayboxKit.LoadLayout();
                 var root = GrayboxKit.BeginRoot(scene, RootName);

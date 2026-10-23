@@ -200,7 +200,6 @@ namespace Vesper.Glitch
             }));
         }
 
-        // Копия предмета в другом месте; при восстановлении копия исчезает.
         public static GlitchHandle Spawn(object owner, GameObject template, Vector3 position, Quaternion rotation)
         {
             if (template == null)

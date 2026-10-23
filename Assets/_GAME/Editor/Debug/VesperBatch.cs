@@ -8,11 +8,8 @@ using Vesper.Level;
 
 namespace Vesper.EditorDebug
 {
-    // Запуск без окна редактора:
-    // Unity.exe -batchmode -projectPath <проект> -executeMethod Vesper.EditorDebug.VesperBatch.BuildAll -logFile build.log
     internal static class VesperBatch
     {
-        // То же, что Vesper → Graybox → Build All.
         public static void BuildAll()
         {
             var ok = false;
@@ -64,7 +61,6 @@ namespace Vesper.EditorDebug
             }
         }
 
-        // Наклоны дрезины по всей трассе: максимумы по зонам и самая быстрая смена угла (°/м и °/с на 8 м/с).
         public static string RoughnessReport(LevelLayout layout)
         {
             const float step = 0.05f;

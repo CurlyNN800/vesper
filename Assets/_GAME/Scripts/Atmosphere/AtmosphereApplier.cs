@@ -30,7 +30,6 @@ namespace Vesper.Atmosphere
 
         public static void SetFogMultiplier(float multiplier) => SetFogMultiplier(DefaultFogSource, multiplier);
 
-        // Несколько источников (поводок, петля метро…) — берётся самый густой.
         public static void SetFogMultiplier(object source, float multiplier)
         {
             if (source == null)

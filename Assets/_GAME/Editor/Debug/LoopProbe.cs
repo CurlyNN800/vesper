@@ -15,9 +15,6 @@ using Vesper.Level;
 
 namespace Vesper.EditorDebug
 {
-    // Прогон петли метро в Play Mode без окна:
-    // Unity.exe -batchmode -projectPath <проект> -executeMethod Vesper.EditorDebug.LoopProbe.Batch -probeOut <папка> -logFile loop.log
-    // Сравнивает картинку до и после переноса (шов) и сохраняет кадры каждого прохода в <папка>.
     [InitializeOnLoad]
     internal static class LoopProbe
     {
@@ -228,7 +225,6 @@ namespace Vesper.EditorDebug
                 }
             }
 
-            // Кадры базы: холм над порталом (вид назад), тропа от места схода, коридор бункера.
             private void BaseShots()
             {
                 HideEditorGizmos();
@@ -258,7 +254,6 @@ namespace Vesper.EditorDebug
                 if (loop.Released && iteration == loop.Repeats)
                     return;
 
-                // Сразу после переноса: кадр игрока и кадр «как было бы» на длину модуля дальше — должны совпасть.
                 var camera = Camera.main.transform;
                 var jump = layout.EvaluateGlobal(d + (loopEvent.End - loopEvent.distance)).position - layout.EvaluateGlobal(d).position;
                 var (mean, block) = Compare(camera.position, camera.rotation, camera.position + jump, camera.rotation, $"wrap{iteration}");
@@ -288,7 +283,6 @@ namespace Vesper.EditorDebug
                 }
             }
 
-            // Маркеры (EditorOnly) в сборку не попадают — на кадрах они только мешают.
             private static void HideEditorGizmos()
             {
                 foreach (var renderer in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
@@ -298,7 +292,6 @@ namespace Vesper.EditorDebug
                 }
             }
 
-            // Дрезина видна только в одном кадре пары (камера стоит на ней) — для сравнения её прячем.
             private List<Renderer> HideDraisine()
             {
                 var hidden = mover.GetComponentsInChildren<Renderer>().Where(r => r.enabled).ToList();
@@ -325,7 +318,6 @@ namespace Vesper.EditorDebug
                 readback = new Texture2D(640, 360, TextureFormat.RGBA32, false);
             }
 
-            // Для сравнения кадров пост-процессинг выключен: зерно плёнки случайно в каждом кадре.
             private Color[] Render(Vector3 position, Quaternion rotation, bool post = true)
             {
                 probe.GetUniversalAdditionalCameraData().renderPostProcessing = post;
@@ -345,7 +337,6 @@ namespace Vesper.EditorDebug
                 File.WriteAllBytes(Path.Combine(output, name + ".png"), readback.EncodeToPNG());
             }
 
-            // Средняя разница по пикселям и худший блок 20×20 — чтобы ловить и общий сдвиг, и «выскочивший» предмет.
             private (float mean, float block) Compare(Vector3 pa, Quaternion ra, Vector3 pb, Quaternion rb, string name)
             {
                 var hidden = HideDraisine();

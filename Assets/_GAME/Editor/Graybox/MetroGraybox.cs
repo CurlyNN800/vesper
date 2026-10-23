@@ -249,8 +249,6 @@ namespace Vesper.Graybox
                     20f, 3f, new Color(1f, 0.85f, 0.65f));
         }
 
-        // Модуль петли. Всё в зоне [MetroLoopZoneStart, MetroLoopZoneEnd) повторяется с периодом metroLoopLength:
-        // ниша «тёмного часа» перед петлёй продублирована внутри модуля, а предметы — в полосах до и после него.
         private static void BuildLoopModule(Transform parent, LevelLayout layout)
         {
             var pose = layout.Evaluate(layout.metro, layout.metroLoopStart);
@@ -273,7 +271,6 @@ namespace Vesper.Graybox
                     BuildNiche(piece, nicheZ);
             }
 
-            // Предметы стоят у правой стены — там лампы петли (каждые 20 м), иначе в темноте подмен не разглядеть.
             var props = GrayboxKit.Group(loop, "LoopProps").transform;
             var signMaterial = LoopSignMaterial(layout);
             LoopProp(props, layout, "Glitch_Bench", InnerHalfWidth - 0.35f, 9f, frame =>
@@ -304,7 +301,6 @@ namespace Vesper.Graybox
             GrayboxKit.Marker(loop, "Marker_LoopEnd", pose.Offset(0f, 0f, length), pose.FlatRotation);
         }
 
-        // Предмет петли и его копии на ±длину модуля, если копия попадает в зону повтора (имя «…@+1» / «…@-1»).
         private static void LoopProp(Transform parent, LevelLayout layout, string name, float lateral, float z, System.Action<Transform> build)
         {
             for (var layer = -1; layer <= 1; layer++)
@@ -322,7 +318,6 @@ namespace Vesper.Graybox
         public const string LoopSignTexturePath = "Assets/_GAME/Textures/Detail/T_LoopSign.png";
         private const string LoopSignMaterialPath = GrayboxKit.MaterialFolder + "/Graybox_LoopSign.mat";
 
-        // Строки таблички — по проходам петли (см. LoopController): пикет здесь, пикет на модуль назад, «нет выхода», пусто.
         private static Material LoopSignMaterial(LevelLayout layout)
         {
             string Picket(float s) => $"ПК {Mathf.FloorToInt(s / 100f)}+{Mathf.FloorToInt(Mathf.Repeat(s, 100f)):00}";

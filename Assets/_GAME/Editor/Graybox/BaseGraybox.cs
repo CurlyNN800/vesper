@@ -311,8 +311,6 @@ namespace Vesper.Graybox
         private const float DismountAhead = 4f;
         private const float DismountOuter = 9f;
 
-        // Неровная земля там, где ходят пешком: тропа на горку и площадка схода у конца пути. Мелкие бугры ±5 см
-        // поверх основной земли (поднята на 1–8 см, чтобы не мерцать), с MeshCollider — по ней можно ходить.
         private static void BuildWalkGround(Transform group, Transform ground, LevelLayout layout, List<Vector3> path)
         {
             if (ground == null)
@@ -415,7 +413,6 @@ namespace Vesper.Graybox
             return Mathf.Clamp01(Mathf.Max(trail, dismount) * rails * yard);
         }
 
-        // Сколько метров снаружи до ограды двора (с запасом 2 м, как в IsInsidePerimeter); 0 — внутри.
         private static float PerimeterGap(LevelLayout layout, Vector3 world)
         {
             var local = YardLocal(layout, world);
@@ -424,7 +421,6 @@ namespace Vesper.Graybox
             return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
-        // Мелкие бугры, ±5 см. На самой тропе — вдвое ровнее (натоптано).
         public static float WalkBumps(float x, float z, float trailDistance)
         {
             var n = (Mathf.PerlinNoise(x * 0.55f + 3.1f, z * 0.55f + 8.7f) - 0.5f) * 2f * 0.045f
@@ -721,8 +717,6 @@ namespace Vesper.Graybox
                 GrayboxKit.Box(leaf, $"Dog_{i}", new Vector3(FrontDoorWidth - 0.05f, 0.4f + i * 0.7f, -0.12f), new Vector3(0.18f, 0.12f, 0.12f), GrayMat.Metal, false);
         }
 
-        // Перемычки над дверями — без коллайдера. У капсулы XR Origin stepOffset 0.5 м: на «шаге вверх» её макушка
-        // поднималась до ~2.3 м и упиралась в торец перемычки (низ 2.1 м) — в комнаты было не войти. Потолок (2.6 м) остаётся твёрдым.
         private static void OpenLintels(Transform bunker, float above)
         {
             foreach (var collider in bunker.GetComponentsInChildren<BoxCollider>(true))

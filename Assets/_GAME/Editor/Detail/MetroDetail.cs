@@ -114,7 +114,6 @@ namespace Vesper.Detail
 
         private static bool InStation(Context c, float s) => s > c.layout.metroStationStart - 0.5f && s < c.layout.MetroStationEnd + 0.5f;
 
-        // Вся зона повтора петли (модуль + полосы до и после) собирается одинаково: без случайного мусора, лампы — «петлевые».
         private static bool InLoop(Context c, float s) => c.layout.InMetroLoopZone(s);
 
         private static Vector3 P(Context c, float s, float x, float y)
@@ -231,7 +230,6 @@ namespace Vesper.Detail
                 Light light = null;
                 if (hasLight)
                 {
-                    // Лампы петли ярче и бьют дальше: под ними должно быть видно, что предметы поменялись.
                     var boost = loop ? 1.75f : 1f;
                     light = GrayboxKit.PointLight(group, $"Lamp_{index:00}_Light", P(c, s, Wall - 0.6f, LampY - 0.3f),
                         c.settings.lampRange * (loop ? 1.4f : 1f), c.settings.lampIntensity * boost, LampColor);

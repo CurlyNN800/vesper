@@ -28,8 +28,6 @@ namespace Vesper.Detail
             return go;
         }
 
-        // Холм лежит над тоннелем метро. Где его склон опускается ниже потолка тоннеля, над тоннелем нет ни земли,
-        // ни деревьев — иначе трава и стволы торчали внутрь тоннеля (было видно у конца петли метро).
         private const float TunnelKeep = 3.5f;
         private const float TunnelRoof = 6.6f;
 
@@ -58,8 +56,6 @@ namespace Vesper.Detail
             var points = new Vector3[rows, columns];
             var origin = portal.position;
 
-            // Холм «назад» (direction < 0) зеркален по z: ряды кладутся в обратном порядке, иначе треугольники
-            // смотрят вниз и сверху холм не виден (так было у портала базы).
             int Row(int i) => direction < 0f ? rows - 1 - i : i;
             for (var i = 0; i < rows; i++)
             {

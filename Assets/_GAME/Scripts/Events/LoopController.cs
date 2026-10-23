@@ -10,9 +10,6 @@ using Vesper.Level;
 
 namespace Vesper.Events
 {
-    // Петля метро. Модуль (metroLoopStart … +metroLoopLength) и полосы по краям (guard) собраны так, что всё в них
-    // повторяется с периодом длины модуля. У конца модуля дрезину переносят ровно на длину модуля назад —
-    // вокруг игрока в этот момент та же картинка, шва не видно. После repeats переносов петля отпускает.
     [DefaultExecutionOrder(-30)]
     public class LoopController : MonoBehaviour
     {
@@ -137,7 +134,6 @@ namespace Vesper.Events
             LoopEntered?.Invoke();
         }
 
-        // Выход по EventDirector бывает и при переносе назад (дистанция < начала) — его игнорируем.
         private void Exit(TrackEvent e)
         {
             if (loop == null || wrapping || !released || progress.GlobalDistance < loop.End)
@@ -177,7 +173,6 @@ namespace Vesper.Events
             }
             else if (d >= loop.End - wrapMargin)
             {
-                // Сценарий нового прохода начнётся со следующего кадра, уже от новой дистанции.
                 BeginWrap();
                 return;
             }
@@ -226,7 +221,6 @@ namespace Vesper.Events
             LoopIteration?.Invoke(iteration);
         }
 
-        // Перенос дрезины назад по пути; мутанты рядом переносятся вместе с ней.
         private void MoveBack(float meters)
         {
             var d = progress.GlobalDistance;
@@ -328,7 +322,6 @@ namespace Vesper.Events
             lampGroups.Sort((a, b) => a.phase.CompareTo(b.phase));
         }
 
-        // Сценарий проходов: (проход, метров от начала модуля, действие). Проход 1 — после первого переноса.
         private void BuildCues()
         {
             cues.Clear();
@@ -362,7 +355,6 @@ namespace Vesper.Events
             cues.Add(new PassCue(3, 40f, () => Cue("loop_3_scream", null)));
         }
 
-        // Последний проход начинается в темноте моргания: почти весь свет гаснет, табличка меняется.
         private void OnLastPassDark()
         {
             echo?.Restore();
@@ -439,7 +431,6 @@ namespace Vesper.Events
                 GlitchKit.SetVisible(this, t.gameObject, visible);
         }
 
-        // Табличка — атлас из SignRows строк, строка 0 сверху.
         private void SignRow(int row)
         {
             var st = new Vector4(1f, 1f / SignRows, 0f, (SignRows - 1 - row) / (float)SignRows);
@@ -453,7 +444,6 @@ namespace Vesper.Events
             }
         }
 
-        // «То же самое впереди»: копия последнего проеханного предмета появляется в тёмном месте дальше по ходу.
         private void Echo(float playerPhase, float atPhase)
         {
             if (loop == null)
@@ -489,7 +479,6 @@ namespace Vesper.Events
                 dying.Add(GlitchKit.Flicker(this, light, glow, flickerSeconds + 1f, 9f, 0.5f));
             Cue("loop_lamp_dies", lampGroups[group].lamps.Count > 0 ? lampGroups[group].lamps[0].light.transform : null);
             yield return new WaitForSeconds(flickerSeconds);
-            // Сначала остановить мигание — иначе оно, закончившись, снова включит лампу.
             foreach (var handle in dying)
                 handle.Restore();
             GroupOff(group);
@@ -511,7 +500,6 @@ namespace Vesper.Events
                 flickers.Add(GlitchKit.Flicker(this, light, glow, 0f, rate, onChance));
         }
 
-        // Рывок мира: весь свет петли гаснет на мгновение, в темноте что-то меняется, дрезину чуть отматывает назад.
         private IEnumerator Stutter(int count, float dark, float rewind, Action whileDark)
         {
             for (var i = 0; i < count && loop != null; i++)
