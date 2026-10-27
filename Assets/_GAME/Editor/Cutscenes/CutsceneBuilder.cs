@@ -21,13 +21,14 @@ namespace Vesper.EditorCutscenes
 
         private static readonly string[] SignalNames =
         {
-            "Heartbeat", "Gunshot", "PlatformTilt", "Blink", "Black", "FadeOut", "FadeIn", "TitleOn", "TitleOff", "HoldDraisine", "ReleaseDraisine"
+            "Heartbeat", "Gunshot", "PlatformTilt", "Blink", "Black", "FadeOut", "FadeIn", "TitleOn", "TitleOff", "HoldDraisine", "ReleaseDraisine",
+            "FinaleShot", "Pulse", "RadioBeep", "Silence", "Struggle", "Growl", "Voice", "RadioStatic", "MemoryOn", "MemoryOff"
         };
 
         [MenuItem("Vesper/Cutscenes/Rebuild Cutscenes", priority = 80)]
         private static void RebuildMenu()
         {
-            if (!GrayboxKit.PrepareScenes(ForestGraybox.SceneName, BaseGraybox.SceneName))
+            if (!GrayboxKit.PrepareScenes(ForestGraybox.SceneName, MetroGraybox.SceneName, BaseGraybox.SceneName))
                 return;
             RebuildAll();
         }
@@ -37,6 +38,9 @@ namespace Vesper.EditorCutscenes
             var layout = GrayboxKit.LoadLayout();
             WithScene(ForestGraybox.SceneName, scene => BuildPrologue(scene, layout));
             WithScene(BaseGraybox.SceneName, scene => BuildFinale(scene, layout));
+            WithScene(MetroGraybox.SceneName, scene => BuildFlashback(scene, "Flashback_Metro", Flashback.Metro));
+            WithScene(BaseGraybox.SceneName, scene => BuildFlashback(scene, "Flashback_Bunker", Flashback.Bunker));
+            WithScene(ForestGraybox.SceneName, scene => BuildFlashback(scene, "Flashback_Forest", Flashback.Forest));
             AssetDatabase.SaveAssets();
         }
 
@@ -141,6 +145,16 @@ namespace Vesper.EditorCutscenes
                     "TitleOn" => hooks.TitleOn,
                     "TitleOff" => hooks.TitleOff,
                     "HoldDraisine" => hooks.HoldDraisine,
+                    "FinaleShot" => hooks.FinaleShot,
+                    "Pulse" => hooks.Pulse,
+                    "RadioBeep" => hooks.RadioBeep,
+                    "Silence" => hooks.Silence,
+                    "Struggle" => hooks.Struggle,
+                    "Growl" => hooks.Growl,
+                    "Voice" => hooks.Voice,
+                    "RadioStatic" => hooks.RadioStatic,
+                    "MemoryOn" => hooks.MemoryOn,
+                    "MemoryOff" => hooks.MemoryOff,
                     _ => hooks.ReleaseDraisine
                 };
                 UnityEventTools.AddPersistentListener(reaction, action);
@@ -202,30 +216,90 @@ namespace Vesper.EditorCutscenes
             return go;
         }
 
+        private enum Flashback
+        {
+            Metro,
+            Bunker,
+            Forest
+        }
+
+        private static GameObject Silhouette(Transform parent, string name, Vector3 local, float yaw, float height = 1.8f, bool kneel = false)
+        {
+            var root = GrayboxKit.Group(parent, name);
+            root.transform.localPosition = local;
+            root.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            var shadow = Vesper.EditorEnemies.MutantPrefabBuilder.Mat("Cutscene_Shadow", new Color(0.02f, 0.02f, 0.025f), Color.black);
+            var body = kneel ? height * 0.6f : height;
+            Part(root.transform, "Body", PrimitiveType.Capsule, new Vector3(0f, body * 0.45f, 0f), new Vector3(0.45f, body * 0.42f, 0.32f), shadow);
+            Part(root.transform, "Head", PrimitiveType.Sphere, new Vector3(0f, body * 0.92f, 0.02f), Vector3.one * 0.24f, shadow);
+            return root;
+        }
+
+        private static GameObject MutantShape(Transform parent, string name, Vector3 local, float yaw)
+        {
+            var root = GrayboxKit.Group(parent, name);
+            root.transform.localPosition = local;
+            root.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            var skin = Vesper.EditorEnemies.MutantPrefabBuilder.Mat("Mutant_Skin", new Color(0.32f, 0.16f, 0.13f), Color.black);
+            var eyes = Vesper.EditorEnemies.MutantPrefabBuilder.Mat("Mutant_Eyes", new Color(0.4f, 0.02f, 0.02f), new Color(4f, 0.25f, 0.1f));
+            Part(root.transform, "Body", PrimitiveType.Capsule, new Vector3(0f, 0.95f, 0f), new Vector3(0.7f, 0.95f, 0.6f), skin, Quaternion.Euler(25f, 0f, 0f));
+            Part(root.transform, "Head", PrimitiveType.Sphere, new Vector3(0f, 1.6f, 0.45f), new Vector3(0.36f, 0.34f, 0.4f), skin);
+            Part(root.transform, "Eye_L", PrimitiveType.Sphere, new Vector3(-0.09f, 1.65f, 0.63f), Vector3.one * 0.07f, eyes);
+            Part(root.transform, "Eye_R", PrimitiveType.Sphere, new Vector3(0.09f, 1.65f, 0.63f), Vector3.one * 0.07f, eyes);
+            return root;
+        }
+
+        private static GameObject Part(Transform parent, string name, PrimitiveType type, Vector3 local, Vector3 scale, Material material, Quaternion? rotation = null)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = local;
+            go.transform.localRotation = rotation ?? Quaternion.identity;
+            go.transform.localScale = scale;
+            go.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return go;
+        }
+
         private static void BuildPrologue(Scene scene, LevelLayout layout)
         {
             var marker = FindMarker(scene, "Marker_Prologue");
             var position = marker != null ? marker.position : layout.Evaluate(layout.forest, 20f).position;
             var rotation = marker != null ? marker.rotation : Quaternion.identity;
-            var b = Begin(scene, "Prologue", position, rotation, 14f);
+            var b = Begin(scene, "Prologue", position, rotation, 16f);
+            var t = b.director.transform;
 
-            var stranger = GrayboxKit.Group(b.director.transform, "Stranger");
-            stranger.transform.localPosition = new Vector3(0f, 0f, -0.6f);
-            Placeholder(stranger.transform, "Body", PrimitiveType.Capsule, new Vector3(0f, 0.95f, 0f), new Vector3(0.5f, 0.95f, 0.4f), GrayMat.Props);
-            Placeholder(stranger.transform, "Lantern", PrimitiveType.Cube, new Vector3(0.3f, 0.9f, 0.15f), new Vector3(0.12f, 0.2f, 0.12f), GrayMat.Lamp);
+            var mutant = MutantShape(t, "Mutant", new Vector3(0.7f, 0f, 2.6f), 200f);
+            var comrade = Silhouette(t, "Comrade_Fight", new Vector3(-0.9f, 0f, 2.2f), 150f);
+            Placeholder(comrade.transform, "Rifle", PrimitiveType.Cube, new Vector3(0.2f, 1.25f, 0.45f), new Vector3(0.05f, 0.05f, 0.9f), GrayMat.Metal);
+            var stranger = Silhouette(t, "Comrade_Wake", new Vector3(0.55f, 0f, 1.1f), 200f, 1.8f, true);
+            Placeholder(stranger.transform, "Lantern", PrimitiveType.Cube, new Vector3(0.3f, 0.6f, 0.15f), new Vector3(0.12f, 0.2f, 0.12f), GrayMat.Lamp);
 
             b.Emit(0f, "HoldDraisine");
             b.Emit(0.02f, "Black");
-            b.Emit(0.6f, "Heartbeat");
-            b.Emit(1.4f, "Heartbeat");
-            b.Emit(2.2f, "Heartbeat");
-            b.Emit(2.5f, "FadeIn");
-            b.Activation(stranger, "Stranger", 4f, 7f, ActivationTrack.PostPlaybackState.Inactive);
-            b.Emit(5f, "Blink");
-            b.Emit(7.5f, "Blink");
-            b.Emit(9f, "PlatformTilt");
-            b.Emit(13.5f, "ReleaseDraisine");
-            Debug.Log($"[Cutscene] Prologue собран в {scene.name} у {(marker != null ? marker.name : "пути")}");
+            b.Emit(0.5f, "Struggle");
+            b.Emit(1.4f, "Growl");
+            b.Emit(2.2f, "Struggle");
+            b.Emit(3f, "Blink");
+            b.Activation(mutant, "Mutant", 3f, 3.4f, ActivationTrack.PostPlaybackState.Inactive);
+            b.Activation(comrade, "Comrade_Fight", 3f, 3.4f, ActivationTrack.PostPlaybackState.Inactive);
+            b.Emit(3.4f, "Growl");
+            b.Emit(4.2f, "PlatformTilt");
+            b.Emit(4.6f, "Gunshot");
+            b.Emit(5.1f, "Gunshot");
+            b.Emit(5.4f, "Struggle");
+            b.Emit(6.4f, "FadeOut");
+            b.Emit(7.5f, "Heartbeat");
+            b.Emit(8.6f, "Heartbeat");
+            b.Emit(9.8f, "Heartbeat");
+            b.Emit(10.2f, "FadeIn");
+            b.Activation(stranger, "Comrade_Wake", 10.2f, 4.3f, ActivationTrack.PostPlaybackState.Inactive);
+            b.Emit(11f, "Voice");
+            b.Emit(12f, "Blink");
+            b.Emit(13.6f, "Blink");
+            b.Emit(15.5f, "ReleaseDraisine");
+            Debug.Log($"[Cutscene] Prologue собран в {scene.name}");
         }
 
         private static void BuildFinale(Scene scene, LevelLayout layout)
@@ -234,28 +308,110 @@ namespace Vesper.EditorCutscenes
             var end = layout.Evaluate(layout.baseTrack, layout.baseTrack.length - 1.5f);
             var position = marker != null ? marker.position : end.position;
             var rotation = marker != null ? marker.rotation : end.FlatRotation;
-            var b = Begin(scene, "Finale", position, rotation, 20f);
+            var b = Begin(scene, "Finale", position, rotation, 26f);
+            b.hooks.SetTitle("VESPER", new Color(0.55f, 0.02f, 0.02f));
+            var t = b.director.transform;
 
-            var grave = GrayboxKit.Group(b.director.transform, "Grave");
-            grave.transform.localPosition = new Vector3(0f, 0f, -1.9f);
-            grave.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            var grave = GrayboxKit.Group(t, "Grave");
+            grave.transform.localPosition = new Vector3(0f, 0f, 1.9f);
             Placeholder(grave.transform, "Mound", PrimitiveType.Cube, new Vector3(0f, 0.15f, 0f), new Vector3(0.9f, 0.35f, 2f), GrayMat.Ground);
             Placeholder(grave.transform, "Cross_Post", PrimitiveType.Cube, new Vector3(0f, 0.6f, 1.1f), new Vector3(0.08f, 1.3f, 0.08f), GrayMat.Wood);
             Placeholder(grave.transform, "Cross_Bar", PrimitiveType.Cube, new Vector3(0f, 0.95f, 1.1f), new Vector3(0.6f, 0.08f, 0.08f), GrayMat.Wood);
+            Placeholder(grave.transform, "Radio", PrimitiveType.Cube, new Vector3(0.25f, 0.4f, -0.6f), new Vector3(0.12f, 0.22f, 0.07f), GrayMat.Metal);
+            Placeholder(grave.transform, "Radio_Lamp", PrimitiveType.Sphere, new Vector3(0.25f, 0.53f, -0.6f), Vector3.one * 0.03f, GrayMat.Beacon);
+            var comrade = Silhouette(t, "Comrade", new Vector3(0.9f, 0f, 1.3f), -100f, 1.8f, true);
 
             b.Emit(0f, "HoldDraisine");
-            foreach (var t in new[] { 1f, 2f, 2.8f, 3.4f, 3.9f })
-                b.Emit(t, "Heartbeat");
-            b.Emit(4.5f, "Blink");
-            b.Activation(grave, "Grave", 4.7f, 15.3f, ActivationTrack.PostPlaybackState.Active);
-            b.Emit(7f, "PlatformTilt");
-            b.Emit(8f, "Heartbeat");
-            b.Emit(8.5f, "Heartbeat");
-            b.Emit(11f, "Gunshot");
-            b.Emit(11.05f, "FadeOut");
-            b.Emit(11.1f, "PlatformTilt");
-            b.Emit(13f, "TitleOn");
-            Debug.Log($"[Cutscene] Finale собран в {scene.name} у {(marker != null ? marker.name : "конца пути")}");
+            b.Emit(0f, "FadeOut");
+            b.Activation(grave, "Grave", 1f, 25f, ActivationTrack.PostPlaybackState.Active);
+            b.Activation(comrade, "Comrade", 1f, 10f, ActivationTrack.PostPlaybackState.Inactive);
+            b.Emit(1.2f, "FadeIn");
+            b.Emit(2.6f, "Voice");
+            b.Emit(4f, "Heartbeat");
+            b.Emit(5.4f, "Heartbeat");
+            b.Emit(6f, "RadioStatic");
+            b.Emit(6.6f, "RadioBeep");
+            b.Emit(7.4f, "RadioBeep");
+            b.Emit(8.2f, "RadioBeep");
+            b.Emit(8.6f, "Voice");
+            b.Emit(9.6f, "PlatformTilt");
+            b.Emit(11f, "FinaleShot");
+            b.Emit(11.02f, "Black");
+            b.Emit(13f, "Pulse");
+            b.Emit(14.6f, "Pulse");
+            b.Emit(16.6f, "Pulse");
+            b.Emit(19f, "Silence");
+            b.Emit(21f, "TitleOn");
+            Debug.Log($"[Cutscene] Finale собран в {scene.name}");
+        }
+
+        private static void BuildFlashback(Scene scene, string id, Flashback kind)
+        {
+            var b = Begin(scene, id, Vector3.zero, Quaternion.identity, 18f);
+            var t = b.director.transform;
+            b.Emit(0f, "HoldDraisine");
+            b.Emit(0.05f, "Blink");
+            b.Emit(0.3f, "MemoryOn");
+            switch (kind)
+            {
+                case Flashback.Metro:
+                {
+                    var leader = Silhouette(t, "Shadow_Comrade", new Vector3(-1.2f, 0f, 3f), 180f);
+                    var hurt = Silhouette(t, "Shadow_Lyosha", new Vector3(0.8f, 0f, 3.4f), 160f, 1.8f, true);
+                    var kneel = Silhouette(t, "Shadow_Hero", new Vector3(0.3f, 0f, 2.8f), 20f, 1.8f, true);
+                    b.Activation(leader, "Comrade", 0.6f, 15f, ActivationTrack.PostPlaybackState.Inactive);
+                    b.Activation(hurt, "Lyosha", 0.6f, 9f, ActivationTrack.PostPlaybackState.Inactive);
+                    b.Activation(kneel, "Hero", 0.6f, 15f, ActivationTrack.PostPlaybackState.Inactive);
+                    b.Emit(1.5f, "Voice");
+                    b.Emit(3.5f, "Growl");
+                    b.Emit(5f, "Voice");
+                    b.Emit(7f, "Struggle");
+                    b.Emit(9.6f, "Blink");
+                    b.Emit(11f, "Voice");
+                    break;
+                }
+                case Flashback.Bunker:
+                {
+                    for (var i = 0; i < 4; i++)
+                        b.Activation(Silhouette(t, $"Shadow_Run_{i}", new Vector3(-3f + i * 1.8f, 0f, 5f + (i % 2) * 1.5f), 90f + i * 30f), $"Run_{i}", 0.6f + i * 0.8f, 4f,
+                            ActivationTrack.PostPlaybackState.Inactive);
+                    var mutant = MutantShape(t, "Mutant", new Vector3(1.5f, 0f, 6f), 200f);
+                    b.Activation(mutant, "Mutant", 6f, 5f, ActivationTrack.PostPlaybackState.Inactive);
+                    var trio = GrayboxKit.Group(t, "Trio");
+                    for (var i = 0; i < 3; i++)
+                        Silhouette(trio.transform, $"Shadow_{i}", new Vector3(-1f + i, 0f, 3.5f), 180f);
+                    b.Activation(trio, "Trio", 11f, 5f, ActivationTrack.PostPlaybackState.Inactive);
+                    b.Emit(1f, "Struggle");
+                    b.Emit(2.5f, "Gunshot");
+                    b.Emit(3.2f, "Gunshot");
+                    b.Emit(6.2f, "Growl");
+                    b.Emit(8f, "Struggle");
+                    b.Emit(10.5f, "Blink");
+                    b.Emit(11.5f, "Voice");
+                    break;
+                }
+                default:
+                {
+                    var comrade = Silhouette(t, "Shadow_Sava", new Vector3(-0.8f, 0f, 2.6f), 160f);
+                    var hero = Silhouette(t, "Shadow_Hero", new Vector3(0.6f, 0f, 3f), 200f);
+                    var mutant = MutantShape(t, "Mutant", new Vector3(3f, 0f, 9f), 220f);
+                    b.Activation(comrade, "Sava", 0.6f, 15f, ActivationTrack.PostPlaybackState.Inactive);
+                    b.Activation(hero, "Hero", 0.6f, 15f, ActivationTrack.PostPlaybackState.Inactive);
+                    b.Activation(mutant, "Mutant", 9f, 4f, ActivationTrack.PostPlaybackState.Inactive);
+                    b.Emit(2f, "Voice");
+                    b.Emit(4.5f, "Voice");
+                    b.Emit(7f, "RadioStatic");
+                    b.Emit(9.2f, "Growl");
+                    b.Emit(11f, "Heartbeat");
+                    b.Emit(12f, "Heartbeat");
+                    break;
+                }
+            }
+
+            b.Emit(15.5f, "Blink");
+            b.Emit(16f, "MemoryOff");
+            b.Emit(17.5f, "ReleaseDraisine");
+            Debug.Log($"[Cutscene] {id} собран в {scene.name}");
         }
     }
 }

@@ -9,7 +9,23 @@ namespace Vesper.Cutscenes
 {
     public class CutscenePlayer : MonoBehaviour
     {
+        [System.Serializable]
+        public struct Binding
+        {
+            public TrackEventKind kind;
+            public string id;
+        }
+
         [SerializeField] private TrackEventKind[] plays = { TrackEventKind.Prologue, TrackEventKind.Finale };
+        [Tooltip("Катсцены, которые запускаются не по своему имени: событие → Cutscene_<id>")]
+        [SerializeField] private Binding[] bindings =
+        {
+            new Binding { kind = TrackEventKind.Station, id = "Flashback_Metro" },
+            new Binding { kind = TrackEventKind.BaseView, id = "Flashback_Bunker" },
+            new Binding { kind = TrackEventKind.MastView, id = "Flashback_Forest" }
+        };
+        [Tooltip("Ставить постановку вокруг игрока, камеру не забирать")]
+        [SerializeField] private bool stageAroundPlayer = true;
         [Tooltip("Сколько ждать загрузки сцены с катсценой, с")]
         [SerializeField, Min(0f)] private float sceneWait = 20f;
         [SerializeField] private bool holdDraisine = true;
@@ -39,6 +55,9 @@ namespace Vesper.Cutscenes
             limiter = director.Progress as ITrackSpeedLimit;
             foreach (var kind in plays)
                 director.Subscribe(kind, OnEvent);
+            foreach (var b in bindings)
+                director.Subscribe(b.kind, OnEvent);
+            director.Jumped += _ => StopCurrent();
         }
 
         private void OnDestroy()
@@ -50,6 +69,51 @@ namespace Vesper.Cutscenes
                 return;
             foreach (var kind in plays)
                 director.Unsubscribe(kind, OnEvent);
+            foreach (var b in bindings)
+                director.Unsubscribe(b.kind, OnEvent);
+        }
+
+        public string IdFor(TrackEventKind kind)
+        {
+            foreach (var b in bindings)
+            {
+                if (b.kind == kind && !string.IsNullOrEmpty(b.id))
+                    return b.id;
+            }
+
+            return kind.ToString();
+        }
+
+        public bool PlayById(string id)
+        {
+            if (playing != null)
+                return false;
+            StartCoroutine(PlayRoutine(id));
+            return true;
+        }
+
+        public void StopCurrent()
+        {
+            if (playing == null || playingId == "Finale")
+                return;
+            playing.time = playing.duration;
+            playing.Evaluate();
+            playing.Stop();
+        }
+
+        private void Stage(PlayableDirector target)
+        {
+            var camera = Camera.main;
+            if (!stageAroundPlayer || camera == null)
+                return;
+            var eye = camera.transform.position;
+            var ground = eye - Vector3.up * 1.2f;
+            if (Physics.Raycast(eye, Vector3.down, out var hit, 3f, ~0, QueryTriggerInteraction.Ignore))
+                ground = hit.point;
+            var forward = Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up);
+            if (forward.sqrMagnitude < 1e-4f)
+                forward = Vector3.forward;
+            target.transform.SetPositionAndRotation(ground, Quaternion.LookRotation(forward.normalized, Vector3.up));
         }
 
         public void Hold(bool hold)
@@ -66,7 +130,7 @@ namespace Vesper.Cutscenes
         {
             if (playing != null)
                 return;
-            StartCoroutine(PlayRoutine(e));
+            StartCoroutine(PlayRoutine(IdFor(e.kind)));
         }
 
         public static PlayableDirector Find(string id)
@@ -90,9 +154,8 @@ namespace Vesper.Cutscenes
             return null;
         }
 
-        private IEnumerator PlayRoutine(TrackEvent e)
+        private IEnumerator PlayRoutine(string id)
         {
-            var id = e.kind.ToString();
             playingId = id;
             if (holdDraisine)
                 Hold(true);
@@ -115,6 +178,8 @@ namespace Vesper.Cutscenes
             }
 
             playing = target;
+            Stage(target);
+            target.time = 0;
             target.Play();
             Debug.Log($"[Cutscene] ▶ {id} ({target.duration:0.0} с)", this);
             CutsceneEvents.RaiseStarted(id);
@@ -122,6 +187,8 @@ namespace Vesper.Cutscenes
                 yield return null;
 
             Hold(false);
+            if (id.StartsWith("Flashback"))
+                MemoryLook.FadeTo(0f, 0.5f);
             playing = null;
             playingId = null;
             Debug.Log($"[Cutscene] ■ {id}", this);

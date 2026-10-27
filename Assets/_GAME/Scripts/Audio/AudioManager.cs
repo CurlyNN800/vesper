@@ -1,0 +1,238 @@
+using System.Collections.Generic;
+using UnityEngine;
+using Vesper.Combat;
+using Vesper.Cutscenes;
+using Vesper.Enemies;
+using Vesper.Finale;
+using Vesper.Notes;
+using Vesper.Turret;
+
+namespace Vesper.Audio
+{
+    public class AudioManager : MonoBehaviour
+    {
+        public const string Heartbeat = "heartbeat";
+        public const string Gunshot = "gunshot";
+        public const string Beep = "beep";
+        public const string Struggle = "struggle";
+        public const string Growl = "growl";
+        public const string Hit = "hit";
+        public const string Turret = "turret";
+        public const string Static = "static";
+        public const string Paper = "paper";
+        public const string Click = "click";
+        public const string Voice = "voice";
+
+        private const int Rate = 44100;
+
+        [SerializeField] private List<AudioClip> overrides = new List<AudioClip>();
+        [SerializeField, Range(0f, 1f)] private float masterVolume = 0.8f;
+        [SerializeField, Min(1)] private int voices = 12;
+
+        private readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
+        private readonly List<AudioSource> pool = new List<AudioSource>();
+        private AudioSource source2D;
+        private int next;
+
+        public static AudioManager Instance { get; private set; }
+
+        public static float MasterVolume
+        {
+            get => Instance != null ? Instance.masterVolume : 1f;
+            set
+            {
+                if (Instance != null)
+                    Instance.masterVolume = Mathf.Clamp01(value);
+            }
+        }
+
+        public static void Play(string id, float volume = 1f, float pitch = 1f) => Ensure().Play2D(id, volume, pitch);
+
+        public static void PlayAt(string id, Vector3 position, float volume = 1f, float pitch = 1f) => Ensure().Play3D(id, position, volume, pitch);
+
+        private static AudioManager Ensure()
+        {
+            if (Instance != null)
+                return Instance;
+            var go = new GameObject("AudioManager");
+            return go.AddComponent<AudioManager>();
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(this);
+                return;
+            }
+
+            Instance = this;
+            source2D = gameObject.AddComponent<AudioSource>();
+            source2D.playOnAwake = false;
+            source2D.spatialBlend = 0f;
+            for (var i = 0; i < voices; i++)
+            {
+                var go = new GameObject($"Voice_{i}");
+                go.transform.SetParent(transform, false);
+                var s = go.AddComponent<AudioSource>();
+                s.playOnAwake = false;
+                s.spatialBlend = 1f;
+                s.rolloffMode = AudioRolloffMode.Linear;
+                s.minDistance = 2f;
+                s.maxDistance = 45f;
+                pool.Add(s);
+            }
+
+            foreach (var clip in overrides)
+            {
+                if (clip != null)
+                    clips[clip.name] = clip;
+            }
+        }
+
+        private void OnEnable()
+        {
+            PlayerHealth.PlayerHit += OnPlayerHit;
+            DraisineTurret.TurretFired += OnTurretFired;
+            Mutant.Spawned += OnMutantSpawned;
+            Mutant.Died += OnMutantDied;
+            NoteEvents.Read += OnNoteRead;
+            FinaleEvents.TransmitterActivated += OnTransmitter;
+            CutsceneEvents.Heartbeat += OnHeartbeat;
+            CutsceneEvents.Gunshot += OnGunshot;
+            CutsceneEvents.Cue += OnCue;
+        }
+
+        private void OnDisable()
+        {
+            PlayerHealth.PlayerHit -= OnPlayerHit;
+            DraisineTurret.TurretFired -= OnTurretFired;
+            Mutant.Spawned -= OnMutantSpawned;
+            Mutant.Died -= OnMutantDied;
+            NoteEvents.Read -= OnNoteRead;
+            FinaleEvents.TransmitterActivated -= OnTransmitter;
+            CutsceneEvents.Heartbeat -= OnHeartbeat;
+            CutsceneEvents.Gunshot -= OnGunshot;
+            CutsceneEvents.Cue -= OnCue;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+                Instance = null;
+        }
+
+        private void OnPlayerHit(PlayerHitInfo info) => Play2D(Hit, Mathf.Lerp(0.5f, 1f, info.strength), Random.Range(0.85f, 1.1f));
+
+        private void OnTurretFired(TurretShot shot) => Play3D(Turret, shot.origin, 0.7f, Random.Range(0.92f, 1.08f));
+
+        private void OnMutantSpawned(Mutant mutant) => Play3D(Growl, mutant.transform.position, 0.8f, Random.Range(0.8f, 1.15f));
+
+        private void OnMutantDied(Mutant mutant) => Play3D(Growl, mutant.transform.position, 0.6f, 0.6f);
+
+        private void OnNoteRead(NoteData note) => Play2D(Paper, 0.6f, 1f);
+
+        private void OnTransmitter(Transmitter transmitter)
+        {
+            Play3D(Click, transmitter.transform.position, 1f, 1f);
+            Play3D(Static, transmitter.transform.position, 0.6f, 1f);
+        }
+
+        private void OnHeartbeat(string id) => Play2D(Heartbeat, 1f, 1f);
+
+        private void OnGunshot(string id) => Play2D(Gunshot, 1f, 1f);
+
+        private void OnCue(string cue) => Play2D(cue, 1f, 1f);
+
+        public void Play2D(string id, float volume, float pitch)
+        {
+            var clip = Clip(id);
+            if (clip == null)
+                return;
+            source2D.pitch = pitch;
+            source2D.PlayOneShot(clip, volume * masterVolume);
+        }
+
+        public void Play3D(string id, Vector3 position, float volume, float pitch)
+        {
+            var clip = Clip(id);
+            if (clip == null || pool.Count == 0)
+                return;
+            var s = pool[next];
+            next = (next + 1) % pool.Count;
+            s.transform.position = position;
+            s.pitch = pitch;
+            s.clip = clip;
+            s.volume = volume * masterVolume;
+            s.Play();
+        }
+
+        private AudioClip Clip(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+                return null;
+            if (clips.TryGetValue(id, out var clip))
+                return clip;
+            clip = Synthesize(id);
+            if (clip != null)
+                clips[id] = clip;
+            else
+                Debug.LogWarning($"[Audio] Нет звука «{id}»", this);
+            return clip;
+        }
+
+        private static AudioClip Synthesize(string id)
+        {
+            var random = new System.Random(id.GetHashCode());
+            float Noise() => (float)(random.NextDouble() * 2.0 - 1.0);
+            switch (id)
+            {
+                case Heartbeat:
+                    return Make(id, 0.7f, t => Thump(t, 0f, 55f) + 0.7f * Thump(t, 0.22f, 48f));
+                case Gunshot:
+                    return Make(id, 1.4f, t => (Noise() * Mathf.Exp(-t * 9f) + Mathf.Sin(t * 2f * Mathf.PI * 70f) * Mathf.Exp(-t * 5f)) * 0.95f);
+                case Beep:
+                    return Make(id, 0.35f, t => Mathf.Sin(t * 2f * Mathf.PI * 1200f) * (t < 0.3f ? 0.5f : 0f));
+                case Struggle:
+                    return Make(id, 2.5f, t => Noise() * 0.4f * Mathf.Abs(Mathf.Sin(t * 9f + Mathf.Sin(t * 3f))) * Mathf.Exp(-t * 0.4f));
+                case Growl:
+                    return Make(id, 1.2f, t => (Mathf.Sin(t * 2f * Mathf.PI * (70f + 25f * Mathf.Sin(t * 30f))) * 0.6f + Noise() * 0.25f) * Envelope(t, 0.05f, 1.2f));
+                case Hit:
+                    return Make(id, 0.4f, t => (Noise() * 0.6f + Mathf.Sin(t * 2f * Mathf.PI * 90f)) * Mathf.Exp(-t * 14f));
+                case Turret:
+                    return Make(id, 0.18f, t => Noise() * Mathf.Exp(-t * 30f) + Mathf.Sin(t * 2f * Mathf.PI * 120f) * Mathf.Exp(-t * 25f) * 0.5f);
+                case Static:
+                    return Make(id, 2.2f, t => Noise() * 0.3f * Envelope(t, 0.1f, 2.2f) * (0.6f + 0.4f * Mathf.Sin(t * 40f)));
+                case Paper:
+                    return Make(id, 0.35f, t => Noise() * 0.35f * Mathf.Exp(-t * 10f) * (1f + Mathf.Sin(t * 180f)));
+                case Click:
+                    return Make(id, 0.12f, t => Noise() * Mathf.Exp(-t * 60f));
+                case Voice:
+                    return Make(id, 1.6f, t => Mathf.Sin(t * 2f * Mathf.PI * (140f + 30f * Mathf.Sin(t * 5f))) * 0.3f * Mathf.Abs(Mathf.Sin(t * 7f)) * Envelope(t, 0.1f, 1.6f));
+                default:
+                    return null;
+            }
+        }
+
+        private static float Thump(float t, float start, float frequency)
+        {
+            var x = t - start;
+            if (x < 0f)
+                return 0f;
+            return Mathf.Sin(x * 2f * Mathf.PI * frequency) * Mathf.Exp(-x * 18f);
+        }
+
+        private static float Envelope(float t, float attack, float length) => Mathf.Clamp01(t / attack) * Mathf.Clamp01((length - t) / (length * 0.4f));
+
+        private static AudioClip Make(string id, float seconds, System.Func<float, float> wave)
+        {
+            var count = Mathf.CeilToInt(seconds * Rate);
+            var data = new float[count];
+            for (var i = 0; i < count; i++)
+                data[i] = Mathf.Clamp(wave(i / (float)Rate), -1f, 1f);
+            var clip = AudioClip.Create(id, count, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+    }
+}

@@ -28,6 +28,8 @@ namespace Vesper.EditorDebug
                 DetailLayer.SyncCore();
                 Vesper.EditorEvents.TrackEventBuilder.Rebuild();
                 Vesper.EditorCutscenes.CutsceneBuilder.RebuildAll();
+                Vesper.EditorNotes.NoteBuilder.RebuildAll();
+                Vesper.EditorFinale.BaseFinaleBuilder.Rebuild();
                 AssetDatabase.SaveAssets();
                 Debug.Log("[Batch] Build All: готово.");
                 ok = true;
@@ -35,6 +37,63 @@ namespace Vesper.EditorDebug
             catch (Exception e)
             {
                 Debug.LogException(e);
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+
+            EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        public static void Steps()
+        {
+            var args = Environment.GetCommandLineArgs();
+            var index = Array.IndexOf(args, "-steps");
+            var steps = index >= 0 && index + 1 < args.Length ? args[index + 1].Split(',') : Array.Empty<string>();
+            var ok = true;
+            try
+            {
+                foreach (var step in steps)
+                {
+                    Debug.Log($"[Batch] Шаг {step}");
+                    switch (step.Trim())
+                    {
+                        case "events":
+                            Vesper.EditorEvents.TrackEventBuilder.Rebuild();
+                            break;
+                        case "cutscenes":
+                            Vesper.EditorCutscenes.CutsceneBuilder.RebuildAll();
+                            break;
+                        case "notes":
+                            Vesper.EditorNotes.NoteBuilder.RebuildAll();
+                            break;
+                        case "all":
+                            Vesper.EditorNotes.NoteBuilder.RebuildAll();
+                            Vesper.EditorFinale.BaseFinaleBuilder.Rebuild();
+                            Vesper.EditorCutscenes.CutsceneBuilder.RebuildAll();
+                            ok &= Vesper.EditorSetup.CoreSceneSetup.Setup();
+                            break;
+                        case "finale":
+                            Vesper.EditorFinale.BaseFinaleBuilder.Rebuild();
+                            break;
+                        case "core":
+                            ok &= Vesper.EditorSetup.CoreSceneSetup.Setup();
+                            break;
+                        default:
+                            Debug.LogError($"[Batch] Неизвестный шаг {step}");
+                            ok = false;
+                            break;
+                    }
+                }
+
+                AssetDatabase.SaveAssets();
+                Debug.Log($"[Batch] Шаги {string.Join(",", steps)}: {(ok ? "готово" : "с ошибками")}.");
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                ok = false;
             }
             finally
             {

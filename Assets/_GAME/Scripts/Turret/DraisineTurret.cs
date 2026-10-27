@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using Vesper.Desktop;
 using Vesper.Enemies;
 
@@ -64,7 +65,15 @@ namespace Vesper.Turret
         private bool overheated;
         private bool desktopManned;
 
+        [Header("Отладка: клавиатура")]
+        [SerializeField] private bool keyboardDebug = true;
+        [SerializeField, Min(1f)] private float keyboardTurnSpeed = 70f;
+
+        private bool keyboardFire;
+
         public static DraisineTurret Instance { get; private set; }
+
+        public static event Action<TurretShot> TurretFired;
 
         public event Action<TurretShot> Fired;
         public event Action OverheatStarted;
@@ -77,7 +86,7 @@ namespace Vesper.Turret
         public int HandCount => hands.Count;
         public bool DesktopManned => desktopManned;
         public Transform Muzzle => muzzle;
-        public bool Firing => !overheated && (triggers.Count > 0 || (desktopManned && DesktopInput.TriggerHeld));
+        public bool Firing => !overheated && (triggers.Count > 0 || keyboardFire || (desktopManned && DesktopInput.TriggerHeld));
         public int ShotCount { get; private set; }
 
         public void Setup(Transform draisine, Transform yawNode, Transform pitchNode, Transform muzzleNode, Transform left, Transform right, Renderer barrelRenderer, Light flash, LineRenderer line)
@@ -117,6 +126,9 @@ namespace Vesper.Turret
             if (Instance == this)
                 Instance = null;
         }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => TurretFired = null;
 
         public void ToggleDesktop() => SetDesktopManned(!desktopManned);
 
@@ -160,8 +172,11 @@ namespace Vesper.Turret
             if (dt <= 0f || yawPivot == null || pitchPivot == null)
                 return;
 
+            var keyboardAim = ReadKeyboard(dt);
             if (hands.Count > 0)
                 Aim(HandAim(), dt);
+            else if (keyboardAim)
+                ApplyAngles();
             else if (desktopManned)
                 Aim(DesktopAim(), dt);
 
@@ -181,6 +196,35 @@ namespace Vesper.Turret
             if (tracer != null && Time.time >= flashUntil)
                 tracer.enabled = false;
             UpdateBarrel();
+        }
+
+        private bool ReadKeyboard(float dt)
+        {
+            keyboardFire = false;
+            var keyboard = Keyboard.current;
+            if (!keyboardDebug || keyboard == null)
+                return false;
+            var h = (keyboard.numpad6Key.isPressed ? 1f : 0f) - (keyboard.numpad4Key.isPressed ? 1f : 0f);
+            var v = (keyboard.numpad8Key.isPressed ? 1f : 0f) - (keyboard.numpad2Key.isPressed ? 1f : 0f);
+            keyboardFire = keyboard.numpad0Key.isPressed;
+            if (keyboard.numpad5Key.wasPressedThisFrame)
+            {
+                yaw = 0f;
+                pitch = 0f;
+                return true;
+            }
+
+            if (h == 0f && v == 0f)
+                return false;
+            yaw = Mathf.Clamp(yaw + h * keyboardTurnSpeed * dt, yawLimits.x, yawLimits.y);
+            pitch = Mathf.Clamp(pitch + v * keyboardTurnSpeed * dt, pitchLimits.x, pitchLimits.y);
+            return true;
+        }
+
+        private void ApplyAngles()
+        {
+            yawPivot.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            pitchPivot.localRotation = Quaternion.Euler(-pitch, 0f, 0f);
         }
 
         private Vector3 HandAim()
@@ -269,7 +313,7 @@ namespace Vesper.Turret
             }
 
             SetHeat(heat + heatPerShot);
-            Fired?.Invoke(new TurretShot
+            var shot = new TurretShot
             {
                 origin = origin,
                 direction = direction,
@@ -278,7 +322,9 @@ namespace Vesper.Turret
                 damaged = damaged,
                 hands = hands.Count + (desktopManned ? 1 : 0),
                 heat = heat
-            });
+            };
+            Fired?.Invoke(shot);
+            TurretFired?.Invoke(shot);
 
             if (heat >= 1f && !overheated)
             {

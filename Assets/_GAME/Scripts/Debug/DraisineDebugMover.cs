@@ -327,7 +327,9 @@ namespace Vesper.Debugging
 
             if (dismount.OnFoot)
             {
-                var leash = dismount.InFreeZone
+                var leash = !dismount.LeashEnabled
+                    ? $"Поводок снят ({dismount.LeashDistance:0.0} м)"
+                    : dismount.InFreeZone
                     ? $"Поводок: зона базы, без ограничения ({dismount.LeashDistance:0.0} м)"
                     : $"Поводок: {dismount.LeashDistance:0.0} / {dismount.LeashRadius:0} м";
                 status = string.IsNullOrEmpty(status) ? leash : $"{leash}\n{status}";

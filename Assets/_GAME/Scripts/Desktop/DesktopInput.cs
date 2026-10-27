@@ -6,6 +6,7 @@ namespace Vesper.Desktop
     public static class DesktopInput
     {
         public static bool Enabled { get; internal set; }
+        public static bool UiOpen { get; set; }
         public static bool TriggerHeld { get; internal set; }
         public static bool GrabHeld { get; internal set; }
         public static bool SecondaryHeld { get; internal set; }
@@ -58,6 +59,7 @@ namespace Vesper.Desktop
         private static void ResetStatics()
         {
             Enabled = false;
+            UiOpen = false;
             TriggerHeld = false;
             GrabHeld = false;
             SecondaryHeld = false;

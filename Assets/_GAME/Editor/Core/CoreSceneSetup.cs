@@ -67,6 +67,13 @@ namespace Vesper.EditorSetup
                 directorGo.AddComponent<Vesper.Events.EventDirector>().Setup(events, mover);
                 directorGo.AddComponent<Vesper.Events.LoopController>().Setup(layout);
                 directorGo.AddComponent<Vesper.Cutscenes.CutscenePlayer>();
+                var gameplay = GrayboxKit.Group(t, "Gameplay");
+                gameplay.AddComponent<Vesper.Debugging.DebugHotkeys>();
+                gameplay.AddComponent<Vesper.Finale.BaseArrival>().Setup(layout);
+                gameplay.AddComponent<Vesper.Combat.PlayerHealth>();
+                gameplay.AddComponent<Vesper.Combat.HitVignette>();
+                gameplay.AddComponent<Vesper.Audio.AudioManager>();
+                gameplay.AddComponent<Vesper.UI.GameFlow>();
                 var mutants = GrayboxKit.Group(t, "Mutants");
                 var spawner = mutants.AddComponent<Vesper.Enemies.MutantSpawner>();
                 spawner.Setup(Vesper.EditorEnemies.MutantPrefabBuilder.Build(), layout, mover);

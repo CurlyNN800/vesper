@@ -16,7 +16,9 @@ namespace Vesper.Cutscenes
         public static bool Visible => instance != null && instance.gameObject.activeSelf;
         public static string Text => instance != null && instance.text != null ? instance.text.text : null;
 
-        public static void Show(string title, Material shell, Material textMaterial)
+        public static void Show(string title, Material shell, Material textMaterial) => Show(title, shell, textMaterial, new Color(0.86f, 0.84f, 0.8f));
+
+        public static void Show(string title, Material shell, Material textMaterial, Color color)
         {
             var camera = Camera.main;
             if (camera == null)
@@ -29,6 +31,7 @@ namespace Vesper.Cutscenes
                 instance = Create(shell, textMaterial);
             instance.Attach(camera.transform);
             instance.text.text = title;
+            instance.text.color = color;
             instance.gameObject.SetActive(true);
             instance.SyncTexture();
         }

@@ -66,6 +66,7 @@ namespace Vesper.Level
         private string lastMessage;
         private float messageUntil;
 
+        public bool LeashEnabled { get; set; } = true;
         public bool OnFoot => onFoot;
         public float LeashRadius => leashRadius;
         public float LeashDistance => leashDistance;
@@ -187,6 +188,17 @@ namespace Vesper.Level
             return true;
         }
 
+        public bool ForceMount()
+        {
+            Resolve();
+            if (!onFoot || seat == null || !seat.Mount(rider))
+                return false;
+            onFoot = false;
+            hasLast = false;
+            leashDistance = 0f;
+            return true;
+        }
+
         private void Say(string message)
         {
             lastMessage = message;
@@ -208,7 +220,7 @@ namespace Vesper.Level
             var head = HeadPosition();
             var offset = Flat(head - transform.position);
             var distance = offset.magnitude;
-            inFreeZone = LeashFreeZone.Contains(head) || LeashFreeZone.Contains(rider.transform.position);
+            inFreeZone = !LeashEnabled || LeashFreeZone.Contains(head) || LeashFreeZone.Contains(rider.transform.position);
 
             if (!inFreeZone && hasLast && distance > 1e-4f)
             {

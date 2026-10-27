@@ -222,8 +222,6 @@ namespace Vesper.Graybox
             var triggers = GrayboxKit.Group(t, "PlayerTriggers").transform;
             var gate = GrayboxKit.Frame(triggers, "BaseArrival", w.TransformPoint(new Vector3(0f, FloorTop + 1.5f, YardZ0(layout) + 2f)), w.rotation);
             gate.AddComponent<PlayerTrigger>().Setup(TrackEventKind.BaseArrival, new Vector3(7f, 5f, 4f));
-            var radio = GrayboxKit.Frame(triggers, "Finale", w.TransformPoint(new Vector3(13.6f, InnerFloor + 1.4f, RadioDoorZ)), w.rotation);
-            radio.AddComponent<PlayerTrigger>().Setup(TrackEventKind.Finale, new Vector3(2.4f, 5f, 3f));
 
             var surface = walkable.AddComponent<NavMeshSurface>();
             surface.collectObjects = CollectObjects.Volume;

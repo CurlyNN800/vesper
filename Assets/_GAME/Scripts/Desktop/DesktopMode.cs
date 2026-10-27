@@ -254,6 +254,19 @@ namespace Vesper.Desktop
 
         private void UpdateCursor(Keyboard keyboard, Mouse mouse)
         {
+            if (DesktopInput.UiOpen)
+            {
+                if (Cursor.lockState != CursorLockMode.None)
+                {
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                    SetTrigger(false);
+                }
+
+                lockedThisFrame = true;
+                return;
+            }
+
             if (keyboard != null && WasPressed(keyboard, releaseCursorKey))
             {
                 Cursor.lockState = CursorLockMode.None;

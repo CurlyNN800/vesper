@@ -1,0 +1,443 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Vesper.Debugging;
+using Vesper.Events;
+using Vesper.Graybox;
+using Vesper.Level;
+
+namespace Vesper.EditorDebug
+{
+    [InitializeOnLoad]
+    internal static class SmokeProbe
+    {
+        private const string ActiveKey = "Vesper.SmokeProbe.Active";
+        private const string StartKey = "Vesper.SmokeProbe.Start";
+        private const float TimeoutSeconds = 420f;
+
+        private static readonly List<Func<SmokeContext, IEnumerator>> Extra = new List<Func<SmokeContext, IEnumerator>>();
+        private static Runner runner;
+
+        static SmokeProbe()
+        {
+            if (!SessionState.GetBool(ActiveKey, false))
+                return;
+            EditorApplication.playModeStateChanged += OnPlayMode;
+            EditorApplication.update += Watchdog;
+        }
+
+        public static void Register(Func<SmokeContext, IEnumerator> step) => Extra.Add(step);
+
+        [MenuItem("Vesper/Debug/Smoke Probe (Play)", priority = 210)]
+        private static void Menu()
+        {
+            SessionState.SetBool(ActiveKey, true);
+            SessionState.SetString(StartKey, DateTime.UtcNow.Ticks.ToString());
+            EditorSceneManager.OpenScene(GrayboxKit.ScenePath("Core"), OpenSceneMode.Single);
+            EditorApplication.playModeStateChanged += OnPlayMode;
+            EditorApplication.update += Watchdog;
+            EditorApplication.isPlaying = true;
+        }
+
+        public static void Batch() => Menu();
+
+        private static void Watchdog()
+        {
+            if (!long.TryParse(SessionState.GetString(StartKey, ""), out var ticks))
+                return;
+            if ((DateTime.UtcNow - new DateTime(ticks, DateTimeKind.Utc)).TotalSeconds > TimeoutSeconds)
+            {
+                runner?.Report("ТАЙМАУТ");
+                Finish(3);
+            }
+        }
+
+        private static void OnPlayMode(PlayModeStateChange change)
+        {
+            if (change != PlayModeStateChange.EnteredPlayMode)
+                return;
+            runner = new Runner();
+            Application.logMessageReceived += runner.OnLog;
+            EditorApplication.update += runner.Tick;
+        }
+
+        private static void Finish(int code)
+        {
+            SessionState.EraseBool(ActiveKey);
+            SessionState.EraseString(StartKey);
+            if (Application.isBatchMode)
+                EditorApplication.Exit(code);
+            else
+                EditorApplication.isPlaying = false;
+        }
+
+        internal sealed class SmokeContext
+        {
+            public readonly StringBuilder log = new StringBuilder();
+            public LevelLayout layout;
+            public DraisineDebugMover mover;
+            public EventDirector director;
+            public int failures;
+
+            public void Check(bool ok, string what)
+            {
+                log.Append(ok ? "  ✓ " : "  ✗ ").Append(what).Append('\n');
+                if (!ok)
+                    failures++;
+            }
+
+            public IEnumerator Wait(float seconds)
+            {
+                var end = Time.realtimeSinceStartup + seconds;
+                while (Time.realtimeSinceStartup < end)
+                    yield return null;
+            }
+
+            public IEnumerator WaitFor(Func<bool> condition, float timeout)
+            {
+                var end = Time.realtimeSinceStartup + timeout;
+                while (!condition() && Time.realtimeSinceStartup < end)
+                    yield return null;
+            }
+
+            public IEnumerator Ride(float distance, float speed = 10f)
+            {
+                yield return WaitFor(() => Cutscenes.CutscenePlayer.Instance == null || !Cutscenes.CutscenePlayer.Instance.Playing, 30f);
+                mover.PlaceAt(distance);
+                yield return WaitFor(() => SceneLoaded(distance), 20f);
+                mover.SetTargetSpeed(speed);
+            }
+
+            public bool SceneLoaded(float distance)
+            {
+                var index = layout.Locate(distance, out _);
+                return SceneManager.GetSceneByName(layout.GetSceneName(index)).isLoaded;
+            }
+
+            public IEnumerator Stop()
+            {
+                mover.PlaceAt(mover.GlobalDistance);
+                yield return Wait(0.3f);
+            }
+        }
+
+        private sealed class Runner
+        {
+            private readonly SmokeContext context = new SmokeContext();
+            private readonly List<string> errors = new List<string>();
+            private readonly Stack<IEnumerator> stack = new Stack<IEnumerator>();
+            private bool done;
+
+            public Runner() => stack.Push(Main());
+
+            public void OnLog(string message, string stack, LogType type)
+            {
+                if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
+                    errors.Add($"{type}: {message}\n{stack}");
+            }
+
+            public void Tick()
+            {
+                if (done || !EditorApplication.isPlaying)
+                    return;
+                try
+                {
+                    while (stack.Count > 0)
+                    {
+                        var top = stack.Peek();
+                        if (!top.MoveNext())
+                        {
+                            stack.Pop();
+                            continue;
+                        }
+
+                        if (top.Current is IEnumerator nested)
+                        {
+                            stack.Push(nested);
+                            continue;
+                        }
+
+                        return;
+                    }
+
+                    Report("готово");
+                    Complete(context.failures == 0 && errors.Count == 0 ? 0 : 1);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                    Report("исключение в пробе");
+                    Complete(4);
+                }
+            }
+
+            private void Complete(int code)
+            {
+                done = true;
+                EditorApplication.update -= Tick;
+                Application.logMessageReceived -= OnLog;
+                Finish(code);
+            }
+
+            public void Report(string status)
+            {
+                var text = new StringBuilder($"[SmokeProbe] {status}\n");
+                text.Append(context.log);
+                text.Append($"Ошибок в логе: {errors.Count}\n");
+                for (var i = 0; i < errors.Count && i < 25; i++)
+                    text.Append("  ! ").Append(errors[i]).Append('\n');
+                Debug.Log(text.ToString());
+            }
+
+            private IEnumerator Main()
+            {
+                var c = context;
+                var deadline = Time.realtimeSinceStartup + 30f;
+                while ((c.mover == null || EventDirector.Instance == null || Camera.main == null) && Time.realtimeSinceStartup < deadline)
+                {
+                    c.mover = UnityEngine.Object.FindFirstObjectByType<DraisineDebugMover>();
+                    yield return null;
+                }
+
+                var flow = Vesper.UI.GameFlow.Instance;
+                c.Check(flow != null && flow.Current == Vesper.UI.GameFlow.State.Safety && Time.timeScale == 0f, "Экран безопасности при старте, игра на паузе");
+                if (flow != null)
+                {
+                    flow.ConfirmSafety();
+                    c.Check(flow.Current == Vesper.UI.GameFlow.State.Menu, "Меню после безопасности");
+                    flow.StartGame();
+                    c.Check(flow.Current == Vesper.UI.GameFlow.State.Playing && Time.timeScale == 1f, "Начать: игра идёт");
+                }
+
+                c.director = EventDirector.Instance;
+                c.Check(c.mover != null && c.director != null && c.director.isActiveAndEnabled, "Core: дрезина и EventDirector на месте");
+                if (c.mover == null || c.director == null || !c.director.isActiveAndEnabled)
+                    yield break;
+                c.layout = GrayboxKit.LoadLayout();
+                yield return c.WaitFor(() => c.SceneLoaded(0f), 20f);
+                c.Check(c.SceneLoaded(0f), "Стартовая локация загружена");
+
+                var entered = new List<string>();
+                void OnEnter(TrackEvent e) => entered.Add(e.id);
+                c.director.Entered += OnEnter;
+                var loop = UnityEngine.Object.FindFirstObjectByType<LoopController>();
+                var god = Vesper.Combat.PlayerHealth.Instance;
+                if (god != null)
+                    god.Invulnerable = true;
+                foreach (var e in c.director.List.events)
+                {
+                    if (e.manual || e.distance < 1f)
+                        continue;
+                    yield return c.Ride(Mathf.Max(0f, e.distance - 8f), 10f);
+                    yield return c.WaitFor(() => entered.Contains(e.id), 6f);
+                    c.Check(entered.Contains(e.id), $"Событие {e.id} сработало");
+                    if (e.kind == TrackEventKind.Loop && loop != null)
+                    {
+                        yield return c.WaitFor(() => loop.Released, 120f);
+                        c.Check(loop.Released, $"Петля отпустила после {loop.Iteration} повторов");
+                        yield return c.Wait(1f);
+                    }
+                }
+
+                c.director.Entered -= OnEnter;
+                c.mover.SetTargetSpeed(0f);
+                if (god != null)
+                    god.Invulnerable = false;
+
+                yield return Dismount(c);
+                yield return Notes(c);
+                yield return Mutants(c);
+                yield return Flow(c);
+                yield return Finale(c);
+
+                foreach (var step in Extra)
+                    yield return step(c);
+            }
+
+            private static IEnumerator Notes(SmokeContext c)
+            {
+                var hotkeys = UnityEngine.Object.FindFirstObjectByType<DebugHotkeys>();
+                c.Check(hotkeys != null, "DebugHotkeys в Core");
+                var hut = c.director.List.Find(TrackEventKind.HutStop);
+                if (hut == null || hotkeys == null)
+                    yield break;
+                yield return c.Ride(hut.distance + 4f, 0f);
+                yield return c.Wait(1f);
+                var dismount = c.mover.GetComponent<DraisineDismount>();
+                dismount.TryDismount();
+                yield return c.Wait(0.5f);
+                var note = Vesper.Notes.Note.FindNearest(Camera.main.transform.position, 50f);
+                c.Check(note != null && note.Data != null, $"Записка у будки найдена ({(note != null ? Vector3.Distance(note.transform.position, Camera.main.transform.position) : -1f):0.0} м)");
+                if (note == null)
+                    yield break;
+                var origin = UnityEngine.Object.FindFirstObjectByType<Unity.XR.CoreUtils.XROrigin>();
+                var back = origin != null ? origin.transform.position : Vector3.zero;
+                if (origin != null)
+                {
+                    origin.transform.position = note.transform.position - origin.transform.forward * 1.2f;
+                    Physics.SyncTransforms();
+                }
+
+                var before = Vesper.Notes.NoteEvents.ReadCount;
+                hotkeys.ReadNearestNote();
+                yield return c.Wait(0.5f);
+                c.Check(note.Showing && Vesper.Notes.NoteEvents.ReadCount == before + 1, $"Записка «{note.Data.title}» открыта клавишей, событие прочитано");
+                hotkeys.ReadNearestNote();
+                yield return c.Wait(0.3f);
+                c.Check(!note.Showing, "Записка закрыта повторным нажатием");
+                if (origin != null)
+                {
+                    origin.transform.position = back;
+                    Physics.SyncTransforms();
+                    yield return null;
+                }
+
+                c.Check(dismount.TryMount(), "Посадка после чтения");
+                yield return c.Wait(0.3f);
+                c.Check(Vesper.Notes.Note.Active.Count > 0, $"Активных записок в загруженных сценах: {Vesper.Notes.Note.Active.Count}");
+            }
+
+            private static IEnumerator Mutants(SmokeContext c)
+            {
+                var spawner = Vesper.Enemies.MutantSpawner.Instance;
+                var health = Vesper.Combat.PlayerHealth.Instance;
+                var hotkeys = UnityEngine.Object.FindFirstObjectByType<DebugHotkeys>();
+                c.Check(spawner != null && health != null, "MutantSpawner и PlayerHealth в Core");
+                if (spawner == null || health == null)
+                    yield break;
+                var bridge = c.director.List.Find(TrackEventKind.Bridge);
+                yield return c.Ride(bridge.distance - 60f, 0f);
+                yield return c.Wait(1f);
+                spawner.DespawnAll();
+                var mutant = hotkeys.SpawnMutantAhead();
+                c.Check(mutant != null, "Мутант заспавнен впереди");
+                yield return c.Wait(2.5f);
+                c.Check(mutant.Current == Vesper.Enemies.Mutant.State.Idle, $"Мутант ждёт в засаде ({mutant.Current})");
+                var hits = 0;
+                var vignette = 0f;
+                void OnHit(Vesper.Combat.PlayerHitInfo info) => hits++;
+                Vesper.Combat.PlayerHealth.PlayerHit += OnHit;
+                c.mover.SetTargetSpeed(4f);
+                var end = Time.realtimeSinceStartup + 25f;
+                while (hits < 2 && Time.realtimeSinceStartup < end)
+                {
+                    vignette = Mathf.Max(vignette, UnityEngine.Object.FindFirstObjectByType<Vesper.Combat.HitVignette>().Weight);
+                    yield return null;
+                }
+
+                c.Check(hits >= 2, $"Мутант догнал и ударил (PlayerHit ×{hits}), состояние {mutant.Current}");
+                c.Check(vignette > 0.3f, $"Виньетка удара ({vignette:0.00})");
+                hotkeys.KillNearestMutant();
+                yield return c.Wait(0.2f);
+                c.Check(!mutant.IsAlive, "F3 убил мутанта через IDamageable");
+                Vesper.Combat.PlayerHealth.PlayerHit -= OnHit;
+
+                var checkpoint = health.Checkpoint;
+                var failed = false;
+                Vesper.Combat.PlayerHealth.Failed += _ => failed = true;
+                for (var i = 0; i < 10 && !failed; i++)
+                    health.DebugHit(25f);
+                yield return c.WaitFor(() => !health.Failing && failed, 10f);
+                yield return c.Wait(0.3f);
+                c.Check(failed && Mathf.Abs(c.mover.GlobalDistance - checkpoint) < 1f, $"Провал: откат на чекпоинт {checkpoint:0} м (дрезина {c.mover.GlobalDistance:0} м)");
+                c.Check(health.Health >= health.MaxHealth - 0.1f, "Здоровье восстановлено");
+                yield return c.WaitFor(() => Vesper.Atmosphere.TimeOfDayController.Instance == null || Vesper.Atmosphere.TimeOfDayController.Instance.FadeAmount < 0.01f, 5f);
+            }
+
+            private static IEnumerator Flow(SmokeContext c)
+            {
+                var turret = Vesper.Turret.DraisineTurret.Instance;
+                var fired = 0;
+                void OnFired(Vesper.Turret.TurretShot shot) => fired++;
+                Vesper.Turret.DraisineTurret.TurretFired += OnFired;
+                if (turret != null)
+                {
+                    turret.SetDesktopManned(true);
+                    UnityEngine.Object.FindFirstObjectByType<Vesper.Desktop.DesktopMode>()?.SetTrigger(true);
+                    yield return c.Wait(0.6f);
+                    UnityEngine.Object.FindFirstObjectByType<Vesper.Desktop.DesktopMode>()?.SetTrigger(false);
+                    turret.SetDesktopManned(false);
+                }
+
+                Vesper.Turret.DraisineTurret.TurretFired -= OnFired;
+                c.Check(fired > 0, $"Турель стреляет, TurretFired ×{fired}, нагрев {(turret != null ? turret.Heat : 0f):0.00}");
+                c.Check(Vesper.Audio.AudioManager.Instance != null, "AudioManager в Core");
+
+                var flow = Vesper.UI.GameFlow.Instance;
+                if (flow == null)
+                    yield break;
+                flow.Pause();
+                c.Check(flow.Current == Vesper.UI.GameFlow.State.Paused && Time.timeScale == 0f, "Пауза");
+                flow.Resume();
+                c.Check(Time.timeScale == 1f, "Продолжить");
+                var before = Vesper.Platform.PlatformSettings.Intensity;
+                Vesper.Platform.PlatformSettings.Intensity = 0.5f;
+                c.Check(Mathf.Approximately(Vesper.Platform.PlatformSettings.Intensity, 0.5f), "Множитель интенсивности платформы");
+                Vesper.Platform.PlatformSettings.Intensity = before;
+
+                var flashback = c.director.List.Find(TrackEventKind.Station);
+                var seen = "";
+                void OnStart(string id) => seen += id + " ";
+                Cutscenes.CutsceneEvents.Started += OnStart;
+                yield return c.Ride(flashback.distance - 6f, 6f);
+                yield return c.WaitFor(() => seen.Contains("Flashback_Metro"), 10f);
+                yield return c.Wait(2f);
+                c.Check(seen.Contains("Flashback_Metro") && Cutscenes.MemoryLook.Weight > 0.5f, $"Флешбэк в метро играет ({seen.Trim()}), фильтр воспоминания {Cutscenes.MemoryLook.Weight:0.00}");
+                yield return c.WaitFor(() => !Cutscenes.CutscenePlayer.Instance.Playing, 25f);
+                yield return c.Wait(1f);
+                c.Check(Cutscenes.MemoryLook.Weight < 0.05f, "Флешбэк закончился, фильтр снят");
+                Cutscenes.CutsceneEvents.Started -= OnStart;
+            }
+
+            private static IEnumerator Finale(SmokeContext c)
+            {
+                yield return c.Ride(c.layout.TotalLength - 40f, 9f);
+                yield return c.WaitFor(() => Vesper.Finale.FinaleEvents.Arrived, 30f);
+                c.Check(Vesper.Finale.FinaleEvents.Arrived, $"Дрезина остановилась у буфера ({c.layout.TotalLength - c.mover.GlobalDistance:0.00} м до конца)");
+                var dismount = c.mover.GetComponent<DraisineDismount>();
+                c.Check(dismount != null && !dismount.LeashEnabled, "Поводок снят");
+                c.Check(Cutscenes.TitleCard.Visible == false, "Титр не показан до передатчика");
+                c.Check(dismount != null && dismount.TryDismount(), "Сход у буфера");
+                var transmitter = Vesper.Finale.Transmitter.Current;
+                c.Check(transmitter != null && transmitter.RadioSlot != null, "Передатчик и место под рацию в сцене");
+                if (transmitter == null)
+                    yield break;
+                var origin = UnityEngine.Object.FindFirstObjectByType<Unity.XR.CoreUtils.XROrigin>();
+                var near = false;
+                Vesper.Finale.FinaleEvents.PlayerNearTransmitter += _ => near = true;
+                var started = false;
+                Vesper.Finale.FinaleEvents.FinaleStarted += () => started = true;
+                origin.transform.position = transmitter.transform.position + transmitter.transform.forward * 1f - Vector3.up * 1.1f;
+                Physics.SyncTransforms();
+                yield return c.Wait(1f);
+                c.Check(near, $"Событие «игрок у передатчика» ({Vector3.Distance(Camera.main.transform.position, transmitter.Lever.position):0.0} м)");
+                UnityEngine.Object.FindFirstObjectByType<DebugHotkeys>().UseTransmitter();
+                yield return c.Wait(1f);
+                c.Check(started && transmitter.Activated, "Развязка началась");
+                c.Check(Cutscenes.CutscenePlayer.Instance != null && Cutscenes.CutscenePlayer.Instance.PlayingId == "Finale", "Катсцена Finale играет");
+                yield return c.WaitFor(() => !Cutscenes.CutscenePlayer.Instance.Playing, 40f);
+                c.Check(Cutscenes.TitleCard.Visible, "Титр VESPER в конце");
+            }
+
+            private static IEnumerator Dismount(SmokeContext c)
+            {
+                var hut = c.director.List.Find(TrackEventKind.HutStop);
+                if (hut == null)
+                    yield break;
+                yield return c.Ride(hut.distance + 4f, 0f);
+                yield return c.Wait(1.5f);
+                var dismount = c.mover.GetComponent<DraisineDismount>();
+                c.Check(dismount != null && dismount.TryDismount(), "Сход с дрезины на остановке у будки");
+                yield return c.Wait(1f);
+                c.Check(dismount != null && dismount.OnFoot, "Игрок пешком");
+                c.Check(dismount != null && dismount.TryMount(), "Посадка обратно");
+                yield return c.Wait(0.5f);
+            }
+        }
+    }
+}

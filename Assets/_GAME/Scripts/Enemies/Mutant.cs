@@ -33,6 +33,9 @@ namespace Vesper.Enemies
         [SerializeField, Min(0f)] private float aggroDistance = 30f;
         [Tooltip("Отстал сильнее — исчезает")]
         [SerializeField, Min(10f)] private float giveUpDistance = 90f;
+        [Tooltip("Спавн впереди дрезины: ждать в засаде, пока она не подъедет ближе aggroDistance")]
+        [SerializeField] private bool waitAhead = true;
+        [SerializeField, Min(1f)] private float maxWait = 60f;
 
         [Header("Атака")]
         [SerializeField, Min(0.1f)] private float attackRange = 1.3f;
@@ -62,7 +65,6 @@ namespace Vesper.Enemies
         private float side = 1f;
         private float flash;
         private Vector3 velocity;
-        private Vector3 lastTargetPosition;
         private Vector3 targetVelocity;
         private Action<Mutant> release;
 
@@ -103,8 +105,6 @@ namespace Vesper.Enemies
             idleFor = UnityEngine.Random.Range(idleTime.x, Mathf.Max(idleTime.x, idleTime.y));
             foreach (var c in colliders)
                 c.enabled = true;
-            if (targetTransform != null)
-                lastTargetPosition = targetTransform.position;
             gameObject.SetActive(true);
             SetState(State.Idle);
             Snap();
@@ -160,8 +160,14 @@ namespace Vesper.Enemies
             switch (state)
             {
                 case State.Idle:
-                    if (stateTime >= idleFor || DistanceToTarget() < aggroDistance * 0.5f)
+                    var gap = DistanceToTarget();
+                    var waiting = waitAhead && IsAhead() && gap > aggroDistance;
+                    if (waiting && stateTime > maxWait)
+                        Despawn();
+                    else if ((!waiting && stateTime >= idleFor) || gap < aggroDistance * 0.5f)
                         SetState(State.Chase);
+                    else if (waiting)
+                        FaceTarget(dt);
                     break;
                 case State.Chase:
                 case State.Attack:
@@ -179,13 +185,25 @@ namespace Vesper.Enemies
 
         private void TrackTarget(float dt)
         {
-            if (targetTransform == null)
+            if (targetTransform == null || target == null)
                 return;
-            var p = targetTransform.position;
-            targetVelocity = Vector3.Lerp(targetVelocity, (p - lastTargetPosition) / dt, 0.2f);
-            if ((p - lastTargetPosition).sqrMagnitude > 400f)
-                targetVelocity = Vector3.zero;
-            lastTargetPosition = p;
+            var forward = Vector3.ProjectOnPlane(targetTransform.forward, Vector3.up);
+            var wanted = forward.sqrMagnitude > 1e-6f ? forward.normalized * target.Speed : Vector3.zero;
+            targetVelocity = Vector3.Lerp(targetVelocity, wanted, Mathf.Clamp01(dt * 10f));
+        }
+
+        private bool IsAhead()
+        {
+            if (targetTransform == null)
+                return false;
+            return Vector3.Dot(targetTransform.forward, transform.position - targetTransform.position) > 2f;
+        }
+
+        private void FaceTarget(float dt)
+        {
+            var look = Vector3.ProjectOnPlane(targetTransform.position - transform.position, Vector3.up);
+            if (look.sqrMagnitude > 1e-4f)
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(look.normalized, Vector3.up), turnSpeed * 0.3f * dt);
         }
 
         private float DistanceToTarget()
