@@ -9,6 +9,7 @@ using UnityEngine.XR.Interaction.Toolkit.UI;
 using Vesper.Desktop;
 using Vesper.Finale;
 using Vesper.Platform;
+using Vesper.Visuals;
 
 namespace Vesper.UI
 {
@@ -40,6 +41,7 @@ namespace Vesper.UI
         private GameObject menuPage;
         private GameObject pausePage;
         private Text intensityLabel;
+        private readonly List<Text> qualityLabels = new List<Text>();
         private Font font;
         private State state = State.Playing;
 
@@ -192,6 +194,8 @@ namespace Vesper.UI
         {
             if (intensityLabel != null)
                 intensityLabel.text = $"Интенсивность платформы: {PlatformSettings.Intensity * 100f:0}%";
+            foreach (var label in qualityLabels)
+                label.text = GraphicsQuality.Label;
         }
 
         private void BuildUi()
@@ -218,11 +222,12 @@ namespace Vesper.UI
 
             safetyPage = Page(go.transform, "Safety");
             Label(safetyPage.transform, "ВНИМАНИЕ", new Vector2(0f, 230f), 52, FontStyle.Bold, new Color(0.9f, 0.3f, 0.2f));
-            Label(safetyPage.transform, "Пристегнитесь.\nУбедитесь, что платформа включена,\nа вокруг неё нет людей и предметов.", new Vector2(0f, 110f), 32, FontStyle.Normal, Color.white, 140f);
-            intensityLabel = Label(safetyPage.transform, "", new Vector2(0f, -20f), 30, FontStyle.Normal, new Color(0.85f, 0.85f, 0.8f));
-            Button(safetyPage.transform, "−", new Vector2(-190f, -100f), new Vector2(120f, 80f), () => ChangeIntensity(-PlatformSettings.Step));
-            Button(safetyPage.transform, "+", new Vector2(190f, -100f), new Vector2(120f, 80f), () => ChangeIntensity(PlatformSettings.Step));
-            Button(safetyPage.transform, "Я пристёгнут, платформа включена", new Vector2(0f, -220f), new Vector2(640f, 90f), ConfirmSafety);
+            Label(safetyPage.transform, "Пристегнитесь.\nУбедитесь, что платформа включена,\nа вокруг неё нет людей и предметов.", new Vector2(0f, 130f), 32, FontStyle.Normal, Color.white, 140f);
+            intensityLabel = Label(safetyPage.transform, "", new Vector2(0f, 20f), 30, FontStyle.Normal, new Color(0.85f, 0.85f, 0.8f));
+            Button(safetyPage.transform, "−", new Vector2(-190f, -70f), new Vector2(120f, 70f), () => ChangeIntensity(-PlatformSettings.Step));
+            Button(safetyPage.transform, "+", new Vector2(190f, -70f), new Vector2(120f, 70f), () => ChangeIntensity(PlatformSettings.Step));
+            QualityButton(safetyPage.transform, new Vector2(0f, -170f));
+            Button(safetyPage.transform, "Я пристёгнут, платформа включена", new Vector2(0f, -262f), new Vector2(640f, 80f), ConfirmSafety);
 
             menuPage = Page(go.transform, "Menu");
             Label(menuPage.transform, "VESPER", new Vector2(0f, 200f), 96, FontStyle.Bold, new Color(0.6f, 0.05f, 0.05f));
@@ -231,9 +236,20 @@ namespace Vesper.UI
 
             pausePage = Page(go.transform, "Pause");
             Label(pausePage.transform, "Пауза", new Vector2(0f, 220f), 64, FontStyle.Bold, Color.white);
-            Button(pausePage.transform, "Продолжить", new Vector2(0f, 70f), new Vector2(420f, 95f), Resume);
-            Button(pausePage.transform, "Перезапуск", new Vector2(0f, -50f), new Vector2(420f, 95f), Restart);
-            Button(pausePage.transform, "Выход", new Vector2(0f, -170f), new Vector2(420f, 95f), Quit);
+            Button(pausePage.transform, "Продолжить", new Vector2(0f, 110f), new Vector2(420f, 85f), Resume);
+            Button(pausePage.transform, "Перезапуск", new Vector2(0f, 10f), new Vector2(420f, 85f), Restart);
+            QualityButton(pausePage.transform, new Vector2(0f, -90f));
+            Button(pausePage.transform, "Выход", new Vector2(0f, -190f), new Vector2(420f, 85f), Quit);
+        }
+
+        private void QualityButton(Transform parent, Vector2 position)
+        {
+            Button(parent, GraphicsQuality.Label, position, new Vector2(560f, 70f), () =>
+            {
+                GraphicsQuality.Low = !GraphicsQuality.Low;
+                RefreshIntensity();
+            });
+            qualityLabels.Add(parent.Find("Button_" + GraphicsQuality.Label).GetComponentInChildren<Text>());
         }
 
         private GameObject Page(Transform parent, string name)

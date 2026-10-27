@@ -74,6 +74,7 @@ namespace Vesper.EditorSetup
                 gameplay.AddComponent<Vesper.Combat.HitVignette>();
                 gameplay.AddComponent<Vesper.Audio.AudioManager>();
                 gameplay.AddComponent<Vesper.UI.GameFlow>();
+                gameplay.AddComponent<Vesper.Visuals.GlitchLook>();
                 var mutants = GrayboxKit.Group(t, "Mutants");
                 var spawner = mutants.AddComponent<Vesper.Enemies.MutantSpawner>();
                 spawner.Setup(Vesper.EditorEnemies.MutantPrefabBuilder.Build(), layout, mover);

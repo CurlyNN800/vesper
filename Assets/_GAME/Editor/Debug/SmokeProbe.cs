@@ -119,6 +119,36 @@ namespace Vesper.EditorDebug
                 return SceneManager.GetSceneByName(layout.GetSceneName(index)).isLoaded;
             }
 
+            public void Shot(string name, Vector3 position, Vector3 forward)
+            {
+                var folder = System.Environment.GetEnvironmentVariable("VESPER_SHOTS");
+                if (string.IsNullOrEmpty(folder))
+                    return;
+                System.IO.Directory.CreateDirectory(folder);
+                var go = new GameObject("ShotCamera");
+                var camera = go.AddComponent<Camera>();
+                var main = Camera.main;
+                if (main != null)
+                    camera.CopyFrom(main);
+                camera.stereoTargetEye = StereoTargetEyeMask.None;
+                go.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward, Vector3.up));
+                var data = go.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>() ?? go.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+                data.renderPostProcessing = true;
+                var rt = new RenderTexture(960, 540, 24);
+                camera.targetTexture = rt;
+                camera.Render();
+                RenderTexture.active = rt;
+                var tex = new Texture2D(960, 540, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, 960, 540), 0, 0);
+                tex.Apply();
+                RenderTexture.active = null;
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, name + ".png"), tex.EncodeToPNG());
+                UnityEngine.Object.Destroy(tex);
+                camera.targetTexture = null;
+                UnityEngine.Object.Destroy(rt);
+                UnityEngine.Object.Destroy(go);
+            }
+
             public IEnumerator Stop()
             {
                 mover.PlaceAt(mover.GlobalDistance);
@@ -238,6 +268,15 @@ namespace Vesper.EditorDebug
                     c.Check(entered.Contains(e.id), $"Событие {e.id} сработало");
                     if (e.kind == TrackEventKind.Loop && loop != null)
                     {
+                        var glitch = 0f;
+                        var loopEnd = Time.realtimeSinceStartup + 120f;
+                        while (!loop.Released && Time.realtimeSinceStartup < loopEnd)
+                        {
+                            glitch = Mathf.Max(glitch, Vesper.Visuals.GlitchLook.Weight);
+                            yield return null;
+                        }
+
+                        c.Check(glitch > 0.3f, $"Глитч-пост (хроматика/искажение) в петле: {glitch:0.00}");
                         yield return c.WaitFor(() => loop.Released, 120f);
                         c.Check(loop.Released, $"Петля отпустила после {loop.Iteration} повторов");
                         yield return c.Wait(1f);
@@ -250,6 +289,7 @@ namespace Vesper.EditorDebug
                     god.Invulnerable = false;
 
                 yield return Dismount(c);
+                yield return Frames(c);
                 yield return Notes(c);
                 yield return Mutants(c);
                 yield return Flow(c);
@@ -257,6 +297,44 @@ namespace Vesper.EditorDebug
 
                 foreach (var step in Extra)
                     yield return step(c);
+            }
+
+            private static IEnumerator Frames(SmokeContext c)
+            {
+                foreach (var scene in new[] { "Forest", "Metro", "Base" })
+                {
+                    var probe = 0f;
+                    var target = scene == "Metro" ? c.director.List.Find(TrackEventKind.DarkHour) : c.director.List.events.Find(e => e.scene == scene && !e.manual);
+                    if (target == null)
+                        continue;
+                    yield return c.Ride(target.distance + 2f, 6f);
+                    yield return c.Wait(1.5f);
+                    var root = SceneManager.GetSceneByName(scene).GetRootGameObjects();
+                    var extra = System.Array.Exists(root, r => r.name == "Detail_Extra");
+                    foreach (var low in new[] { false, true })
+                    {
+                        Vesper.Visuals.GraphicsQuality.Low = low;
+                        yield return c.Wait(0.5f);
+                        var frames = 0;
+                        var start = Time.realtimeSinceStartup;
+                        while (Time.realtimeSinceStartup - start < 2f)
+                        {
+                            frames++;
+                            yield return null;
+                        }
+
+                        probe = (Time.realtimeSinceStartup - start) / frames * 1000f;
+                        c.log.Append($"  · {scene} ({(low ? "низкое" : "высокое")}): {probe:0.0} мс/кадр, Detail_Extra {(extra ? "есть" : "нет")}\n");
+                    }
+
+                    Vesper.Visuals.GraphicsQuality.Low = false;
+                    yield return c.Wait(0.3f);
+                    var eye = Camera.main.transform;
+                    c.Shot($"view_{scene}", eye.position, eye.forward);
+                    c.Check(extra, $"{scene}: слой Detail_Extra загружен");
+                }
+
+                c.mover.SetTargetSpeed(0f);
             }
 
             private static IEnumerator Notes(SmokeContext c)
@@ -316,6 +394,13 @@ namespace Vesper.EditorDebug
                 spawner.DespawnAll();
                 var mutant = hotkeys.SpawnMutantAhead();
                 c.Check(mutant != null, "Мутант заспавнен впереди");
+                yield return c.Wait(0.3f);
+                if (mutant != null)
+                {
+                    var mp = mutant.transform.position;
+                    var view = mp + mutant.transform.forward * 3.2f + mutant.transform.right * 1.2f + Vector3.up * 1.6f;
+                    c.Shot("mutant", view, mp + Vector3.up * 1f - view);
+                }
                 yield return c.Wait(2.5f);
                 c.Check(mutant.Current == Vesper.Enemies.Mutant.State.Idle, $"Мутант ждёт в засаде ({mutant.Current})");
                 var hits = 0;
@@ -403,6 +488,15 @@ namespace Vesper.EditorDebug
                 c.Check(dismount != null && !dismount.LeashEnabled, "Поводок снят");
                 c.Check(Cutscenes.TitleCard.Visible == false, "Титр не показан до передатчика");
                 c.Check(dismount != null && dismount.TryDismount(), "Сход у буфера");
+                var walk = UnityEngine.Object.FindFirstObjectByType<Unity.XR.CoreUtils.XROrigin>();
+                var w = GameObject.Find("Walkable");
+                if (w != null)
+                {
+                    var t = w.transform;
+                    c.Shot("bunker_corridor", t.TransformPoint(new Vector3(9.3f, Vesper.Graybox.BaseGraybox.InnerFloor + 1.6f, 21.2f)), t.TransformDirection(new Vector3(0f, -0.25f, 1f)));
+                    c.Shot("bunker_infirmary", t.TransformPoint(new Vector3(9.3f, Vesper.Graybox.BaseGraybox.InnerFloor + 1.6f, 29.5f)), t.TransformDirection(new Vector3(1f, -0.3f, 0.3f)));
+                }
+
                 var transmitter = Vesper.Finale.Transmitter.Current;
                 c.Check(transmitter != null && transmitter.RadioSlot != null, "Передатчик и место под рацию в сцене");
                 if (transmitter == null)

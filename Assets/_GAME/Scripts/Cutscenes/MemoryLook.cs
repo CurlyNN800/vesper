@@ -40,6 +40,8 @@ namespace Vesper.Cutscenes
             var vignette = profile.Add<Vignette>(true);
             vignette.intensity.Override(0.5f);
             vignette.color.Override(Color.black);
+            var lens = profile.Add<LensDistortion>(true);
+            lens.intensity.Override(-0.2f);
             var chroma = profile.Add<ChromaticAberration>(true);
             chroma.intensity.Override(0.6f);
             volume = gameObject.AddComponent<Volume>();
