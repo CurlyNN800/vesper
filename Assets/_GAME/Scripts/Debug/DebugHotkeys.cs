@@ -4,7 +4,9 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Vesper.Combat;
 using Vesper.Enemies;
+using Vesper.Events;
 using Vesper.Finale;
+using Vesper.Level;
 using Vesper.Notes;
 
 namespace Vesper.Debugging
@@ -21,6 +23,8 @@ namespace Vesper.Debugging
         [SerializeField] private Key toggleHintKey = Key.F12;
         [SerializeField] private bool showHint = true;
         [SerializeField, Min(0.5f)] private float noteSearchRadius = 3f;
+        [Tooltip("Длительность, которую заглушка глухого часа передаёт в DarkHourEvents.Started, с")]
+        [SerializeField, Min(0f)] private float darkHourStubSeconds = 60f;
 
         private static readonly List<Binding> Extra = new List<Binding>();
         private readonly List<Binding> bindings = new List<Binding>();
@@ -61,6 +65,11 @@ namespace Vesper.Debugging
             bindings.Add(new Binding { key = Key.F4, label = "удар по игроку (PlayerHit)", action = () => PlayerHealth.Instance?.DebugHit(25f) });
             bindings.Add(new Binding { key = Key.F8, label = "мутант впереди у путей", action = () => SpawnMutantAhead() });
             bindings.Add(new Binding { key = Key.F9, label = "бессмертие вкл/выкл", action = ToggleGodMode });
+            bindings.Add(new Binding { key = Key.F11, label = "прыжок к глухому часу (DarkHour)", action = JumpToDarkHour });
+            bindings.Add(new Binding { key = Key.Insert, label = "рычаг: толчок (ITrackDrive.Push)", action = PushLever });
+            bindings.Add(new Binding { key = Key.Delete, label = "тормоз вкл/выкл (ITrackDrive.SetBrake)", action = ToggleBrake });
+            bindings.Add(new Binding { key = Key.NumpadMinus, label = "глухой час: старт/стоп событий (без таймера)", action = ToggleDarkHourStub });
+            bindings.Add(new Binding { key = Key.NumpadPlus, label = "рация: в слот передатчика / вынуть", action = ToggleRadioDock });
         }
 
         private void OnDestroy()
@@ -176,7 +185,61 @@ namespace Vesper.Debugging
             }
 
             if (!transmitter.Activate())
-                Say("Передатчик уже включён");
+                Say(transmitter.Activated ? "Передатчик уже включён" : "Передатчику нужна рация в слоте");
+        }
+
+        public void ToggleRadioDock()
+        {
+            var transmitter = Transmitter.Current;
+            if (transmitter == null)
+            {
+                Say("Передатчик не найден: база ещё не загружена");
+                return;
+            }
+
+            transmitter.SetRadioDocked(!transmitter.RadioDocked);
+            Say(transmitter.RadioDocked ? "Рация в слоте передатчика" : "Рация вынута из слота");
+        }
+
+        private static ITrackDrive Drive()
+        {
+            var drive = EventDirector.Instance != null ? EventDirector.Instance.Progress as ITrackDrive : null;
+            if (drive == null)
+                Say("Дрезина не реализует ITrackDrive");
+            return drive;
+        }
+
+        public void PushLever() => Drive()?.Push(1f);
+
+        public void ToggleBrake()
+        {
+            var drive = Drive();
+            if (drive == null)
+                return;
+            drive.SetBrake(drive.BrakeAmount > 0f ? 0f : 1f);
+            Say(drive.BrakeAmount > 0f ? "Тормоз зажат" : "Тормоз отпущен");
+        }
+
+        public void JumpToDarkHour()
+        {
+            var director = EventDirector.Instance;
+            var target = director != null && director.List != null ? director.List.Find(TrackEventKind.DarkHour) : null;
+            if (target == null)
+            {
+                Say("События DarkHour нет");
+                return;
+            }
+
+            director.JumpTo(target);
+        }
+
+        public void ToggleDarkHourStub()
+        {
+            if (DarkHourEvents.Active)
+                DarkHourEvents.RaiseEnded();
+            else
+                DarkHourEvents.RaiseStarted(darkHourStubSeconds);
+            Say(DarkHourEvents.Active ? $"Глухой час: Started({darkHourStubSeconds:0} с), тиков нет" : "Глухой час: Ended");
         }
 
         private void OnGUI()

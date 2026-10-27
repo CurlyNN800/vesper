@@ -14,6 +14,8 @@ namespace Vesper.Platform
         }
 
         [SerializeField] private MonoBehaviour outputBehaviour;
+        [Tooltip("Слать наклон в выход самому. Выключите, когда наклон собирает слой событий: он читает Offset и прибавляет к своему")]
+        [SerializeField] private bool driveOutput = true;
 
         [Header("Ручное управление")]
         [SerializeField, Min(0f)] private float manualSpeed = 20f;
@@ -54,7 +56,20 @@ namespace Vesper.Platform
         private float nextShakeTime;
         private Vector2 shakeOffset;
         private bool dirty;
+        private Vector2 offset;
         private GUIStyle hintStyle;
+
+        public Vector2 Offset => offset;
+
+        public bool DriveOutput
+        {
+            get => driveOutput;
+            set
+            {
+                driveOutput = value;
+                dirty = true;
+            }
+        }
 
         private void OnValidate()
         {
@@ -85,13 +100,12 @@ namespace Vesper.Platform
                 HandleKeys(keyboard, dt);
 
             bool presetActive = preset != Preset.None;
-            Vector2 offset = EvaluatePreset(dt);
+            Vector2 presetOffset = EvaluatePreset(dt);
+            offset = new Vector2(manualPitch + presetOffset.x, manualRoll + presetOffset.y);
 
-            if (presetActive || dirty)
-            {
-                output.SetTargetTilt(manualPitch + offset.x, manualRoll + offset.y);
-                dirty = false;
-            }
+            if (driveOutput && (presetActive || dirty))
+                output.SetTargetTilt(offset.x, offset.y);
+            dirty = false;
         }
 
         private void HandleKeys(Keyboard keyboard, float dt)

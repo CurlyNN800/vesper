@@ -15,6 +15,8 @@ namespace Vesper.Finale
         [SerializeField] private Renderer lamp;
         [Tooltip("Место под рацию: сюда ставится/привязывается рация игрока")]
         [SerializeField] private Transform radioSlot;
+        [Tooltip("Включать только когда рация стоит в слоте (SetRadioDocked)")]
+        [SerializeField] private bool requireRadio;
 
         [Header("Игрок рядом")]
         [SerializeField, Min(0.5f)] private float nearRadius = 2.4f;
@@ -29,6 +31,7 @@ namespace Vesper.Finale
         private MaterialPropertyBlock block;
         private bool near;
         private bool activated;
+        private bool radioDocked;
         private float leverAngle;
 
         public static Transmitter Current => All.Count > 0 ? All[0] : null;
@@ -36,6 +39,12 @@ namespace Vesper.Finale
         public Transform RadioSlot => radioSlot;
         public bool PlayerNear => near;
         public bool Activated => activated;
+        public bool RadioDocked => radioDocked;
+        public bool RequireRadio
+        {
+            get => requireRadio;
+            set => requireRadio = value;
+        }
         public Transform Lever => lever != null ? lever.transform : transform;
 
         public void Setup(XRSimpleInteractable leverInteractable, Transform pivot, Renderer lampRenderer, Transform slot)
@@ -82,10 +91,28 @@ namespace Vesper.Finale
 
         private void OnLeverActivated(ActivateEventArgs args) => Activate();
 
+        public void SetRadioDocked(bool docked)
+        {
+            if (radioDocked == docked)
+                return;
+            radioDocked = docked;
+            Debug.Log(docked ? "[Transmitter] Рация в слоте" : "[Transmitter] Рация вынута", this);
+            if (docked)
+                FinaleEvents.RaiseRadioDocked(this);
+            else
+                FinaleEvents.RaiseRadioUndocked(this);
+        }
+
         public bool Activate()
         {
             if (activated)
                 return false;
+            if (requireRadio && !radioDocked)
+            {
+                Debug.Log("[Transmitter] Без рации в слоте не включается", this);
+                return false;
+            }
+
             activated = true;
             Debug.Log("[Transmitter] «Веспер» включён", this);
             FinaleEvents.RaiseActivated(this);

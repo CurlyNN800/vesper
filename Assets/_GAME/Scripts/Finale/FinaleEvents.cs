@@ -9,6 +9,8 @@ namespace Vesper.Finale
         public static event Action<Transmitter> PlayerNearTransmitter;
         public static event Action<Transmitter> PlayerLeftTransmitter;
         public static event Action<Transmitter> TransmitterActivated;
+        public static event Action<Transmitter> RadioDocked;
+        public static event Action<Transmitter> RadioUndocked;
         public static event Action FinaleStarted;
         public static event Action FinaleEnded;
 
@@ -29,6 +31,10 @@ namespace Vesper.Finale
         internal static void RaisePlayerLeft(Transmitter transmitter) => PlayerLeftTransmitter?.Invoke(transmitter);
 
         internal static void RaiseActivated(Transmitter transmitter) => TransmitterActivated?.Invoke(transmitter);
+
+        internal static void RaiseRadioDocked(Transmitter transmitter) => RadioDocked?.Invoke(transmitter);
+
+        internal static void RaiseRadioUndocked(Transmitter transmitter) => RadioUndocked?.Invoke(transmitter);
 
         internal static void RaiseStarted()
         {
@@ -55,6 +61,8 @@ namespace Vesper.Finale
             PlayerNearTransmitter = null;
             PlayerLeftTransmitter = null;
             TransmitterActivated = null;
+            RadioDocked = null;
+            RadioUndocked = null;
             FinaleStarted = null;
             FinaleEnded = null;
         }

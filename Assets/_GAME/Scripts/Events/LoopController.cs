@@ -102,6 +102,8 @@ namespace Vesper.Events
         private GameObject ghost;
         private GUIStyle hintStyle;
 
+        public static LoopController Instance { get; private set; }
+
         public static event Action<string, Vector3> SoundCue;
         public event Action<int> LoopIteration;
         public event Action LoopEntered;
@@ -113,6 +115,14 @@ namespace Vesper.Events
         public bool Released => released;
 
         public void Setup(LevelLayout trackLayout) => layout = trackLayout;
+
+        private void Awake() => Instance = this;
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+                Instance = null;
+        }
 
         private void Start()
         {

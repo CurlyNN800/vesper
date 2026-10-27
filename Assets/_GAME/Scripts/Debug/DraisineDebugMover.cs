@@ -7,7 +7,7 @@ using Vesper.Level;
 
 namespace Vesper.Debugging
 {
-    public class DraisineDebugMover : MonoBehaviour, ITrackProgress, ITrackSpeedLimit, ITrackTeleport, ITrackSurface
+    public class DraisineDebugMover : MonoBehaviour, ITrackProgress, ITrackSpeedLimit, ITrackTeleport, ITrackSurface, ITrackDrive
     {
         [Header("Путь")]
         [SerializeField] private LevelLayout layout;
@@ -19,6 +19,8 @@ namespace Vesper.Debugging
         [SerializeField, Min(0.1f)] private float speedStep = 1f;
         [SerializeField, Min(0.1f)] private float acceleration = 1.5f;
         [SerializeField, Min(0.1f)] private float brakeDeceleration = 4f;
+        [Tooltip("Заглушка рычага: на сколько м/с поднимает цель скорости один толчок силы 1")]
+        [SerializeField, Min(0f)] private float pushSpeed = 1f;
 
         [Header("Клавиши")]
         [SerializeField] private Key fasterKey = Key.PageUp;
@@ -40,6 +42,8 @@ namespace Vesper.Debugging
         private float speed;
         private float targetSpeed;
         private bool braking;
+        private float brakeAmount;
+        private float brake;
         private bool launched;
         private float nextLookupTime;
         private GUIStyle hintStyle;
@@ -61,6 +65,19 @@ namespace Vesper.Debugging
         public float LocalRoll => tilt.roll;
 
         public TrackTilt SampleTrack(float globalDistance) => layout != null ? layout.SampleTrack(globalDistance) : default;
+
+        public float BrakeAmount => brakeAmount;
+
+        public void Push(float impulse)
+        {
+            if (impulse <= 0f)
+                return;
+            launched = true;
+            targetSpeed = Mathf.Clamp(targetSpeed + impulse * pushSpeed, 0f, maxSpeed);
+            DrivingEvents.RaiseLeverPushed(impulse);
+        }
+
+        public void SetBrake(float amount) => brakeAmount = Mathf.Clamp01(amount);
 
         public float SpeedLimit
         {
@@ -143,11 +160,12 @@ namespace Vesper.Debugging
             {
                 targetSpeed = 0f;
                 braking = true;
+                brake = 1f;
             }
 
             var limit = SpeedLimit;
             var wanted = Mathf.Min(targetSpeed, limit);
-            var rate = braking || speed > limit ? brakeDeceleration : acceleration;
+            var rate = braking ? brakeDeceleration * Mathf.Max(brake, 0.1f) : speed > limit ? brakeDeceleration : acceleration;
             speed = Mathf.MoveTowards(speed, wanted, rate * Time.deltaTime);
             distance += speed * Time.deltaTime;
 
@@ -164,17 +182,16 @@ namespace Vesper.Debugging
         private void ReadInput()
         {
             var keyboard = Keyboard.current;
-            if (keyboard == null)
-                return;
-
             if (WasPressed(keyboard, fasterKey))
                 targetSpeed = Mathf.Min(maxSpeed, targetSpeed + speedStep);
             if (WasPressed(keyboard, slowerKey))
                 targetSpeed = Mathf.Max(0f, targetSpeed - speedStep);
 
-            braking = IsPressed(keyboard, brakeKey);
+            brake = Mathf.Max(IsPressed(keyboard, brakeKey) ? 1f : 0f, brakeAmount);
+            braking = brake > 0f;
             if (braking)
                 targetSpeed = 0f;
+            DrivingEvents.RaiseBrakeChanged(brake);
         }
 
         private void ApplyPose()
@@ -292,7 +309,7 @@ namespace Vesper.Debugging
             var segment = layout.GetSegment(index);
             var source = tracks[index] != null ? "сплайн" : "LevelLayout";
             var limitText = limits.Count > 0 ? $" ≤{SpeedLimit:0.#}" : "";
-            var text = $"Дрезина: {speed:0.0} м/с (цель {targetSpeed:0}{limitText}){(braking ? "  ТОРМОЗ" : "")}\n" +
+            var text = $"Дрезина: {speed:0.0} м/с (цель {targetSpeed:0}{limitText}){(braking ? brake < 1f ? $"  ТОРМОЗ {brake:P0}" : "  ТОРМОЗ" : "")}\n" +
                        $"{segment.trackName}: {local:0} / {segment.length:0} м ({source})\n" +
                        $"Всего: {distance:0} / {layout.TotalLength:0} м\n" +
                        $"{fasterKey} / {slowerKey} — скорость, {brakeKey} — тормоз\n" +
@@ -338,8 +355,8 @@ namespace Vesper.Debugging
             return string.IsNullOrEmpty(message) ? status : $"{status}\n{message}";
         }
 
-        private static bool IsPressed(Keyboard keyboard, Key key) => key != Key.None && keyboard[key].isPressed;
+        private static bool IsPressed(Keyboard keyboard, Key key) => keyboard != null && key != Key.None && keyboard[key].isPressed;
 
-        private static bool WasPressed(Keyboard keyboard, Key key) => key != Key.None && keyboard[key].wasPressedThisFrame;
+        private static bool WasPressed(Keyboard keyboard, Key key) => keyboard != null && key != Key.None && keyboard[key].wasPressedThisFrame;
     }
 }
