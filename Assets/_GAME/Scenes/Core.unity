@@ -1191,65 +1191,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 387751315}
   m_Mesh: {fileID: 10206, guid: 0000000000000000e000000000000000, type: 0}
---- !u!1 &443473989
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 443473991}
-  - component: {fileID: 443473990}
-  m_Layer: 0
-  m_Name: Atmosphere
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &443473990
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 443473989}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d98190d3d1ab5174ebe3e5e0b5de4500, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Atmosphere.TimeOfDayController
-  dusk: {fileID: 11400000, guid: 4df3492989a855944ace1571f9dd34de, type: 2}
-  night: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
-  deadHour: {fileID: 11400000, guid: 8a46006602ded1b4f88a183c0fad2407, type: 2}
-  startPreset: {fileID: 11400000, guid: 4df3492989a855944ace1571f9dd34de, type: 2}
-  skyMaterial: {fileID: 2100000, guid: b2b34267391374c4a99ed363425ed101, type: 2}
-  reflection: {fileID: 8900000, guid: 714a809647e75b344b9fc2163460d142, type: 2}
-  blendSeconds: 6
-  followLocationPresets: 1
-  blinkFadeOut: 0.4
-  blinkHold: 0.3
-  blinkFadeIn: 0.8
-  duskKey: 98
-  nightKey: 99
-  deadHourKey: 100
-  showHint: 1
---- !u!4 &443473991
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 443473989}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &445317942
 GameObject:
   m_ObjectHideFlags: 0
@@ -3432,6 +3373,65 @@ MonoBehaviour:
   showOverlay: 1
   overlayPosition: {x: 10, y: 10}
   overlayScale: 1
+--- !u!1 &1423461553
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1423461555}
+  - component: {fileID: 1423461554}
+  m_Layer: 0
+  m_Name: Atmosphere
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1423461554
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1423461553}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d98190d3d1ab5174ebe3e5e0b5de4500, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Atmosphere.TimeOfDayController
+  dusk: {fileID: 11400000, guid: 4df3492989a855944ace1571f9dd34de, type: 2}
+  night: {fileID: 11400000, guid: 0098665ada961fc4898ae1eea8edd01d, type: 2}
+  deadHour: {fileID: 11400000, guid: 8a46006602ded1b4f88a183c0fad2407, type: 2}
+  startPreset: {fileID: 11400000, guid: 4df3492989a855944ace1571f9dd34de, type: 2}
+  skyMaterial: {fileID: 2100000, guid: b2b34267391374c4a99ed363425ed101, type: 2}
+  reflection: {fileID: 8900000, guid: 714a809647e75b344b9fc2163460d142, type: 2}
+  blendSeconds: 6
+  followLocationPresets: 1
+  blinkFadeOut: 0.4
+  blinkHold: 0.3
+  blinkFadeIn: 0.8
+  duskKey: 98
+  nightKey: 99
+  deadHourKey: 100
+  showHint: 1
+--- !u!4 &1423461555
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1423461553}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1483453663
 GameObject:
   m_ObjectHideFlags: 0
@@ -4377,14 +4377,15 @@ MonoBehaviour:
   layout: {fileID: 11400000, guid: 4abb37c9731525141a3cdebecd692343, type: 2}
   repeats: 3
   wrapMargin: 0.6
-  blinkOnLastWrap: 1
   fogPerPass:
-  - 1.25
-  - 1.4
-  - 1.7
-  - 2.1
+  - 1.2
+  - 1.3
+  - 1.45
+  - 1.6
   fogResponse: 0.35
-  stutterRewind: 1.2
+  sickLight: {r: 0.55, g: 1, b: 0.62, a: 1}
+  dreadLight: {r: 1, g: 0.32, b: 0.26, a: 1}
+  ghostDistance: 15
   showHint: 1
 --- !u!114 &1996777966
 MonoBehaviour:
@@ -4500,4 +4501,4 @@ SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 1967682830}
-  - {fileID: 443473991}
+  - {fileID: 1423461555}

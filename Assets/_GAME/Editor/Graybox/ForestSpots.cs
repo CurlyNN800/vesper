@@ -46,7 +46,7 @@ namespace Vesper.Graybox
             const float top = 2.5f;
 
             GrayboxKit.BoxMinMax(hut, "Floor", new Vector3(-hx, -0.3f, -hz), new Vector3(hx, floor, hz), GrayMat.Wood);
-            GrayboxKit.WallAlongZ(hut, "Wall_Track", -hx, -hx + wall, -hz, hz, floor, top, GrayMat.Wood, new Vector3(0f, 1f, 2f));
+            GrayboxKit.WallAlongZ(hut, "Wall_Track", -hx, -hx + wall, -hz, hz, floor, top, GrayMat.Wood, new Vector3(0f, 1f, 2.1f));
             GrayboxKit.BoxMinMax(hut, "Wall_Back_Low", new Vector3(hx - wall, floor, -hz), new Vector3(hx, 1f, hz), GrayMat.Wood);
             GrayboxKit.BoxMinMax(hut, "Wall_Back_High", new Vector3(hx - wall, 1.8f, -hz), new Vector3(hx, top, hz), GrayMat.Wood);
             GrayboxKit.BoxMinMax(hut, "Wall_Back_A", new Vector3(hx - wall, 1f, -hz), new Vector3(hx, 1.8f, -0.5f), GrayMat.Wood);
@@ -56,7 +56,7 @@ namespace Vesper.Graybox
 
             foreach (var side in new[] { -1f, 1f })
                 GrayboxKit.Box(hut, side < 0f ? "Roof_Track" : "Roof_Back", new Vector3(side * 1.18f, 2.98f, 0f), new Vector3(2.75f, 0.12f, hz * 2f + 0.7f),
-                    GrayMat.Wood, true, Quaternion.Euler(0f, 0f, -side * 25f));
+                    GrayMat.Wood, false, Quaternion.Euler(0f, 0f, -side * 25f));
             GrayboxKit.BoxMinMax(hut, "Gable_North", new Vector3(-hx, top, hz - wall), new Vector3(hx, 3.45f, hz), GrayMat.Wood, false);
             GrayboxKit.BoxMinMax(hut, "Gable_South", new Vector3(-hx, top, -hz), new Vector3(hx, 3.45f, -hz + wall), GrayMat.Wood, false);
 
@@ -145,8 +145,8 @@ namespace Vesper.Graybox
             GrayboxKit.BoxMinMax(booth, "Wall_Track_Pier", new Vector3(h - wall, 1.05f, -0.15f), new Vector3(h, 1.95f, 0.15f), GrayMat.Concrete);
             GrayboxKit.BoxMinMax(booth, "Wall_Back", new Vector3(-h, 0.2f, -h), new Vector3(-h + wall, top, h), GrayMat.Concrete);
             GrayboxKit.BoxMinMax(booth, "Wall_North", new Vector3(-h, 0.2f, h - wall), new Vector3(h, top, h), GrayMat.Concrete);
-            GrayboxKit.WallAlongX(booth, "Wall_South", -h, -h + wall, -h, h, 0.2f, top, GrayMat.Concrete, new Vector3(-0.3f, 0.85f, 2f));
-            GrayboxKit.Box(booth, "Roof", new Vector3(0f, top + 0.12f, 0f), new Vector3(h * 2f + 0.6f, 0.12f, h * 2f + 0.6f), GrayMat.Metal, true,
+            GrayboxKit.WallAlongX(booth, "Wall_South", -h, -h + wall, -h, h, 0.2f, top, GrayMat.Concrete, new Vector3(-0.3f, 0.9f, 2.1f));
+            GrayboxKit.Box(booth, "Roof", new Vector3(0f, top + 0.12f, 0f), new Vector3(h * 2f + 0.6f, 0.12f, h * 2f + 0.6f), GrayMat.Metal, false,
                 Quaternion.Euler(0f, 0f, 6f));
             GrayboxKit.BoxMinMax(booth, "LeverFrame", new Vector3(0.3f, 0.2f, -0.8f), new Vector3(0.9f, 0.95f, 0.8f), GrayMat.Metal);
             for (var i = 0; i < 4; i++)

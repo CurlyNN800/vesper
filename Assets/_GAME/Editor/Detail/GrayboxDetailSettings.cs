@@ -30,8 +30,8 @@ namespace Vesper.Detail
         [Tooltip("Доля ламп с настоящим Point Light, остальные — только свечение")]
         [Range(0f, 1f)] public float lampLightRatio = 1f;
         [Range(0f, 1f)] public float flickerChance = 0.2f;
-        [Min(1f)] public float lampRange = 10f;
-        [Min(0f)] public float lampIntensity = 4f;
+        [Min(1f)] public float lampRange = 13f;
+        [Min(0f)] public float lampIntensity = 6f;
 
         [Header("Атмосфера: пресет по умолчанию")]
         public TimeOfDayPreset corePreset;
@@ -55,11 +55,11 @@ namespace Vesper.Detail
         {
             skyScale = 0f,
             lightScale = 0f,
-            ambientScale = 0.6f,
-            fogColorScale = 0.4f,
-            fogDensityScale = 1.8f,
-            exposureOffset = -0.1f,
-            vignetteOffset = 0.1f,
+            ambientScale = 1f,
+            fogColorScale = 0.55f,
+            fogDensityScale = 1.4f,
+            exposureOffset = 0.2f,
+            vignetteOffset = 0.05f,
             groundFogScale = 0f
         };
         public LocationTuning baseTuning = new LocationTuning

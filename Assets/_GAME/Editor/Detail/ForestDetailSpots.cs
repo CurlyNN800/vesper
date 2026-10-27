@@ -397,8 +397,8 @@ namespace Vesper.Detail
             const float hz = HutHalfLength;
 
             foreach (var z in new[] { -0.5f, 0.5f })
-                mesh.Box(DetailMat.DeadWood, P(-hx - 0.02f, 1.15f, z), rotation, new Vector3(0.06f, 2.05f, 0.1f));
-            mesh.Box(DetailMat.DeadWood, P(-hx - 0.02f, 2.18f, 0f), rotation, new Vector3(0.06f, 0.1f, 1.15f));
+                mesh.Box(DetailMat.DeadWood, P(-hx - 0.02f, 1.2f, z), rotation, new Vector3(0.06f, 2.15f, 0.1f));
+            mesh.Box(DetailMat.DeadWood, P(-hx - 0.02f, 2.3f, 0f), rotation, new Vector3(0.06f, 0.1f, 1.15f));
             mesh.Box(DetailMat.Wood, P(-hx - 0.35f, 1.05f, -0.35f), rotation * Quaternion.Euler(0f, -70f, 0f), new Vector3(0.05f, 1.95f, 0.95f));
             foreach (var z in new[] { -0.55f, 0.55f })
                 mesh.Box(DetailMat.DeadWood, P(hx + 0.02f, 1.4f, z), rotation, new Vector3(0.06f, 0.9f, 0.08f));
@@ -408,7 +408,7 @@ namespace Vesper.Detail
 
             for (var y = 0.35f; y < 2.5f; y += 0.28f)
             {
-                if (y > 2.15f)
+                if (y > 2.4f)
                     mesh.Cylinder(DetailMat.Bark, P(-hx - 0.05f, y, -hz - 0.1f), P(-hx - 0.05f, y, hz + 0.1f), 0.14f, 0.13f, 6, false);
                 else
                 {

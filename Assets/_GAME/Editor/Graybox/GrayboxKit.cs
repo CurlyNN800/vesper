@@ -415,7 +415,7 @@ namespace Vesper.Graybox
             for (var i = 0; i < pieces.Count; i++)
             {
                 var p = pieces[i];
-                BoxMinMax(parent, $"{name}_{i}", new Vector3(x0, p.y, p.x), new Vector3(x1, p.w, p.z), mat);
+                BoxMinMax(parent, $"{name}_{i}", new Vector3(x0, p.y, p.x), new Vector3(x1, p.w, p.z), mat, p.y <= y0 + 0.01f);
             }
         }
 
@@ -426,7 +426,7 @@ namespace Vesper.Graybox
             for (var i = 0; i < pieces.Count; i++)
             {
                 var p = pieces[i];
-                BoxMinMax(parent, $"{name}_{i}", new Vector3(p.x, p.y, z0), new Vector3(p.z, p.w, z1), mat);
+                BoxMinMax(parent, $"{name}_{i}", new Vector3(p.x, p.y, z0), new Vector3(p.z, p.w, z1), mat, p.y <= y0 + 0.01f);
             }
         }
 

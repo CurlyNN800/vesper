@@ -200,6 +200,42 @@ namespace Vesper.Glitch
             }));
         }
 
+        public static GlitchHandle Scale(object owner, Transform target, Vector3 multiplier)
+        {
+            if (target == null)
+                return Track(owner, new GlitchHandle(null));
+            var start = target.localScale;
+            target.localScale = Vector3.Scale(start, multiplier);
+            return Track(owner, new GlitchHandle(() =>
+            {
+                if (target != null)
+                    target.localScale = start;
+            }));
+        }
+
+        public static GlitchHandle Spin(object owner, Transform target, Vector3 worldAxis, float degreesPerSecond)
+        {
+            if (target == null)
+                return Track(owner, new GlitchHandle(null));
+            var start = target.rotation;
+            var handle = Track(owner, new GlitchHandle(() =>
+            {
+                if (target != null)
+                    target.rotation = start;
+            }));
+            handle.Attach(EnsureRunner().StartCoroutine(SpinRoutine(target, worldAxis, degreesPerSecond)));
+            return handle;
+        }
+
+        private static IEnumerator SpinRoutine(Transform target, Vector3 axis, float speed)
+        {
+            while (target != null)
+            {
+                target.rotation = Quaternion.AngleAxis(speed * Time.deltaTime, axis) * target.rotation;
+                yield return null;
+            }
+        }
+
         public static GlitchHandle Spawn(object owner, GameObject template, Vector3 position, Quaternion rotation)
         {
             if (template == null)

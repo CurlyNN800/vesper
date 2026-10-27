@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -7,6 +6,7 @@ using Vesper.Atmosphere;
 using Vesper.Enemies;
 using Vesper.Glitch;
 using Vesper.Level;
+using Vesper.Visuals;
 
 namespace Vesper.Events
 {
@@ -23,22 +23,26 @@ namespace Vesper.Events
         private const string Figure = "Glitch_Figure";
 
         private static readonly int BaseMapSt = Shader.PropertyToID("_BaseMap_ST");
+        private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
 
         [SerializeField] private LevelLayout layout;
         [Tooltip("Сколько раз модуль повторяется, прежде чем отпустить")]
         [SerializeField, Min(0)] private int repeats = 3;
         [Tooltip("За сколько метров до конца петли переносить дрезину назад")]
         [SerializeField, Min(0.1f)] private float wrapMargin = 0.6f;
-        [SerializeField] private bool blinkOnLastWrap = true;
 
         [Header("Глюки")]
         [Tooltip("Туман на каждом проходе: [0] — первый проезд, [1] — после первого переноса и т.д. Уже на первом проезде чуть гуще: " +
                  "дальний конец тоннеля (ворота) не должен просматриваться ни до, ни после переноса.")]
-        [SerializeField] private float[] fogPerPass = { 1.25f, 1.4f, 1.7f, 2.1f };
+        [SerializeField] private float[] fogPerPass = { 1.2f, 1.3f, 1.45f, 1.6f };
         [Tooltip("Скорость, с которой туман догоняет нужную густоту, множитель в секунду")]
         [SerializeField, Min(0.01f)] private float fogResponse = 0.35f;
-        [Tooltip("На сколько метров «отматывает» дрезину рывок мира")]
-        [SerializeField, Min(0f)] private float stutterRewind = 1.2f;
+        [Tooltip("Цвет ламп на втором проходе — больной, зеленоватый")]
+        [SerializeField] private Color sickLight = new Color(0.55f, 1f, 0.62f);
+        [Tooltip("Цвет ламп на последнем проходе")]
+        [SerializeField] private Color dreadLight = new Color(1f, 0.32f, 0.26f);
+        [Tooltip("На сколько метров впереди едет двойник дрезины на последнем проходе")]
+        [SerializeField, Min(4f)] private float ghostDistance = 15f;
         [SerializeField] private bool showHint = true;
 
         private sealed class Prop
@@ -48,10 +52,19 @@ namespace Vesper.Events
             public Transform Main => layers.TryGetValue(0, out var t) ? t : null;
         }
 
+        private sealed class Lamp
+        {
+            public Light light;
+            public Renderer glow;
+            public Color color;
+            public float intensity;
+            public Color emission;
+        }
+
         private sealed class LampGroup
         {
             public float phase;
-            public readonly List<(Light light, Renderer glow)> lamps = new List<(Light, Renderer)>();
+            public readonly List<Lamp> lamps = new List<Lamp>();
         }
 
         private readonly struct PassCue
@@ -70,17 +83,23 @@ namespace Vesper.Events
 
         private readonly List<LampGroup> lampGroups = new List<LampGroup>();
         private readonly Dictionary<string, Prop> props = new Dictionary<string, Prop>();
-        private readonly List<GlitchHandle> flickers = new List<GlitchHandle>();
         private readonly List<PassCue> cues = new List<PassCue>();
+        private MaterialPropertyBlock lampBlock;
         private bool[] fired = Array.Empty<bool>();
         private TrackEvent loop;
         private ITrackProgress progress;
         private int iteration;
         private bool released;
-        private bool wrapping;
         private bool collected;
         private float fog = 1f;
-        private GlitchHandle echo;
+        private Color tint = Color.white;
+        private Color tintTarget = Color.white;
+        private float tintSpeed = 0.2f;
+        private float wave;
+        private float waveTarget;
+        private float waveSpeed = 1f;
+        private bool lampsDirty;
+        private GameObject ghost;
         private GUIStyle hintStyle;
 
         public static event Action<string, Vector3> SoundCue;
@@ -126,7 +145,6 @@ namespace Vesper.Events
             loop = e;
             iteration = 0;
             released = repeats == 0;
-            wrapping = false;
             collected = false;
             fired = new bool[cues.Count];
             TryCollect();
@@ -136,7 +154,7 @@ namespace Vesper.Events
 
         private void Exit(TrackEvent e)
         {
-            if (loop == null || wrapping || !released || progress.GlobalDistance < loop.End)
+            if (loop == null || !released || progress.GlobalDistance < loop.End)
                 return;
             Release();
         }
@@ -151,6 +169,7 @@ namespace Vesper.Events
 
             if (!collected)
                 TryCollect();
+            UpdateLamps();
 
             var d = progress.GlobalDistance;
             if (d < ZoneStart - 30f || d > ZoneEnd + 30f)
@@ -160,9 +179,6 @@ namespace Vesper.Events
             }
 
             BlendFog(fogPerPass.Length > 0 ? fogPerPass[Mathf.Clamp(iteration, 0, fogPerPass.Length - 1)] : 1f);
-            if (wrapping)
-                return;
-
             if (released)
             {
                 if (d >= loop.End)
@@ -188,30 +204,20 @@ namespace Vesper.Events
             AtmosphereApplier.SetFogMultiplier(this, fog);
         }
 
+        private void LateUpdate()
+        {
+            if (ghost == null || loop == null)
+                return;
+            var pose = layout.EvaluateGlobal(progress.GlobalDistance + ghostDistance);
+            ghost.transform.SetPositionAndRotation(pose.position, pose.Rotation);
+        }
+
         private void BeginWrap()
         {
             iteration++;
             if (iteration >= repeats)
                 released = true;
-
-            var controller = TimeOfDayController.Instance;
-            if (blinkOnLastWrap && released && controller != null)
-            {
-                wrapping = true;
-                controller.Blink(() =>
-                {
-                    if (loop == null)
-                        return;
-                    Wrap();
-                    OnLastPassDark();
-                    wrapping = false;
-                }, 0.12f, 0.15f, 0.5f);
-                return;
-            }
-
             Wrap();
-            if (released)
-                OnLastPassDark();
         }
 
         private void Wrap()
@@ -259,17 +265,17 @@ namespace Vesper.Events
         {
             StopAllCoroutines();
             GlitchKit.RestoreAll(this);
-            flickers.Clear();
-            echo = null;
+            RestoreLamps();
+            DropGhost();
             loop = null;
             iteration = 0;
             released = false;
-            wrapping = false;
             collected = false;
         }
 
         private void TryCollect()
         {
+            RestoreLamps();
             lampGroups.Clear();
             props.Clear();
             var scene = SceneManager.GetSceneByName(loop.scene);
@@ -299,7 +305,11 @@ namespace Vesper.Events
                         lampGroups.Add(group);
                     }
 
-                    group.lamps.Add((light, light.GetComponentInParent<Renderer>()));
+                    var glow = light.GetComponentInParent<Renderer>();
+                    var emission = glow != null && glow.sharedMaterial != null && glow.sharedMaterial.HasProperty(EmissionColor)
+                        ? glow.sharedMaterial.GetColor(EmissionColor)
+                        : Color.black;
+                    group.lamps.Add(new Lamp { light = light, glow = glow, color = light.color, intensity = light.intensity, emission = emission });
                 }
 
                 foreach (var t in root.GetComponentsInChildren<Transform>(true))
@@ -326,48 +336,63 @@ namespace Vesper.Events
         {
             cues.Clear();
 
-            cues.Add(new PassCue(1, 5f, () => StartCoroutine(Stutter(1, 0.14f, 0f, () =>
+            cues.Add(new PassCue(1, 6f, () =>
             {
                 Swap(Bench, Crate);
                 Rotate(Sign, Quaternion.Euler(0f, 0f, 9f));
+                GlitchLook.Pulse(0.35f, 0.8f);
                 Cue("loop_1_hum", Main(Bench));
-            }))));
-            cues.Add(new PassCue(1, 24f, () => StartCoroutine(Die(lampGroups.Count - 1, 1.6f))));
+            }));
+            cues.Add(new PassCue(1, 18f, () => TintLamps(Color.Lerp(Color.white, sickLight, 0.55f), 6f)));
+            cues.Add(new PassCue(1, 30f, () =>
+            {
+                Mirror(Sign);
+                Cue("loop_1_mirror", Main(Sign));
+            }));
 
-            cues.Add(new PassCue(2, 4f, () => StartCoroutine(Stutter(1, 0.18f, 0f, () =>
+            cues.Add(new PassCue(2, 4f, () =>
             {
                 SignRow(1);
                 Visible(Figure, true);
                 Shift(Barrel, -Right * 0.7f, 1.5f);
+                GlitchLook.Pulse(0.45f, 1f);
                 Cue("loop_2_whisper", Main(Figure));
-            }))));
+            }));
+            cues.Add(new PassCue(2, 10f, () =>
+            {
+                TintLamps(sickLight, 5f);
+                Float(Crate, 1.4f, 7f);
+                Cue("loop_2_float", Main(Crate));
+            }));
             cues.Add(new PassCue(2, 16f, () => Echo(16f, 37f)));
-            cues.Add(new PassCue(2, 20f, () => FlickerGroup(0, 3f, 0.85f)));
-            cues.Add(new PassCue(2, 31f, () => StartCoroutine(Stutter(1, 0.1f, stutterRewind, null))));
-            cues.Add(new PassCue(2, 44f, () => StartCoroutine(Die(lampGroups.Count - 2, 1.4f))));
+            cues.Add(new PassCue(2, 22f, () => WaveLamps(0.45f, 1.6f)));
+            cues.Add(new PassCue(2, 34f, () =>
+            {
+                Ceiling(Bench);
+                GlitchLook.Pulse(0.5f, 1.2f);
+                Cue("loop_2_ceiling", Main(Bench));
+            }));
 
             cues.Add(new PassCue(3, 2f, () =>
             {
                 Shift(Figure, -Forward * 36f, 4.5f);
+                TintLamps(dreadLight, 8f);
                 Cue("loop_3_rush", Main(Figure));
             }));
-            cues.Add(new PassCue(3, 22f, () => StartCoroutine(Stutter(2, 0.12f, stutterRewind * 0.8f, null))));
-            cues.Add(new PassCue(3, 40f, () => Cue("loop_3_scream", null)));
-        }
-
-        private void OnLastPassDark()
-        {
-            echo?.Restore();
-            echo = null;
-            foreach (var handle in flickers)
-                handle.Restore();
-            flickers.Clear();
-
-            for (var i = 1; i < lampGroups.Count; i++)
-                GroupOff(i);
-            FlickerGroup(0, 7f, 0.4f);
-            SignRow(2);
-            Cue("loop_3_dark", null);
+            cues.Add(new PassCue(3, 8f, () =>
+            {
+                SpawnGhost();
+                GlitchLook.Pulse(0.6f, 1.5f);
+                Cue("loop_3_double", ghost != null ? ghost.transform : null);
+            }));
+            cues.Add(new PassCue(3, 20f, () => WaveLamps(0.7f, 2.6f)));
+            cues.Add(new PassCue(3, 40f, () =>
+            {
+                SignRow(2);
+                DropGhost();
+                GlitchLook.Pulse(0.8f, 1.6f);
+                Cue("loop_3_scream", null);
+            }));
         }
 
         private void RunCues(float phase)
@@ -466,75 +491,152 @@ namespace Vesper.Events
 
             if (best == null)
                 return;
-            echo = GlitchKit.Spawn(this, best.gameObject, best.position + Forward * (atPhase - bestPhase), best.rotation);
+            GlitchKit.Spawn(this, best.gameObject, best.position + Forward * (atPhase - bestPhase), best.rotation);
             Cue("loop_2_echo", best);
         }
 
-        private IEnumerator Die(int group, float flickerSeconds)
+        private void Mirror(string name)
         {
-            if (group < 0 || group >= lampGroups.Count)
-                yield break;
-            var dying = new List<GlitchHandle>();
-            foreach (var (light, glow) in lampGroups[group].lamps)
-                dying.Add(GlitchKit.Flicker(this, light, glow, flickerSeconds + 1f, 9f, 0.5f));
-            Cue("loop_lamp_dies", lampGroups[group].lamps.Count > 0 ? lampGroups[group].lamps[0].light.transform : null);
-            yield return new WaitForSeconds(flickerSeconds);
-            foreach (var handle in dying)
-                handle.Restore();
-            GroupOff(group);
+            foreach (var t in Copies(name))
+                GlitchKit.Scale(this, t, new Vector3(-1f, 1f, 1f));
         }
 
-        private void GroupOff(int group)
+        private void Float(string name, float height, float seconds)
         {
-            if (group < 0 || group >= lampGroups.Count)
-                return;
-            foreach (var (light, glow) in lampGroups[group].lamps)
-                GlitchKit.LightOff(this, light, glow);
-        }
-
-        private void FlickerGroup(int group, float rate, float onChance)
-        {
-            if (group < 0 || group >= lampGroups.Count)
-                return;
-            foreach (var (light, glow) in lampGroups[group].lamps)
-                flickers.Add(GlitchKit.Flicker(this, light, glow, 0f, rate, onChance));
-        }
-
-        private IEnumerator Stutter(int count, float dark, float rewind, Action whileDark)
-        {
-            for (var i = 0; i < count && loop != null; i++)
+            var axis = (Vector3.up + Right * 0.35f).normalized;
+            foreach (var t in Copies(name))
             {
-                var states = new List<(Light light, Renderer glow, bool lightOn, bool glowOn)>();
-                foreach (var group in lampGroups)
-                {
-                    foreach (var (light, glow) in group.lamps)
-                    {
-                        states.Add((light, glow, light != null && light.enabled, glow != null && glow.enabled));
-                        if (light != null)
-                            light.enabled = false;
-                        if (glow != null)
-                            glow.enabled = false;
-                    }
-                }
-
-                if (i == 0)
-                    whileDark?.Invoke();
-                if (rewind > 0f && !wrapping)
-                    MoveBack(rewind);
-                Cue("loop_stutter", null);
-                yield return new WaitForSeconds(dark);
-
-                foreach (var (light, glow, lightOn, glowOn) in states)
-                {
-                    if (light != null)
-                        light.enabled = lightOn;
-                    if (glow != null)
-                        glow.enabled = glowOn;
-                }
-
-                if (i + 1 < count)
-                    yield return new WaitForSeconds(0.22f);
+                GlitchKit.Shift(this, t, Vector3.up * height, seconds);
+                GlitchKit.Spin(this, t, axis, 14f);
             }
+        }
+
+        private void Ceiling(string name)
+        {
+            var main = Main(name);
+            if (main == null)
+                return;
+            var rise = Physics.Raycast(main.position + Vector3.up * 1.2f, Vector3.up, out var hit, 8f, ~0, QueryTriggerInteraction.Ignore)
+                ? hit.point.y - main.position.y
+                : 4.6f;
+            foreach (var t in Copies(name))
+            {
+                GlitchKit.Rotate(this, t, Quaternion.Euler(0f, 0f, 180f));
+                GlitchKit.Shift(this, t, Vector3.up * rise);
+            }
+        }
+
+        private void TintLamps(Color color, float seconds)
+        {
+            tintTarget = color;
+            tintSpeed = 1f / Mathf.Max(0.05f, seconds);
+            lampsDirty = true;
+        }
+
+        private void WaveLamps(float amount, float speed)
+        {
+            waveTarget = Mathf.Clamp(amount, 0f, 0.8f);
+            waveSpeed = speed;
+            lampsDirty = true;
+        }
+
+        private void UpdateLamps()
+        {
+            if (!lampsDirty)
+                return;
+            tint = MoveTowards(tint, tintTarget, tintSpeed * Time.deltaTime);
+            wave = Mathf.MoveTowards(wave, waveTarget, 0.3f * Time.deltaTime);
+            lampBlock ??= new MaterialPropertyBlock();
+            foreach (var group in lampGroups)
+            {
+                var pulse = 1f - wave * 0.5f * (1f + Mathf.Sin((group.phase / Period * 2f - Time.time * waveSpeed * 0.5f) * Mathf.PI * 2f));
+                foreach (var lamp in group.lamps)
+                {
+                    if (lamp.light != null)
+                    {
+                        lamp.light.color = lamp.color * tint;
+                        lamp.light.intensity = lamp.intensity * pulse;
+                    }
+
+                    if (lamp.glow == null)
+                        continue;
+                    lampBlock.Clear();
+                    lampBlock.SetColor(EmissionColor, lamp.emission * tint * pulse);
+                    lamp.glow.SetPropertyBlock(lampBlock);
+                }
+            }
+        }
+
+        private void RestoreLamps()
+        {
+            foreach (var group in lampGroups)
+            {
+                foreach (var lamp in group.lamps)
+                {
+                    if (lamp.light != null)
+                    {
+                        lamp.light.color = lamp.color;
+                        lamp.light.intensity = lamp.intensity;
+                    }
+
+                    if (lamp.glow != null)
+                        lamp.glow.SetPropertyBlock(null);
+                }
+            }
+
+            tint = tintTarget = Color.white;
+            wave = waveTarget = 0f;
+            lampsDirty = false;
+        }
+
+        private static Color MoveTowards(Color from, Color to, float step) => new Color(
+            Mathf.MoveTowards(from.r, to.r, step),
+            Mathf.MoveTowards(from.g, to.g, step),
+            Mathf.MoveTowards(from.b, to.b, step),
+            1f);
+
+        private void SpawnGhost()
+        {
+            if (ghost != null || !(progress is Component vehicle))
+                return;
+            var source = vehicle.transform;
+            ghost = new GameObject("Glitch_GhostDraisine");
+            SceneManager.MoveGameObjectToScene(ghost, gameObject.scene);
+            var inverse = Quaternion.Inverse(source.rotation);
+            foreach (var renderer in source.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!renderer.enabled || renderer.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>() != null)
+                    continue;
+                var filter = renderer.GetComponent<MeshFilter>();
+                if (filter == null || filter.sharedMesh == null)
+                    continue;
+                var part = new GameObject(renderer.name);
+                part.transform.SetParent(ghost.transform, false);
+                part.transform.localPosition = inverse * (renderer.transform.position - source.position);
+                part.transform.localRotation = inverse * renderer.transform.rotation;
+                part.transform.localScale = renderer.transform.lossyScale;
+                part.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                var copy = part.AddComponent<MeshRenderer>();
+                copy.sharedMaterials = renderer.sharedMaterials;
+                copy.shadowCastingMode = renderer.shadowCastingMode;
+            }
+
+            var lamp = new GameObject("Lamp").AddComponent<Light>();
+            lamp.transform.SetParent(ghost.transform, false);
+            lamp.transform.localPosition = new Vector3(0f, 1.4f, -0.6f);
+            lamp.type = LightType.Point;
+            lamp.range = 6f;
+            lamp.intensity = 2.5f;
+            lamp.color = dreadLight;
+            lamp.shadows = LightShadows.None;
+            LateUpdate();
+        }
+
+        private void DropGhost()
+        {
+            if (ghost != null)
+                Destroy(ghost);
+            ghost = null;
         }
 
         private void Cue(string id, Transform at)
