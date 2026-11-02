@@ -130,6 +130,7 @@ GameObject:
   - component: {fileID: 97620485}
   - component: {fileID: 97620487}
   - component: {fileID: 97620486}
+  - component: {fileID: 97620489}
   m_Layer: 0
   m_Name: Platform
   m_TagString: Untagged
@@ -167,6 +168,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Vesper.Platform.PlatformEmulatorKeyboard
   outputBehaviour: {fileID: 97620487}
+  driveOutput: 0
   manualSpeed: 20
   manualRange: 20
   pitchForwardKey: 63
@@ -186,6 +188,23 @@ MonoBehaviour:
   fallRoll: 8
   fallHold: 2
   showHint: 1
+--- !u!114 &97620489
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 97620484}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d0f6d76e35949198892f64ae02a7448, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Platform.PlatformMotion
+  outputBehaviour: {fileID: 97620487}
+  keyboard: {fileID: 97620486}
+  trackScale: 1
+  smoothing: 4
+  levelWhenNotPlaying: 1
 --- !u!114 &97620487
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -857,7 +876,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &314374721
 Transform:
   m_ObjectHideFlags: 0
