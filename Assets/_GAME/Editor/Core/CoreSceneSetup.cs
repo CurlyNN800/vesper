@@ -181,7 +181,7 @@ namespace Vesper.EditorSetup
             var emulator = GrayboxKit.Group(platform.transform, "PlatformEmulator").AddComponent<PlatformEmulator>();
             var futuriftGo = GrayboxKit.Group(platform.transform, "FuturiftOutput");
             var futurift = futuriftGo.AddComponent<FuturiftOutput>();
-            futuriftGo.SetActive(false);
+            var motion = platform.AddComponent<PlatformMotion>();
 
             var serializedBroadcaster = new SerializedObject(broadcaster);
             var outputs = serializedBroadcaster.FindProperty("outputs");
@@ -192,7 +192,13 @@ namespace Vesper.EditorSetup
 
             var serializedKeyboard = new SerializedObject(keyboard);
             serializedKeyboard.FindProperty("outputBehaviour").objectReferenceValue = broadcaster;
+            serializedKeyboard.FindProperty("driveOutput").boolValue = false;
             serializedKeyboard.ApplyModifiedPropertiesWithoutUndo();
+
+            var serializedMotion = new SerializedObject(motion);
+            serializedMotion.FindProperty("outputBehaviour").objectReferenceValue = broadcaster;
+            serializedMotion.FindProperty("keyboard").objectReferenceValue = keyboard;
+            serializedMotion.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void OrderBuildSettings(LevelLayout layout)

@@ -53,6 +53,19 @@ namespace Vesper.Platform
         [Header("Индикатор")]
         [SerializeField] private bool showOverlay = true;
 
+        private sealed class Shutdown
+        {
+            public readonly object gate = new object();
+            public FutuRiftController controller;
+            public string endpoint;
+            public float pitch;
+            public float roll;
+            public bool cancelled;
+            public bool finished;
+        }
+
+        private static Shutdown pending;
+
         private FutuRiftController controller;
         private float requestedPitch;
         private float requestedRoll;
@@ -120,13 +133,14 @@ namespace Vesper.Platform
             {
                 var sender = new UdpPortSender(new UdpOptions { ip = ip, port = port });
                 controller = new FutuRiftController(sender, new FutuRiftOptions { interval = intervalMs });
-                controller.Pitch = 0f;
-                controller.Roll = 0f;
-                sentPitch = 0f;
-                sentRoll = 0f;
+                var start = TakeOverShutdown(Endpoint);
+                controller.Pitch = start.x;
+                controller.Roll = start.y;
+                sentPitch = start.x;
+                sentRoll = start.y;
                 controller.Start();
                 status = $"UDP {ip}:{port}, {intervalMs} мс";
-                Debug.Log($"[Futurift] Отправка запущена: {status}. Аварийное выравнивание — {levelKey}.", this);
+                Debug.Log($"[Futurift] Отправка запущена: {status}, старт с {start.x:0.0}°/{start.y:0.0}°. Аварийное выравнивание — {levelKey}.", this);
             }
             catch (Exception e)
             {
@@ -145,7 +159,7 @@ namespace Vesper.Platform
                 return;
 
             var blocking = quitting && !Application.isEditor;
-            ShutDown(controller, sentPitch, sentRoll, returnRate, zeroHoldSeconds, blocking);
+            ShutDown(controller, Endpoint, sentPitch, sentRoll, returnRate, zeroHoldSeconds, blocking);
             controller = null;
             status = "выключен";
         }
@@ -237,30 +251,89 @@ namespace Vesper.Platform
             sweepStep = null;
         }
 
-        private static void ShutDown(FutuRiftController target, float pitch, float roll, float rate, float hold, bool blocking)
+        private string Endpoint => $"{ip}:{port}";
+
+        private static Vector2 TakeOverShutdown(string endpoint)
         {
+            var previous = pending;
+            if (previous == null)
+                return Vector2.zero;
+
+            Vector2 start;
+            lock (previous.gate)
+            {
+                if (previous.finished || previous.endpoint != endpoint)
+                    return Vector2.zero;
+                previous.cancelled = true;
+                previous.controller.Stop();
+                start = new Vector2(previous.pitch, previous.roll);
+            }
+
+            Interlocked.CompareExchange(ref pending, null, previous);
+            Debug.Log($"[Futurift] Перехват незавершённого возврата в 0 с {start.x:0.0}°/{start.y:0.0}°: старая отправка остановлена, продолжаем с того же угла.");
+            return start;
+        }
+
+        private static void ShutDown(FutuRiftController target, string endpoint, float pitch, float roll, float rate, float hold, bool blocking)
+        {
+            var state = new Shutdown { controller = target, endpoint = endpoint, pitch = pitch, roll = roll };
+            pending = state;
+
             void Run()
             {
                 const int stepMs = 20;
                 var step = rate * stepMs / 1000f;
                 try
                 {
-                    while (Mathf.Abs(pitch) > 0.001f || Mathf.Abs(roll) > 0.001f)
+                    while (true)
                     {
-                        pitch = Mathf.MoveTowards(pitch, 0f, step);
-                        roll = Mathf.MoveTowards(roll, 0f, step);
-                        target.Pitch = pitch;
-                        target.Roll = roll;
+                        lock (state.gate)
+                        {
+                            if (state.cancelled)
+                                return;
+                            if (Mathf.Abs(state.pitch) <= 0.001f && Mathf.Abs(state.roll) <= 0.001f)
+                                break;
+                            state.pitch = Mathf.MoveTowards(state.pitch, 0f, step);
+                            state.roll = Mathf.MoveTowards(state.roll, 0f, step);
+                            target.Pitch = state.pitch;
+                            target.Roll = state.roll;
+                        }
+
                         Thread.Sleep(stepMs);
                     }
 
-                    target.Pitch = 0f;
-                    target.Roll = 0f;
-                    Thread.Sleep(Mathf.RoundToInt(hold * 1000f));
+                    lock (state.gate)
+                    {
+                        if (state.cancelled)
+                            return;
+                        state.pitch = 0f;
+                        state.roll = 0f;
+                        target.Pitch = 0f;
+                        target.Roll = 0f;
+                    }
+
+                    var holdMs = Mathf.RoundToInt(hold * 1000f);
+                    for (var waited = 0; waited < holdMs; waited += stepMs)
+                    {
+                        lock (state.gate)
+                        {
+                            if (state.cancelled)
+                                return;
+                        }
+
+                        Thread.Sleep(stepMs);
+                    }
                 }
                 finally
                 {
-                    target.Stop();
+                    lock (state.gate)
+                    {
+                        state.finished = true;
+                        if (!state.cancelled)
+                            target.Stop();
+                    }
+
+                    Interlocked.CompareExchange(ref pending, null, state);
                 }
             }
 
