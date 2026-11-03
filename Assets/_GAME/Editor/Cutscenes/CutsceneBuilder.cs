@@ -22,7 +22,8 @@ namespace Vesper.EditorCutscenes
         private static readonly string[] SignalNames =
         {
             "Heartbeat", "Gunshot", "PlatformTilt", "Blink", "Black", "FadeOut", "FadeIn", "TitleOn", "TitleOff", "HoldDraisine", "ReleaseDraisine",
-            "FinaleShot", "Pulse", "RadioBeep", "Silence", "Struggle", "Growl", "Voice", "RadioStatic", "MemoryOn", "MemoryOff"
+            "FinaleShot", "Pulse", "RadioBeep", "Silence", "Struggle", "Growl", "Voice", "RadioStatic", "MemoryOn", "MemoryOff",
+            "PoisonBeep", "Glitch", "GlitchHard", "Reveal", "Decay"
         };
 
         [MenuItem("Vesper/Cutscenes/Rebuild Cutscenes", priority = 80)]
@@ -155,6 +156,11 @@ namespace Vesper.EditorCutscenes
                     "RadioStatic" => hooks.RadioStatic,
                     "MemoryOn" => hooks.MemoryOn,
                     "MemoryOff" => hooks.MemoryOff,
+                    "PoisonBeep" => hooks.PoisonBeep,
+                    "Glitch" => hooks.Glitch,
+                    "GlitchHard" => hooks.GlitchHard,
+                    "Reveal" => hooks.Reveal,
+                    "Decay" => hooks.Decay,
                     _ => hooks.ReleaseDraisine
                 };
                 UnityEventTools.AddPersistentListener(reaction, action);
@@ -308,8 +314,9 @@ namespace Vesper.EditorCutscenes
             var end = layout.Evaluate(layout.baseTrack, layout.baseTrack.length - 1.5f);
             var position = marker != null ? marker.position : end.position;
             var rotation = marker != null ? marker.rotation : end.FlatRotation;
-            var b = Begin(scene, "Finale", position, rotation, 26f);
-            b.hooks.SetTitle("VESPER", new Color(0.55f, 0.02f, 0.02f));
+            var b = Begin(scene, "Finale", position, rotation, 40f);
+            b.hooks.SetTitle("vesper", new Color(0.42f, 0.01f, 0.01f), 2.4f);
+            b.hooks.SetReveal("СИМУЛЯЦИЯ", "ПРОГОН 47 — ОБЪЕКТ НЕ ВЫЖИЛ", "ЗАВЕРШИТЬ ПРОГОН?");
             var t = b.director.transform;
 
             var grave = GrayboxKit.Group(t, "Grave");
@@ -320,28 +327,70 @@ namespace Vesper.EditorCutscenes
             Placeholder(grave.transform, "Radio", PrimitiveType.Cube, new Vector3(0.25f, 0.4f, -0.6f), new Vector3(0.12f, 0.22f, 0.07f), GrayMat.Metal);
             Placeholder(grave.transform, "Radio_Lamp", PrimitiveType.Sphere, new Vector3(0.25f, 0.53f, -0.6f), Vector3.one * 0.03f, GrayMat.Beacon);
             var comrade = Silhouette(t, "Comrade", new Vector3(0.9f, 0f, 1.3f), -100f, 1.8f, true);
+            Placeholder(comrade.transform, "Shovel", PrimitiveType.Cube, new Vector3(0.35f, 0.55f, 0.2f), new Vector3(0.05f, 1.1f, 0.05f), GrayMat.Wood);
+
+            var funeral = GrayboxKit.Group(t, "Funeral");
+            Silhouette(funeral.transform, "Mourner_0", new Vector3(-1.2f, 0f, 2.6f), 100f);
+            Silhouette(funeral.transform, "Mourner_1", new Vector3(-0.9f, 0f, 3.6f), 140f, 1.7f);
+            Silhouette(funeral.transform, "Mourner_2", new Vector3(1.1f, 0f, 3.5f), 220f, 1.75f);
+            Placeholder(funeral.transform, "Earth_Pile", PrimitiveType.Sphere, new Vector3(-0.8f, 0.1f, 1.5f), new Vector3(0.7f, 0.3f, 0.6f), GrayMat.Ground);
+
+            var echoes = GrayboxKit.Group(t, "Echoes");
+            for (var i = 0; i < 6; i++)
+                Silhouette(echoes.transform, $"Echo_{i}", new Vector3(-3.5f + i * 1.4f, 0f, 5.5f + (i % 2) * 0.4f), 180f);
+
+            var grid = GrayboxKit.Group(t, "Grid");
+            for (var i = 0; i <= 8; i++)
+            {
+                var offset = -8f + i * 2f;
+                Placeholder(grid.transform, $"Grid_X_{i}", PrimitiveType.Cube, new Vector3(offset, 0.03f, 2f), new Vector3(0.02f, 0.01f, 16f), GrayMat.Lamp);
+                Placeholder(grid.transform, $"Grid_Z_{i}", PrimitiveType.Cube, new Vector3(0f, 0.03f, 2f + offset), new Vector3(16f, 0.01f, 0.02f), GrayMat.Lamp);
+            }
 
             b.Emit(0f, "HoldDraisine");
             b.Emit(0f, "FadeOut");
-            b.Activation(grave, "Grave", 1f, 25f, ActivationTrack.PostPlaybackState.Active);
-            b.Activation(comrade, "Comrade", 1f, 10f, ActivationTrack.PostPlaybackState.Inactive);
+            b.Activation(grave, "Grave", 1f, 39f, ActivationTrack.PostPlaybackState.Active);
+            b.Activation(funeral, "Funeral", 1f, 7.6f, ActivationTrack.PostPlaybackState.Inactive);
+            b.Activation(comrade, "Comrade", 1f, 7.6f, ActivationTrack.PostPlaybackState.Inactive);
+            b.Emit(1.05f, "MemoryOn");
             b.Emit(1.2f, "FadeIn");
-            b.Emit(2.6f, "Voice");
-            b.Emit(4f, "Heartbeat");
-            b.Emit(5.4f, "Heartbeat");
-            b.Emit(6f, "RadioStatic");
-            b.Emit(6.6f, "RadioBeep");
-            b.Emit(7.4f, "RadioBeep");
-            b.Emit(8.2f, "RadioBeep");
-            b.Emit(8.6f, "Voice");
-            b.Emit(9.6f, "PlatformTilt");
-            b.Emit(11f, "FinaleShot");
-            b.Emit(11.02f, "Black");
-            b.Emit(13f, "Pulse");
-            b.Emit(14.6f, "Pulse");
-            b.Emit(16.6f, "Pulse");
-            b.Emit(19f, "Silence");
-            b.Emit(21f, "TitleOn");
+            b.Emit(2.4f, "Voice");
+            b.Emit(3.6f, "Heartbeat");
+            b.Emit(4.8f, "Voice");
+            b.Emit(6f, "Heartbeat");
+            b.Emit(7.2f, "Voice");
+            b.Emit(8.3f, "Blink");
+            b.Emit(8.6f, "MemoryOff");
+
+            b.Emit(9.6f, "RadioStatic");
+            var beeps = new[] { 10.4f, 11.9f, 13.2f, 14.3f, 15.2f, 16f, 16.7f, 17.3f, 17.85f, 18.35f, 18.8f, 19.2f, 19.55f, 19.9f, 20.2f, 20.5f, 20.75f, 21f, 21.25f, 21.5f, 21.75f, 22f, 22.25f };
+            foreach (var beep in beeps)
+                b.Emit(beep, "PoisonBeep");
+            b.Emit(11.2f, "Heartbeat");
+            b.Emit(12.6f, "Heartbeat");
+
+            b.Emit(14f, "Glitch");
+            b.Emit(15.6f, "Glitch");
+            b.Emit(16.4f, "Reveal");
+            b.Emit(17.1f, "Glitch");
+            b.Activation(echoes, "Echoes", 17.1f, 5.5f, ActivationTrack.PostPlaybackState.Inactive);
+            b.Emit(18f, "Decay");
+            b.Activation(grid, "Grid", 18f, 4.6f, ActivationTrack.PostPlaybackState.Inactive);
+            b.Emit(18.8f, "Reveal");
+            b.Emit(19.3f, "PlatformTilt");
+            b.Emit(19.6f, "GlitchHard");
+            b.Emit(20.2f, "Decay");
+            b.Emit(20.8f, "Reveal");
+            b.Emit(21.3f, "GlitchHard");
+            b.Emit(21.6f, "Voice");
+            b.Emit(22.6f, "FinaleShot");
+            b.Emit(22.62f, "Black");
+
+            b.Emit(24.6f, "Pulse");
+            b.Emit(26.2f, "Pulse");
+            b.Emit(28.4f, "Pulse");
+            b.Emit(30.6f, "Silence");
+            b.Emit(32.6f, "TitleOn");
             Debug.Log($"[Cutscene] Finale собран в {scene.name}");
         }
 

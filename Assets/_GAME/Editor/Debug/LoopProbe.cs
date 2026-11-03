@@ -210,7 +210,7 @@ namespace Vesper.EditorDebug
 
                 if (Time.unscaledTime - stageTime > 200f)
                 {
-                    Done(7, "дрезина не доехала до конца петли");
+                    Done(7, $"дрезина не доехала до конца петли: {mover.GlobalDistance:0.0} м, скорость {mover.Speed:0.00}, предел {mover.SpeedLimit:0.0}, пешком {UnityEngine.Object.FindFirstObjectByType<DraisineDismount>()?.OnFoot}, петля {loop.InLoop}");
                     return;
                 }
 

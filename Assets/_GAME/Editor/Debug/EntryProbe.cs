@@ -194,6 +194,25 @@ namespace Vesper.EditorDebug
                     new Vector3(-0.4f, 0f, 0f)
                 });
 
+                var metroOffset = layout.forest.length;
+                var stationPose = layout.Evaluate(layout.metro, layout.metroStationStart);
+                var half = layout.metroStationLength * 0.5f;
+                yield return Visit("Станция метро: платформа, тело, записка", metroOffset + layout.metroStationStart + half, stationPose.position, stationPose.FlatRotation, new[]
+                {
+                    new Vector3(2.3f, 0f, half),
+                    new Vector3(3.6f, 0f, half + 0.5f),
+                    new Vector3(1.9f, 0f, half + 7f)
+                });
+
+                var passageS = layout.metroAmbushStart + layout.metroModuleLength * 1.5f;
+                var passagePose = layout.Evaluate(layout.metro, passageS);
+                yield return Visit("Тоннель: боковой ход", metroOffset + passageS - 1f, passagePose.position, passagePose.FlatRotation, new[]
+                {
+                    new Vector3(-2.2f, 0f, 0f),
+                    new Vector3(-4.5f, 0f, 0f),
+                    new Vector3(-9f, 0f, 0f)
+                });
+
                 BaseGraybox.Frame(layout, out var basePos, out var baseRot);
                 var yard = basePos + baseRot * new Vector3(BaseGraybox.DoorX, BaseGraybox.FloorTop + 0.1f, 8f);
                 yield return Visit("Бункер базы", layout.TotalLength - 3f, basePos, baseRot, new[]
@@ -209,7 +228,12 @@ namespace Vesper.EditorDebug
                     new Vector3(BaseGraybox.DoorX, 0f, BaseGraybox.RadioDoorZ),
                     new Vector3(BaseGraybox.DoorX, 0f, BaseGraybox.BarracksDoorZ),
                     new Vector3(BaseGraybox.CorridorX0 - BaseGraybox.Partition * 0.5f, 0f, BaseGraybox.BarracksDoorZ),
-                    new Vector3(7f, 0f, BaseGraybox.BarracksDoorZ)
+                    new Vector3(7f, 0f, BaseGraybox.BarracksDoorZ),
+                    new Vector3(BaseGraybox.CorridorX0 - BaseGraybox.Partition * 0.5f, 0f, BaseGraybox.BarracksDoorZ),
+                    new Vector3(BaseGraybox.DoorX, 0f, BaseGraybox.BarracksDoorZ),
+                    new Vector3(BaseGraybox.DoorX, 0f, BaseGraybox.InfirmaryDoorZ),
+                    new Vector3(BaseGraybox.CorridorX1 + BaseGraybox.Partition * 0.5f, 0f, BaseGraybox.InfirmaryDoorZ),
+                    new Vector3(11.8f, 0f, BaseGraybox.InfirmaryDoorZ)
                 }, yard);
             }
 

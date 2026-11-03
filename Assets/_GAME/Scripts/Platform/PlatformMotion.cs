@@ -1,4 +1,8 @@
 using UnityEngine;
+using Vesper.Combat;
+using Vesper.Cutscenes;
+using Vesper.Events;
+using Vesper.Finale;
 using Vesper.Level;
 using Vesper.UI;
 
@@ -15,9 +19,34 @@ namespace Vesper.Platform
         [SerializeField, Min(0f)] private float smoothing = 4f;
         [Tooltip("Убирать наклон пути на экранах безопасности, меню и паузы")]
         [SerializeField] private bool levelWhenNotPlaying = true;
+        [Tooltip("Убирать наклон пути, пока игрок пешком, во время провала и после финала")]
+        [SerializeField] private bool levelWhenIdle = true;
+
+        [Header("Покачивание в катсценах (PlatformTilt)")]
+        [SerializeField, Range(0f, 4f)] private float cueAmplitude = 2f;
+        [SerializeField, Min(0.05f)] private float cueAttack = 0.6f;
+        [SerializeField, Min(0.05f)] private float cueRelease = 1.6f;
 
         private IPlatformOutput output;
         private Vector2 track;
+        private DraisineDismount dismount;
+        private bool finished;
+        private float cueTime = float.PositiveInfinity;
+        private Vector2 cueDirection;
+
+        public bool Idle => finished || Failing || OnFoot;
+
+        private static bool Failing => PlayerHealth.Instance != null && PlayerHealth.Instance.Failing;
+
+        private bool OnFoot
+        {
+            get
+            {
+                if (dismount == null && EventDirector.Instance != null && EventDirector.Instance.Progress is Component source)
+                    dismount = source.GetComponent<DraisineDismount>();
+                return dismount != null && dismount.OnFoot;
+            }
+        }
 
         private void Awake()
         {
@@ -33,13 +62,44 @@ namespace Vesper.Platform
         {
             if (keyboard != null)
                 keyboard.DriveOutput = false;
+            FinaleEvents.FinaleEnded += OnFinaleEnded;
+            CutsceneEvents.PlatformTilt += OnCue;
         }
 
         private void OnDisable()
         {
+            FinaleEvents.FinaleEnded -= OnFinaleEnded;
+            CutsceneEvents.PlatformTilt -= OnCue;
             if (keyboard != null)
                 keyboard.DriveOutput = true;
             output?.SetTargetTilt(0f, 0f);
+        }
+
+        private void OnFinaleEnded() => finished = true;
+
+        private void OnCue(string id)
+        {
+            cueTime = 0f;
+            cueDirection = new Vector2(-1f, Random.value < 0.5f ? -0.7f : 0.7f);
+        }
+
+        private Vector2 Cue()
+        {
+            if (float.IsInfinity(cueTime))
+                return Vector2.zero;
+            cueTime += Time.unscaledDeltaTime;
+            float envelope;
+            if (cueTime < cueAttack)
+                envelope = Mathf.SmoothStep(0f, 1f, cueTime / cueAttack);
+            else if (cueTime < cueAttack + cueRelease)
+                envelope = Mathf.SmoothStep(1f, 0f, (cueTime - cueAttack) / cueRelease);
+            else
+            {
+                cueTime = float.PositiveInfinity;
+                return Vector2.zero;
+            }
+
+            return cueDirection * (cueAmplitude * envelope * PlatformSettings.Intensity);
         }
 
         private void Update()
@@ -47,11 +107,16 @@ namespace Vesper.Platform
             var target = Vector2.zero;
             var playing = GameFlow.Instance == null || GameFlow.Instance.Current == GameFlow.State.Playing;
             var surface = TrackSurface.Active;
-            if (surface != null && (playing || !levelWhenNotPlaying))
+            var idle = levelWhenIdle && Idle;
+            if (surface != null && (playing || !levelWhenNotPlaying) && !idle)
             {
                 var tilt = surface.Tilt;
                 target = new Vector2(tilt.pitch, tilt.roll) * (trackScale * PlatformSettings.Intensity);
             }
+
+            var cue = Cue();
+            if (playing && !finished && !Failing)
+                target += cue;
 
             track = smoothing > 0f
                 ? Vector2.Lerp(track, target, 1f - Mathf.Exp(-smoothing * Time.unscaledDeltaTime))

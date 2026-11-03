@@ -65,6 +65,7 @@ namespace Vesper.Platform
         }
 
         private static Shutdown pending;
+        private static bool latched;
 
         private FutuRiftController controller;
         private float requestedPitch;
@@ -94,6 +95,7 @@ namespace Vesper.Platform
         public void ReturnToLevel(bool level)
         {
             leveling = level;
+            latched = level;
             if (level && sweep != null)
                 StopSweep();
             Debug.Log(level ? "[Futurift] Аварийное выравнивание: плавно в 0/0, команды игры игнорируются." : "[Futurift] Управление возвращено игре.", this);
@@ -109,6 +111,7 @@ namespace Vesper.Platform
             }
 
             leveling = false;
+            latched = false;
             if (sweep != null)
                 StopCoroutine(sweep);
             sweep = StartCoroutine(SweepRoutine());
@@ -128,6 +131,9 @@ namespace Vesper.Platform
         private void OnEnable()
         {
             quitting = false;
+            leveling = latched;
+            if (leveling)
+                Debug.Log($"[Futurift] Аварийное выравнивание сохранено после перезапуска — {levelKey}, чтобы вернуть управление игре.", this);
             Application.quitting += OnQuitting;
             try
             {
@@ -343,6 +349,9 @@ namespace Vesper.Platform
             else
                 Task.Run(Run);
         }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => latched = false;
 
         private void OnGUI()
         {

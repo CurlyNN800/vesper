@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -12,13 +13,22 @@ namespace Vesper.Cutscenes
         private TextMesh text;
         private MeshRenderer textRenderer;
         private Font font;
+        private Material dripMaterial;
+        private readonly List<Transform> drips = new List<Transform>();
+        private readonly List<Vector3> dripShape = new List<Vector3>();
+        private string full;
+        private float writeSeconds;
+        private float writeStart;
+        private float bleedStart;
 
         public static bool Visible => instance != null && instance.gameObject.activeSelf;
         public static string Text => instance != null && instance.text != null ? instance.text.text : null;
 
         public static void Show(string title, Material shell, Material textMaterial) => Show(title, shell, textMaterial, new Color(0.86f, 0.84f, 0.8f));
 
-        public static void Show(string title, Material shell, Material textMaterial, Color color)
+        public static void Show(string title, Material shell, Material textMaterial, Color color) => Show(title, shell, textMaterial, color, 0f);
+
+        public static void Show(string title, Material shell, Material textMaterial, Color color, float writeSeconds)
         {
             var camera = Camera.main;
             if (camera == null)
@@ -30,8 +40,13 @@ namespace Vesper.Cutscenes
             if (instance == null)
                 instance = Create(shell, textMaterial);
             instance.Attach(camera.transform);
-            instance.text.text = title;
+            instance.ClearDrips();
+            instance.full = title;
+            instance.writeSeconds = writeSeconds;
+            instance.writeStart = Time.unscaledTime;
+            instance.text.text = writeSeconds > 0f ? string.Empty : title;
             instance.text.color = color;
+            instance.text.gameObject.SetActive(true);
             instance.gameObject.SetActive(true);
             instance.SyncTexture();
         }
@@ -40,6 +55,90 @@ namespace Vesper.Cutscenes
         {
             if (instance != null)
                 instance.gameObject.SetActive(false);
+        }
+
+        public static void HideText()
+        {
+            if (instance != null && instance.text != null)
+                instance.text.gameObject.SetActive(false);
+        }
+
+        private void Update()
+        {
+            if (writeSeconds <= 0f || string.IsNullOrEmpty(full))
+                return;
+            if (text.text == full)
+            {
+                if (drips.Count == 0)
+                    CreateDrips();
+                GrowDrips();
+                return;
+            }
+
+            var progress = (Time.unscaledTime - writeStart) / writeSeconds;
+            var count = Mathf.Clamp(Mathf.FloorToInt(progress * full.Length) + 1, 1, full.Length);
+            if (text.text.Length != count)
+                text.text = full.Substring(0, count);
+        }
+
+        private void CreateDrips()
+        {
+            if (shellMaterial == null)
+                return;
+            if (dripMaterial == null)
+                dripMaterial = new Material(shellMaterial) { renderQueue = 4001 };
+            dripMaterial.SetColor("_Color", text.color);
+            var bounds = textRenderer.localBounds;
+            var width = bounds.size.x > 1e-4f ? bounds.size.x : 0.1f;
+            var height = bounds.size.y > 1e-4f ? bounds.size.y : 0.03f;
+            var minX = bounds.size.x > 1e-4f ? bounds.min.x : -width * 0.5f;
+            var minY = bounds.size.y > 1e-4f ? bounds.min.y : -height * 0.5f;
+            var count = Mathf.Clamp(full.Length + 1, 3, 9);
+            for (var i = 0; i < count; i++)
+            {
+                var drip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(drip.GetComponent<Collider>());
+                drip.name = "Drip";
+                drip.transform.SetParent(text.transform, false);
+                var x = minX + width * Mathf.Clamp01((i + 0.5f) / count + Random.Range(-0.04f, 0.04f));
+                var top = minY + height * Random.Range(0.12f, 0.3f);
+                var renderer = drip.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = dripMaterial;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                drips.Add(drip.transform);
+                dripShape.Add(new Vector3(x, top, height * Random.Range(0.25f, 1.1f)));
+                drip.transform.localScale = Vector3.zero;
+            }
+
+            bleedStart = Time.unscaledTime;
+        }
+
+        private void GrowDrips()
+        {
+            for (var i = 0; i < drips.Count; i++)
+            {
+                if (drips[i] == null)
+                    continue;
+                var shape = dripShape[i];
+                var seconds = 2.5f + (i * 0.37f % 1f) * 3.5f;
+                var length = shape.z * Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - bleedStart) / seconds);
+                var thickness = Mathf.Max(shape.z * 0.06f, 0.0006f);
+                drips[i].localScale = new Vector3(thickness, Mathf.Max(length, 1e-5f), 0.0002f);
+                drips[i].localPosition = new Vector3(shape.x, shape.y - length * 0.5f, 0f);
+            }
+        }
+
+        private void ClearDrips()
+        {
+            foreach (var drip in drips)
+            {
+                if (drip != null)
+                    Destroy(drip.gameObject);
+            }
+
+            drips.Clear();
+            dripShape.Clear();
         }
 
         private static TitleCard Create(Material shellSource, Material textSource)
@@ -105,6 +204,8 @@ namespace Vesper.Cutscenes
                 Destroy(shellMaterial);
             if (textMaterial != null)
                 Destroy(textMaterial);
+            if (dripMaterial != null)
+                Destroy(dripMaterial);
         }
     }
 }

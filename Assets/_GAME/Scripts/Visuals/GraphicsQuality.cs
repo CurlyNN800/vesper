@@ -1,5 +1,7 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR;
 
@@ -10,6 +12,10 @@ namespace Vesper.Visuals
         private const string Key = "Vesper.GraphicsLow";
 
         private static bool? low;
+        private static UniversalRenderPipelineAsset pipeline;
+        private static int highMsaa;
+        private static int highCascades;
+        private static float highShadowDistance;
 
         public static event Action<bool> Changed;
 
@@ -36,8 +42,38 @@ namespace Vesper.Visuals
         public static void Apply()
         {
             XRSettings.eyeTextureResolutionScale = Low ? 0.8f : 1f;
+            ApplyPipeline();
             for (var i = 0; i < SceneManager.sceneCount; i++)
                 ApplyScene(SceneManager.GetSceneAt(i));
+        }
+
+        private static void ApplyPipeline()
+        {
+            if (pipeline == null)
+            {
+                pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                if (pipeline == null)
+                    return;
+                highMsaa = pipeline.msaaSampleCount;
+                highCascades = pipeline.shadowCascadeCount;
+                highShadowDistance = pipeline.shadowDistance;
+                Application.quitting += RestorePipeline;
+            }
+
+            pipeline.msaaSampleCount = Low ? Mathf.Min(highMsaa, 2) : highMsaa;
+            pipeline.shadowCascadeCount = Low ? Mathf.Min(highCascades, 2) : highCascades;
+            pipeline.shadowDistance = Low ? Mathf.Min(highShadowDistance, 25f) : highShadowDistance;
+        }
+
+        private static void RestorePipeline()
+        {
+            Application.quitting -= RestorePipeline;
+            if (pipeline == null)
+                return;
+            pipeline.msaaSampleCount = highMsaa;
+            pipeline.shadowCascadeCount = highCascades;
+            pipeline.shadowDistance = highShadowDistance;
+            pipeline = null;
         }
 
         private static void ApplyScene(Scene scene)
@@ -77,6 +113,7 @@ namespace Vesper.Visuals
         {
             low = null;
             Changed = null;
+            pipeline = null;
         }
     }
 }

@@ -3862,7 +3862,7 @@ MonoBehaviour:
   playerRadius: 0.3
   playerHeight: 1.75
   maxDrop: 1.2
-  maxRise: 0.6
+  maxRise: 1
   environmentMask:
     serializedVersion: 2
     m_Bits: 4294967295

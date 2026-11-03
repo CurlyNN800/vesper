@@ -469,7 +469,19 @@ namespace Vesper.EditorDebug
                 var seen = "";
                 void OnStart(string id) => seen += id + " ";
                 Cutscenes.CutsceneEvents.Started += OnStart;
-                yield return c.Ride(flashback.distance - 6f, 6f);
+                var cutscenes = Cutscenes.CutscenePlayer.Instance;
+                if (cutscenes != null && cutscenes.WasPlayed("Flashback_Metro"))
+                {
+                    yield return c.Ride(flashback.distance - 6f, 6f);
+                    yield return c.Wait(5f);
+                    c.Check(!seen.Contains("Flashback_Metro"), $"Флешбэк не повторяется после PlaceAt ({seen.Trim()})");
+                    c.mover.SetTargetSpeed(0f);
+                    c.director.JumpTo(flashback);
+                    yield return c.WaitFor(() => c.SceneLoaded(flashback.distance), 20f);
+                    c.mover.SetTargetSpeed(6f);
+                }
+                else
+                    yield return c.Ride(flashback.distance - 6f, 6f);
                 yield return c.WaitFor(() => seen.Contains("Flashback_Metro"), 10f);
                 yield return c.Wait(2f);
                 c.Check(seen.Contains("Flashback_Metro") && Cutscenes.MemoryLook.Weight > 0.5f, $"Флешбэк в метро играет ({seen.Trim()}), фильтр воспоминания {Cutscenes.MemoryLook.Weight:0.00}");
@@ -514,8 +526,17 @@ namespace Vesper.EditorDebug
                 yield return c.Wait(1f);
                 c.Check(started && transmitter.Activated, "Развязка началась");
                 c.Check(Cutscenes.CutscenePlayer.Instance != null && Cutscenes.CutscenePlayer.Instance.PlayingId == "Finale", "Катсцена Finale играет");
-                yield return c.WaitFor(() => !Cutscenes.CutscenePlayer.Instance.Playing, 40f);
-                c.Check(Cutscenes.TitleCard.Visible, "Титр VESPER в конце");
+                var motion = UnityEngine.Object.FindFirstObjectByType<Vesper.Platform.PlatformMotion>();
+                c.Check(motion == null || motion.Idle, "Пешком у передатчика: наклон пути убран");
+                var ended = false;
+                Vesper.Finale.FinaleEvents.FinaleEnded += () => ended = true;
+                yield return c.WaitFor(() => !Cutscenes.CutscenePlayer.Instance.Playing, 50f);
+                c.Check(ended && Cutscenes.TitleCard.Visible && Cutscenes.TitleCard.Text == "vesper", $"Титр «vesper» в конце ({Cutscenes.TitleCard.Text})");
+                var flow = Vesper.UI.GameFlow.Instance;
+                if (flow == null)
+                    yield break;
+                yield return c.WaitFor(() => flow.Current == Vesper.UI.GameFlow.State.End, 15f);
+                c.Check(flow.Current == Vesper.UI.GameFlow.State.End && Time.timeScale == 0f, $"Экран «Конец» с меню ({flow.Current})");
             }
 
             private static IEnumerator Dismount(SmokeContext c)

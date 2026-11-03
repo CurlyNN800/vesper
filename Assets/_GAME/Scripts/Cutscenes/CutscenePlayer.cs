@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Playables;
 using UnityEngine.SceneManagement;
@@ -30,6 +31,7 @@ namespace Vesper.Cutscenes
         [SerializeField, Min(0f)] private float sceneWait = 20f;
         [SerializeField] private bool holdDraisine = true;
 
+        private readonly HashSet<string> played = new HashSet<string>();
         private EventDirector director;
         private ITrackSpeedLimit limiter;
         private PlayableDirector playing;
@@ -40,6 +42,8 @@ namespace Vesper.Cutscenes
         public bool Playing => playing != null;
         public string PlayingId => playingId;
         public PlayableDirector Current => playing;
+
+        public bool WasPlayed(string id) => played.Contains(id);
 
         private void Awake() => Instance = this;
 
@@ -57,7 +61,7 @@ namespace Vesper.Cutscenes
                 director.Subscribe(kind, OnEvent);
             foreach (var b in bindings)
                 director.Subscribe(b.kind, OnEvent);
-            director.Jumped += _ => StopCurrent();
+            director.Jumped += OnJumped;
         }
 
         private void OnDestroy()
@@ -67,10 +71,18 @@ namespace Vesper.Cutscenes
             limiter?.ClearSpeedLimit(this);
             if (director == null)
                 return;
+            director.Jumped -= OnJumped;
             foreach (var kind in plays)
                 director.Unsubscribe(kind, OnEvent);
             foreach (var b in bindings)
                 director.Unsubscribe(b.kind, OnEvent);
+        }
+
+        private void OnJumped(TrackEvent e)
+        {
+            StopCurrent();
+            if (e != null)
+                played.Remove(IdFor(e.kind));
         }
 
         public string IdFor(TrackEventKind kind)
@@ -128,9 +140,10 @@ namespace Vesper.Cutscenes
 
         private void OnEvent(TrackEvent e)
         {
-            if (playing != null)
+            var id = IdFor(e.kind);
+            if (playing != null || played.Contains(id))
                 return;
-            StartCoroutine(PlayRoutine(IdFor(e.kind)));
+            StartCoroutine(PlayRoutine(id));
         }
 
         public static PlayableDirector Find(string id)
@@ -178,6 +191,7 @@ namespace Vesper.Cutscenes
             }
 
             playing = target;
+            played.Add(id);
             Stage(target);
             target.time = 0;
             target.Play();

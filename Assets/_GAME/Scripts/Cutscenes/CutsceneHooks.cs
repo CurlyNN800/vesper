@@ -1,6 +1,11 @@
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using Vesper.Atmosphere;
 using Vesper.Finale;
+using Vesper.Glitch;
+using Vesper.Level;
+using Vesper.Visuals;
 
 namespace Vesper.Cutscenes
 {
@@ -13,6 +18,22 @@ namespace Vesper.Cutscenes
         [SerializeField, Min(0f)] private float fadeInSeconds = 1.8f;
         [SerializeField] private Material shellMaterial;
         [SerializeField] private Material textMaterial;
+        [SerializeField, Min(0f)] private float titleWriteSeconds;
+
+        [Header("Отравление")]
+        [SerializeField, Min(1)] private int poisonSteps = 14;
+
+        [Header("Симуляция")]
+        [SerializeField] private string[] revealLines = new string[0];
+        [SerializeField] private Color revealColor = new Color(0.75f, 0.9f, 0.8f);
+        [SerializeField, Min(0.05f)] private float revealSeconds = 0.35f;
+        [SerializeField, Min(1f)] private float decayRadius = 14f;
+        [SerializeField, Min(0.1f)] private float decaySize = 3f;
+        [SerializeField, Min(1)] private int decayPieces = 10;
+
+        private int poisonCount;
+        private int revealIndex;
+        private Coroutine reveal;
 
         public string Id => cutsceneId;
 
@@ -23,10 +44,42 @@ namespace Vesper.Cutscenes
             textMaterial = text;
         }
 
-        public void SetTitle(string text, Color color)
+        public void SetTitle(string text, Color color, float writeSeconds = 0f)
         {
             title = text;
             titleColor = color;
+            titleWriteSeconds = writeSeconds;
+        }
+
+        public void SetReveal(params string[] lines) => revealLines = lines;
+
+        private void OnEnable()
+        {
+            CutsceneEvents.Started += OnStarted;
+            CutsceneEvents.Ended += OnEnded;
+        }
+
+        private void OnDisable()
+        {
+            CutsceneEvents.Started -= OnStarted;
+            CutsceneEvents.Ended -= OnEnded;
+        }
+
+        private void OnDestroy() => GlitchKit.RestoreAll(this);
+
+        private void OnStarted(string id)
+        {
+            if (id != cutsceneId)
+                return;
+            poisonCount = 0;
+            revealIndex = 0;
+            GlitchKit.RestoreAll(this);
+        }
+
+        private void OnEnded(string id)
+        {
+            if (id == cutsceneId)
+                GlitchKit.RestoreAll(this);
         }
 
         public void Heartbeat() => CutsceneEvents.RaiseHeartbeat(cutsceneId);
@@ -37,6 +90,7 @@ namespace Vesper.Cutscenes
 
         public void FinaleShot()
         {
+            poisonCount = 0;
             CutsceneEvents.RaiseFinaleShot(cutsceneId);
             CutsceneEvents.RaiseGunshot(cutsceneId);
         }
@@ -87,9 +141,74 @@ namespace Vesper.Cutscenes
 
         public void FadeIn() => TimeOfDayController.Instance?.FadeTo(0f, fadeInSeconds);
 
+        public void PoisonBeep()
+        {
+            poisonCount++;
+            CutsceneEvents.RaisePoison(cutsceneId, Mathf.Clamp01(poisonCount / (float)poisonSteps));
+        }
+
+        public void Glitch() => GlitchLook.Pulse(0.45f, 0.9f);
+
+        public void GlitchHard() => GlitchLook.Pulse(1f, 2.2f);
+
+        public void Reveal()
+        {
+            if (revealLines == null || revealLines.Length == 0)
+                return;
+            var line = revealLines[Mathf.Min(revealIndex, revealLines.Length - 1)];
+            revealIndex++;
+            if (reveal != null)
+                StopCoroutine(reveal);
+            reveal = StartCoroutine(RevealRoutine(line));
+        }
+
+        private IEnumerator RevealRoutine(string line)
+        {
+            GlitchLook.Pulse(0.9f, 0.6f);
+            CutsceneEvents.RaiseCue("static");
+            TitleCard.Show(line, shellMaterial, textMaterial, revealColor);
+            yield return new WaitForSecondsRealtime(revealSeconds);
+            TitleCard.Hide();
+            reveal = null;
+        }
+
+        public void Decay()
+        {
+            GlitchLook.Pulse(1f, 2.5f);
+            var camera = Camera.main;
+            if (camera == null)
+                return;
+            var eye = camera.transform.position;
+            var rig = camera.transform.root;
+            var candidates = new List<Renderer>();
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!r.enabled || r.isPartOfStaticBatch || r.transform.IsChildOf(rig) || r.transform.IsChildOf(transform))
+                    continue;
+                if (r.GetComponentInParent<DraisineDismount>() != null || r.GetComponentInParent<TitleCard>() != null)
+                    continue;
+                var bounds = r.bounds;
+                if (bounds.size.magnitude > decaySize || (bounds.center - eye).sqrMagnitude > decayRadius * decayRadius)
+                    continue;
+                candidates.Add(r);
+            }
+
+            for (var i = 0; i < decayPieces && candidates.Count > 0; i++)
+            {
+                var index = Random.Range(0, candidates.Count);
+                var target = candidates[index].transform;
+                candidates.RemoveAt(index);
+                var lift = Vector3.up * Random.Range(0.4f, 1.6f) + Random.insideUnitSphere * 0.4f;
+                GlitchKit.Shift(this, target, lift, Random.Range(1.5f, 3.5f));
+                GlitchKit.Spin(this, target, Random.onUnitSphere, Random.Range(15f, 60f));
+                if (Random.value < 0.3f)
+                    GlitchKit.SetVisible(this, target.gameObject, false);
+            }
+        }
+
         public void TitleOn()
         {
-            TitleCard.Show(title, shellMaterial, textMaterial, titleColor);
+            TitleCard.Show(title, shellMaterial, textMaterial, titleColor, titleWriteSeconds);
             TimeOfDayController.Instance?.FadeTo(0f, 0f);
             CutsceneEvents.RaiseTitleShown(cutsceneId);
             if (cutsceneId == "Finale")

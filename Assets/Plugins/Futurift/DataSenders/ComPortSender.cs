@@ -1,4 +1,5 @@
-﻿using System.IO.Ports;
+﻿#if NET_4_6
+using System.IO.Ports;
 using Futurift.Options;
 
 namespace Futurift.DataSenders
@@ -27,3 +28,4 @@ namespace Futurift.DataSenders
         public void Stop() => _port.Close();
     }
 }
+#endif

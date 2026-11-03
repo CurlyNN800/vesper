@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -6,6 +7,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.UI;
+using Vesper.Cutscenes;
 using Vesper.Desktop;
 using Vesper.Finale;
 using Vesper.Platform;
@@ -21,7 +23,8 @@ namespace Vesper.UI
             Safety,
             Menu,
             Playing,
-            Paused
+            Paused,
+            End
         }
 
         [SerializeField] private bool showMenu = true;
@@ -33,6 +36,13 @@ namespace Vesper.UI
         [SerializeField] private Key restartKey = Key.F10;
         [SerializeField] private InputAction menuButton = new InputAction("Menu", InputActionType.Button, "<XRController>{LeftHand}/menu");
 
+        [Header("Конец игры")]
+        [Tooltip("Сколько секунд держать финальный титр, прежде чем выравнивать капсулу, с")]
+        [SerializeField, Min(0f)] private float endDelay = 5f;
+        [Tooltip("Сколько максимум ждать, пока капсула придёт в 0, с")]
+        [SerializeField, Min(0f)] private float endLevelTimeout = 8f;
+        [SerializeField, Range(0.05f, 2f)] private float endLevelTolerance = 0.3f;
+
         private static bool skipIntro;
 
         private readonly List<GameObject> pages = new List<GameObject>();
@@ -40,6 +50,8 @@ namespace Vesper.UI
         private GameObject safetyPage;
         private GameObject menuPage;
         private GameObject pausePage;
+        private GameObject endPage;
+        private Coroutine ending;
         private Text intensityLabel;
         private readonly List<Text> qualityLabels = new List<Text>();
         private Font font;
@@ -64,9 +76,44 @@ namespace Vesper.UI
             skipIntro = false;
         }
 
-        private void OnEnable() => menuButton.Enable();
+        private void OnEnable()
+        {
+            menuButton.Enable();
+            FinaleEvents.FinaleEnded += OnFinaleEnded;
+        }
 
-        private void OnDisable() => menuButton.Disable();
+        private void OnDisable()
+        {
+            menuButton.Disable();
+            FinaleEvents.FinaleEnded -= OnFinaleEnded;
+        }
+
+        private void OnFinaleEnded()
+        {
+            if (ending == null && state != State.End)
+                ending = StartCoroutine(EndRoutine());
+        }
+
+        private IEnumerator EndRoutine()
+        {
+            Debug.Log($"[GameFlow] Финал: титр {endDelay:0.#} с, затем выравнивание капсулы и «Конец»");
+            yield return new WaitForSecondsRealtime(endDelay);
+            while (CutscenePlayer.Instance != null && CutscenePlayer.Instance.Playing)
+                yield return null;
+            var futurift = FindFirstObjectByType<FuturiftOutput>();
+            for (var waited = 0f; waited < endLevelTimeout && !CapsuleLevel(futurift); waited += Time.unscaledDeltaTime)
+                yield return null;
+            ending = null;
+            TitleCard.HideText();
+            SetState(State.End);
+        }
+
+        private bool CapsuleLevel(FuturiftOutput futurift)
+        {
+            if (futurift == null || !futurift.IsRunning)
+                return true;
+            return Mathf.Abs(futurift.SentPitch) <= endLevelTolerance && Mathf.Abs(futurift.SentRoll) <= endLevelTolerance;
+        }
 
         private void OnDestroy()
         {
@@ -127,6 +174,7 @@ namespace Vesper.UI
             safetyPage.SetActive(next == State.Safety);
             menuPage.SetActive(next == State.Menu);
             pausePage.SetActive(next == State.Paused);
+            endPage.SetActive(next == State.End);
             canvas.gameObject.SetActive(paused);
             if (paused)
                 PlaceCanvas();
@@ -159,6 +207,9 @@ namespace Vesper.UI
                         break;
                     case State.Paused:
                         Resume();
+                        break;
+                    case State.End:
+                        Restart();
                         break;
                 }
             }
@@ -240,6 +291,34 @@ namespace Vesper.UI
             Button(pausePage.transform, "Перезапуск", new Vector2(0f, 10f), new Vector2(420f, 85f), Restart);
             QualityButton(pausePage.transform, new Vector2(0f, -90f));
             Button(pausePage.transform, "Выход", new Vector2(0f, -190f), new Vector2(420f, 85f), Quit);
+
+            endPage = Page(go.transform, "End");
+            var backdrop = Element<Image>(endPage.transform, "Backdrop", Vector2.zero, new Vector2(900f, 640f));
+            backdrop.color = new Color(0.02f, 0.02f, 0.022f, 1f);
+            Label(endPage.transform, "Конец", new Vector2(0f, 190f), 96, FontStyle.Bold, new Color(0.6f, 0.05f, 0.05f), 130f);
+            Button(endPage.transform, "Начать заново", new Vector2(0f, 10f), new Vector2(460f, 100f), Restart);
+            Button(endPage.transform, "Выход", new Vector2(0f, -130f), new Vector2(460f, 100f), Quit);
+            OnTop(endPage);
+        }
+
+        private static void OnTop(GameObject page)
+        {
+            var shader = Shader.Find("Vesper/Overlay");
+            if (shader == null)
+                return;
+            Material Make(bool alpha, int queue)
+            {
+                var material = new Material(shader) { renderQueue = queue };
+                material.SetColor("_Color", Color.white);
+                material.SetFloat("_UseAlpha", alpha ? 1f : 0f);
+                return material;
+            }
+
+            var backdrop = Make(false, 4002);
+            var panel = Make(false, 4003);
+            var text = Make(true, 4004);
+            foreach (var graphic in page.GetComponentsInChildren<Graphic>(true))
+                graphic.material = graphic is Text ? text : graphic.name == "Backdrop" ? backdrop : panel;
         }
 
         private void QualityButton(Transform parent, Vector2 position)

@@ -22,6 +22,7 @@ namespace Vesper.Audio
         public const string Paper = "paper";
         public const string Click = "click";
         public const string Voice = "voice";
+        public const string Poison = "poison";
 
         private const int Rate = 44100;
 
@@ -101,6 +102,8 @@ namespace Vesper.Audio
             CutsceneEvents.Heartbeat += OnHeartbeat;
             CutsceneEvents.Gunshot += OnGunshot;
             CutsceneEvents.Cue += OnCue;
+            CutsceneEvents.Poison += OnPoison;
+            CutsceneEvents.Silence += OnSilence;
         }
 
         private void OnDisable()
@@ -114,6 +117,8 @@ namespace Vesper.Audio
             CutsceneEvents.Heartbeat -= OnHeartbeat;
             CutsceneEvents.Gunshot -= OnGunshot;
             CutsceneEvents.Cue -= OnCue;
+            CutsceneEvents.Poison -= OnPoison;
+            CutsceneEvents.Silence -= OnSilence;
         }
 
         private void OnDestroy()
@@ -143,6 +148,15 @@ namespace Vesper.Audio
         private void OnGunshot(string id) => Play2D(Gunshot, 1f, 1f);
 
         private void OnCue(string cue) => Play2D(cue, 1f, 1f);
+
+        private void OnPoison(string id, float level) => Play2D(Poison, Mathf.Lerp(0.2f, 1f, level), Mathf.Lerp(1f, 1.18f, level));
+
+        private void OnSilence(string id)
+        {
+            source2D.Stop();
+            foreach (var s in pool)
+                s.Stop();
+        }
 
         public void Play2D(string id, float volume, float pitch)
         {
@@ -207,6 +221,8 @@ namespace Vesper.Audio
                     return Make(id, 0.35f, t => Noise() * 0.35f * Mathf.Exp(-t * 10f) * (1f + Mathf.Sin(t * 180f)));
                 case Click:
                     return Make(id, 0.12f, t => Noise() * Mathf.Exp(-t * 60f));
+                case Poison:
+                    return Make(id, 0.2f, t => Mathf.Sin(t * 2f * Mathf.PI * 2900f) * 0.45f * (t < 0.06f || (t > 0.1f && t < 0.16f) ? 1f : 0f));
                 case Voice:
                     return Make(id, 1.6f, t => Mathf.Sin(t * 2f * Mathf.PI * (140f + 30f * Mathf.Sin(t * 5f))) * 0.3f * Mathf.Abs(Mathf.Sin(t * 7f)) * Envelope(t, 0.1f, 1.6f));
                 default:

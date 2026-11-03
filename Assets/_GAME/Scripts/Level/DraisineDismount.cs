@@ -30,7 +30,7 @@ namespace Vesper.Level
         [SerializeField, Min(0.5f)] private float playerHeight = 1.75f;
         [Tooltip("Насколько земля может быть ниже/выше рельсов, м")]
         [SerializeField, Min(0f)] private float maxDrop = 1.2f;
-        [SerializeField, Min(0f)] private float maxRise = 0.6f;
+        [SerializeField, Min(0f)] private float maxRise = 1f;
         [SerializeField] private LayerMask environmentMask = ~0;
 
         [Header("Посадка")]
