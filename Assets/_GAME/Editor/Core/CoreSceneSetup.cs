@@ -78,6 +78,8 @@ namespace Vesper.EditorSetup
                 gameplay.AddComponent<Vesper.Visuals.GlitchLook>();
                 gameplay.AddComponent<PlayerRecenter>();
                 gameplay.AddComponent<Vesper.Combat.ControllerHaptics>();
+                gameplay.AddComponent<Vesper.Events.DarkHourDirector>();
+                gameplay.AddComponent<Vesper.UI.DemoMode>();
                 var mutants = GrayboxKit.Group(t, "Mutants");
                 var spawner = mutants.AddComponent<Vesper.Enemies.MutantSpawner>();
                 spawner.Setup(Vesper.EditorEnemies.MutantPrefabBuilder.Build(), layout, mover);
@@ -113,6 +115,10 @@ namespace Vesper.EditorSetup
                 flow.gameObject.AddComponent<PlayerRecenter>();
             if (flow.GetComponent<Vesper.Combat.ControllerHaptics>() == null)
                 flow.gameObject.AddComponent<Vesper.Combat.ControllerHaptics>();
+            if (flow.GetComponent<Vesper.Events.DarkHourDirector>() == null)
+                flow.gameObject.AddComponent<Vesper.Events.DarkHourDirector>();
+            if (flow.GetComponent<Vesper.UI.DemoMode>() == null)
+                flow.gameObject.AddComponent<Vesper.UI.DemoMode>();
 
             foreach (var simulator in Object.FindObjectsByType<UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation.XRDeviceSimulator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {

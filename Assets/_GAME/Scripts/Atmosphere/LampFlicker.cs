@@ -22,6 +22,8 @@ namespace Vesper.Atmosphere
         private bool near;
         private System.Random random;
 
+        public Renderer Glow => glow;
+
         public void Setup(Light light, Renderer glowRenderer, Color color, int randomSeed)
         {
             lampLight = light;

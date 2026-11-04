@@ -18,7 +18,7 @@ namespace Vesper.EditorDebug
     {
         private const string ActiveKey = "Vesper.SmokeProbe.Active";
         private const string StartKey = "Vesper.SmokeProbe.Start";
-        private const float TimeoutSeconds = 420f;
+        private const float TimeoutSeconds = 540f;
 
         private static readonly List<Func<SmokeContext, IEnumerator>> Extra = new List<Func<SmokeContext, IEnumerator>>();
         private static Runner runner;
@@ -267,6 +267,8 @@ namespace Vesper.EditorDebug
                     yield return c.Ride(Mathf.Max(0f, e.distance - 8f), 10f);
                     yield return c.WaitFor(() => entered.Contains(e.id), 6f);
                     c.Check(entered.Contains(e.id), $"Событие {e.id} сработало");
+                    if (e.kind == TrackEventKind.DarkHour)
+                        DarkHourDirector.Instance?.Abort();
                     if (e.kind == TrackEventKind.Loop && loop != null)
                     {
                         var glitch = 0f;
@@ -294,6 +296,7 @@ namespace Vesper.EditorDebug
                 yield return Frames(c);
                 yield return Notes(c);
                 yield return Mutants(c);
+                yield return DarkHour(c);
                 yield return Flow(c);
                 yield return Finale(c);
                 HapticsReport(c);
@@ -437,6 +440,108 @@ namespace Vesper.EditorDebug
                 yield return c.WaitFor(() => Vesper.Atmosphere.TimeOfDayController.Instance == null || Vesper.Atmosphere.TimeOfDayController.Instance.FadeAmount < 0.01f, 5f);
             }
 
+            private static IEnumerator DarkHour(SmokeContext c)
+            {
+                var dark = DarkHourDirector.Instance;
+                var hotkeys = UnityEngine.Object.FindFirstObjectByType<DebugHotkeys>();
+                var motion = UnityEngine.Object.FindFirstObjectByType<Vesper.Platform.PlatformMotion>();
+                var health = Vesper.Combat.PlayerHealth.Instance;
+                var haptics = Vesper.Combat.ControllerHaptics.Instance;
+                var time = Vesper.Atmosphere.TimeOfDayController.Instance;
+                c.Check(dark != null, "DarkHourDirector в Core");
+                c.Check(dark != null && dark.Lantern != null, "Фонарь на дрезине создан");
+                if (dark == null || hotkeys == null || motion == null || health == null || time == null)
+                    yield break;
+
+                var e = c.director.List.Find(TrackEventKind.DarkHour);
+                yield return c.WaitFor(() => Cutscenes.CutscenePlayer.Instance == null || !Cutscenes.CutscenePlayer.Instance.Playing, 30f);
+                health.Invulnerable = true;
+                var runs = dark.RunCount;
+                var rumble = haptics != null ? haptics.CountOf(Vesper.Combat.ControllerHaptics.Kind.DarkHour) : 0;
+                var preset = time.Target;
+                var ambient = RenderSettings.ambientSkyColor.grayscale;
+                motion.ResetPeakTremor();
+                hotkeys.JumpToDarkHour();
+                c.Check(Mathf.Abs(c.mover.GlobalDistance - e.distance) < 20f, $"F11 прыгает к глухому часу ({c.mover.GlobalDistance:0} м)");
+                yield return c.WaitFor(() => dark.Running, 25f);
+                c.Check(dark.Running && dark.RunCount == runs + 1, "F11: дрезина сама доехала, событие запустилось");
+                var started = Time.time;
+                var glitch = 0f;
+                var slowest = 0f;
+                var darkAmbient = ambient;
+                var unlit = 0;
+                var lanternOff = false;
+                while (dark.Running && Time.time - started < 25f)
+                {
+                    glitch = Mathf.Max(glitch, Vesper.Visuals.GlitchLook.Weight);
+                    if (dark.Elapsed > 2f)
+                        slowest = Mathf.Max(slowest, c.mover.Speed);
+                    if (dark.Elapsed > 6f && dark.Elapsed < 12f)
+                    {
+                        darkAmbient = Mathf.Min(darkAmbient, RenderSettings.ambientSkyColor.grayscale);
+                        unlit = Mathf.Max(unlit, dark.LampCount - dark.LitLamps);
+                        lanternOff |= dark.Lantern != null && !dark.Lantern.enabled;
+                    }
+
+                    yield return null;
+                }
+
+                var length = Time.time - started;
+                c.Check(length >= 15f && length <= 20.5f, $"Глухой час длится {length:0.0} с");
+                c.Check(dark.LampCount > 0 && unlit == dark.LampCount, $"Лампы погасли: {unlit} из {dark.LampCount}");
+                c.Check(lanternOff, "Фонарь дрезины погас");
+                c.Check(darkAmbient < ambient, $"Атмосфера потемнела: {ambient:0.000} → {darkAmbient:0.000}");
+                c.Check(glitch > 0.3f, $"Глитчи в событии: {glitch:0.00}");
+                c.Check(dark.RoarCount >= 2 && dark.RoarCount <= 3, $"Рёв монстра ×{dark.RoarCount}");
+                c.Check(slowest <= dark.SpeedLimit + 0.05f, $"Дрезина замедлена: не быстрее {slowest:0.00} м/с");
+                c.Check(motion.PeakTremor > 0.2f && motion.PeakTremor <= 3f, $"Тряска капсулы: пик {motion.PeakTremor:0.00}°, предел 3°");
+                c.Check(haptics == null || haptics.CountOf(Vesper.Combat.ControllerHaptics.Kind.DarkHour) > rumble, "Вибрация в глухой час");
+                yield return c.Wait(1f);
+                c.Check(!Vesper.Events.DarkHourEvents.Active, "DarkHourEvents.Ended пришло");
+                c.Check(dark.LitLamps == dark.LampCount, $"Лампы вернулись: {dark.LitLamps} из {dark.LampCount}");
+                c.Check(dark.Lantern != null && dark.Lantern.enabled, "Фонарь вернулся");
+                c.Check(time.Target == preset, $"Атмосфера вернулась на {(time.Target != null ? time.Target.name : "—")}");
+                c.Check(c.mover.SpeedLimit > dark.SpeedLimit, $"Ограничение скорости снято ({c.mover.SpeedLimit:0.#} м/с)");
+
+                health.Invulnerable = false;
+                var fails = health.FailCount;
+                health.DebugHit(10000f);
+                yield return c.WaitFor(() => health.FailCount > fails && !health.Failing, 12f);
+                c.Check(health.FailCount > fails, "Провал после глухого часа");
+                health.Invulnerable = true;
+                runs = dark.RunCount;
+                yield return c.Ride(e.distance - 6f, 6f);
+                yield return c.Wait(4f);
+                c.Check(dark.RunCount == runs && !dark.Running, "После смерти глухой час не повторяется");
+                c.mover.SetTargetSpeed(0f);
+
+                var intensity = Vesper.Platform.PlatformSettings.Intensity;
+                Vesper.Platform.PlatformSettings.Intensity = 0f;
+                Vesper.Visuals.GraphicsQuality.Low = true;
+                motion.ResetPeakTremor();
+                hotkeys.JumpToDarkHour();
+                yield return c.WaitFor(() => dark.Running, 25f);
+                glitch = 0f;
+                var low = Time.time;
+                while (Time.time - low < 6f)
+                {
+                    glitch = Mathf.Max(glitch, Vesper.Visuals.GlitchLook.Weight);
+                    yield return null;
+                }
+
+                c.Check(dark.Running && glitch < 0.01f, $"Graphics Low: глитчей нет ({glitch:0.00}), событие идёт");
+                c.Check(motion.PeakTremor < 0.001f, $"Интенсивность 0: тряски нет ({motion.PeakTremor:0.000}°)");
+                c.Check(dark.LitLamps < dark.LampCount, "Graphics Low: свет всё равно гаснет");
+                var aborted = dark.LampCount;
+                dark.Abort();
+                yield return c.Wait(0.3f);
+                c.Check(!dark.Running && dark.LitLamps == aborted, $"Прерывание возвращает свет: {dark.LitLamps} из {aborted}");
+                Vesper.Visuals.GraphicsQuality.Low = false;
+                Vesper.Platform.PlatformSettings.Intensity = intensity;
+                health.Invulnerable = false;
+                c.mover.SetTargetSpeed(0f);
+            }
+
             private static IEnumerator Flow(SmokeContext c)
             {
                 var turret = Vesper.Turret.DraisineTurret.Instance;
@@ -455,7 +560,7 @@ namespace Vesper.EditorDebug
                 Vesper.Turret.DraisineTurret.TurretFired -= OnFired;
                 c.Check(fired > 0, $"Турель стреляет, TurretFired ×{fired}, нагрев {(turret != null ? turret.Heat : 0f):0.00}");
                 c.Check(Vesper.Audio.AudioManager.Instance != null, "AudioManager в Core");
-                foreach (var id in new[] { "gunshot", "turret", "growl", "glitch" })
+                foreach (var id in new[] { "gunshot", "turret", "growl", "glitch", "heartbeat", "poison", "static", "shovel", "beep", "click" })
                     c.Check(Resources.Load<AudioClip>("Audio/" + id) != null, $"Звук {id} загружается из Resources/Audio");
 
                 var flow = Vesper.UI.GameFlow.Instance;

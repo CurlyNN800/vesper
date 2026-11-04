@@ -36,6 +36,7 @@ namespace Vesper.Cutscenes
         private ITrackSpeedLimit limiter;
         private PlayableDirector playing;
         private string playingId;
+        private bool skipWaiting;
 
         public static CutscenePlayer Instance { get; private set; }
 
@@ -44,6 +45,13 @@ namespace Vesper.Cutscenes
         public PlayableDirector Current => playing;
 
         public bool WasPlayed(string id) => played.Contains(id);
+
+        public void MarkPlayed(string id)
+        {
+            played.Add(id);
+            if (playing == null && playingId == id)
+                skipWaiting = true;
+        }
 
         private void Awake() => Instance = this;
 
@@ -175,11 +183,19 @@ namespace Vesper.Cutscenes
 
             var waited = 0f;
             var target = Find(id);
-            while (target == null && waited < sceneWait)
+            while (target == null && waited < sceneWait && !skipWaiting)
             {
                 yield return null;
                 waited += Time.unscaledDeltaTime;
                 target = Find(id);
+            }
+
+            if (skipWaiting)
+            {
+                skipWaiting = false;
+                Hold(false);
+                playingId = null;
+                yield break;
             }
 
             if (target == null)

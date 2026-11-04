@@ -24,8 +24,6 @@ namespace Vesper.Debugging
         [SerializeField] private Key overlayKey = Key.Slash;
         [SerializeField] private bool showHint = true;
         [SerializeField, Min(0.5f)] private float noteSearchRadius = 3f;
-        [Tooltip("Длительность, которую заглушка глухого часа передаёт в DarkHourEvents.Started, с")]
-        [SerializeField, Min(0f)] private float darkHourStubSeconds = 60f;
 
         private static readonly List<Binding> Extra = new List<Binding>();
         private readonly List<Binding> bindings = new List<Binding>();
@@ -70,7 +68,6 @@ namespace Vesper.Debugging
             bindings.Add(new Binding { key = Key.F11, label = "прыжок к глухому часу (DarkHour)", action = JumpToDarkHour });
             bindings.Add(new Binding { key = Key.Insert, label = "рычаг: толчок (ITrackDrive.Push)", action = PushLever });
             bindings.Add(new Binding { key = Key.Delete, label = "тормоз вкл/выкл (ITrackDrive.SetBrake)", action = ToggleBrake });
-            bindings.Add(new Binding { key = Key.NumpadMinus, label = "глухой час: старт/стоп событий (без таймера)", action = ToggleDarkHourStub });
             bindings.Add(new Binding { key = Key.NumpadPlus, label = "рация: в слот передатчика / вынуть", action = ToggleRadioDock });
         }
 
@@ -233,15 +230,8 @@ namespace Vesper.Debugging
             }
 
             director.JumpTo(target);
-        }
-
-        public void ToggleDarkHourStub()
-        {
-            if (DarkHourEvents.Active)
-                DarkHourEvents.RaiseEnded();
-            else
-                DarkHourEvents.RaiseStarted(darkHourStubSeconds);
-            Say(DarkHourEvents.Active ? $"Глухой час: Started({darkHourStubSeconds:0} с), тиков нет" : "Глухой час: Ended");
+            if (director.Progress is ITrackCruise cruise)
+                cruise.SetTargetSpeed(cruise.CruiseSpeed);
         }
 
         private void OnGUI()

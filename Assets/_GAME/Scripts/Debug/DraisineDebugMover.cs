@@ -7,7 +7,7 @@ using Vesper.Level;
 
 namespace Vesper.Debugging
 {
-    public class DraisineDebugMover : MonoBehaviour, ITrackProgress, ITrackSpeedLimit, ITrackTeleport, ITrackSurface, ITrackDrive
+    public class DraisineDebugMover : MonoBehaviour, ITrackProgress, ITrackSpeedLimit, ITrackTeleport, ITrackSurface, ITrackDrive, ITrackCruise, ITrackSway
     {
         [Header("Путь")]
         [SerializeField] private LevelLayout layout;
@@ -53,8 +53,18 @@ namespace Vesper.Debugging
         private Transform rigAnchor;
         private Vector3 rigPosition;
         private Quaternion rigRotation;
+        private float swayPitch;
+        private float swayRoll;
 
         public float GlobalDistance => distance;
+
+        public float CruiseSpeed => Mathf.Min(startSpeed, maxSpeed);
+
+        public void SetSway(float pitch, float roll)
+        {
+            swayPitch = pitch;
+            swayRoll = roll;
+        }
 
         public float Speed => speed;
 
@@ -222,7 +232,7 @@ namespace Vesper.Debugging
             tilt = layout.SampleVehicle(distance, halfWheelbase);
             tilt.gradePitch = -Mathf.DeltaAngle(0f, rotation.eulerAngles.x);
             tilt.pitch = tilt.gradePitch + tilt.bumpPitch;
-            var bump = Quaternion.Euler(-tilt.bumpPitch, 0f, -tilt.roll);
+            var bump = Quaternion.Euler(-tilt.bumpPitch - swayPitch, 0f, -tilt.roll - swayRoll);
             transform.SetPositionAndRotation(position + rotation * Vector3.up * tilt.heave, rotation * bump);
             KeepRigLevel(bump);
         }

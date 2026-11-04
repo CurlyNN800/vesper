@@ -28,6 +28,15 @@ namespace Vesper.Audio
 
         private const int Rate = 44100;
 
+        private static readonly Dictionary<string, float> Trims = new Dictionary<string, float>
+        {
+            { Glitch, 0.33f },
+            { Static, 0.4f },
+            { Poison, 0.3f },
+            { Heartbeat, 0.8f },
+            { Beep, 0.55f }
+        };
+
         [SerializeField] private List<AudioClip> overrides = new List<AudioClip>();
         [SerializeField, Range(0f, 1f)] private float masterVolume = 0.8f;
         [SerializeField, Min(1)] private int voices = 12;
@@ -48,6 +57,8 @@ namespace Vesper.Audio
                     Instance.masterVolume = Mathf.Clamp01(value);
             }
         }
+
+        public static float Trim(string id) => id != null && Trims.TryGetValue(id, out var trim) ? trim : 1f;
 
         public static void Play(string id, float volume = 1f, float pitch = 1f) => Ensure().Play2D(id, volume, pitch);
 
@@ -172,7 +183,7 @@ namespace Vesper.Audio
             if (clip == null)
                 return;
             source2D.pitch = pitch;
-            source2D.PlayOneShot(clip, volume * masterVolume);
+            source2D.PlayOneShot(clip, volume * Trim(id) * masterVolume);
         }
 
         public void Play3D(string id, Vector3 position, float volume, float pitch)
@@ -185,7 +196,7 @@ namespace Vesper.Audio
             s.transform.position = position;
             s.pitch = pitch;
             s.clip = clip;
-            s.volume = volume * masterVolume;
+            s.volume = volume * Trim(id) * masterVolume;
             s.Play();
         }
 

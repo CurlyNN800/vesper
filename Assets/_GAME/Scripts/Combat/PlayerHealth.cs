@@ -57,6 +57,8 @@ namespace Vesper.Combat
         public int FailCount { get; private set; }
         public bool Invulnerable { get; set; }
 
+        public void SetCheckpoint(float distance) => checkpoint = Mathf.Max(0f, distance);
+
         private void Awake()
         {
             Instance = this;

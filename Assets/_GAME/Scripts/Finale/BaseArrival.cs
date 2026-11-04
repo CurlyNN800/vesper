@@ -24,6 +24,7 @@ namespace Vesper.Finale
         private bool arrived;
 
         public bool Arrived => arrived;
+        public LevelLayout Layout => layout;
 
         public void Setup(LevelLayout trackLayout) => layout = trackLayout;
 

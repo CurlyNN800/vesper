@@ -24,6 +24,7 @@ namespace Vesper.UI
         {
             Safety,
             Menu,
+            Chapters,
             Playing,
             Paused,
             End
@@ -51,6 +52,7 @@ namespace Vesper.UI
         private Canvas canvas;
         private GameObject safetyPage;
         private GameObject menuPage;
+        private GameObject chapterPage;
         private GameObject pausePage;
         private GameObject endPage;
         private Coroutine ending;
@@ -137,11 +139,35 @@ namespace Vesper.UI
 
         public void StartGame()
         {
-            if (state == State.Safety || state == State.Menu)
+            if (state == State.Safety || state == State.Menu || state == State.Chapters)
                 SetState(State.Playing);
         }
 
         public void ConfirmSafety() => SetState(State.Menu);
+
+        public void ShowChapters()
+        {
+            if (state == State.Menu)
+                SetState(State.Chapters);
+        }
+
+        public void ShowMenu()
+        {
+            if (state == State.Chapters)
+                SetState(State.Menu);
+        }
+
+        private static void StartChapter(DemoMode.Chapter chapter)
+        {
+            if (DemoMode.Instance != null)
+                DemoMode.Instance.StartChapter(chapter);
+        }
+
+        private static void StartShortRoute()
+        {
+            if (DemoMode.Instance != null)
+                DemoMode.Instance.StartShortRoute();
+        }
 
         public void Pause()
         {
@@ -184,6 +210,7 @@ namespace Vesper.UI
             DesktopInput.UiOpen = paused;
             safetyPage.SetActive(next == State.Safety);
             menuPage.SetActive(next == State.Menu);
+            chapterPage.SetActive(next == State.Chapters);
             pausePage.SetActive(next == State.Paused);
             endPage.SetActive(next == State.End);
             canvas.gameObject.SetActive(paused);
@@ -300,8 +327,18 @@ namespace Vesper.UI
 
             menuPage = Page(go.transform, "Menu");
             Label(menuPage.transform, "VESPER", new Vector2(0f, 200f), 96, FontStyle.Bold, new Color(0.6f, 0.05f, 0.05f));
-            Button(menuPage.transform, "Начать", new Vector2(0f, 20f), new Vector2(420f, 100f), StartGame);
-            Button(menuPage.transform, "Выход", new Vector2(0f, -120f), new Vector2(420f, 100f), Quit);
+            Button(menuPage.transform, "Начать", new Vector2(0f, 60f), new Vector2(420f, 100f), StartGame);
+            Button(menuPage.transform, "Выбор главы", new Vector2(0f, -55f), new Vector2(420f, 100f), ShowChapters);
+            Button(menuPage.transform, "Выход", new Vector2(0f, -170f), new Vector2(420f, 100f), Quit);
+
+            chapterPage = Page(go.transform, "Chapters");
+            Label(chapterPage.transform, "Выбор главы", new Vector2(0f, 255f), 56, FontStyle.Bold, Color.white);
+            Button(chapterPage.transform, "Лес", new Vector2(0f, 165f), new Vector2(520f, 72f), () => StartChapter(DemoMode.Chapter.Forest));
+            Button(chapterPage.transform, "Метро", new Vector2(0f, 85f), new Vector2(520f, 72f), () => StartChapter(DemoMode.Chapter.Metro));
+            Button(chapterPage.transform, "База", new Vector2(0f, 5f), new Vector2(520f, 72f), () => StartChapter(DemoMode.Chapter.Base));
+            Button(chapterPage.transform, "Финал", new Vector2(0f, -75f), new Vector2(520f, 72f), () => StartChapter(DemoMode.Chapter.Finale));
+            Button(chapterPage.transform, "Короткий маршрут", new Vector2(0f, -170f), new Vector2(520f, 72f), StartShortRoute);
+            Button(chapterPage.transform, "Назад", new Vector2(0f, -258f), new Vector2(300f, 66f), ShowMenu);
 
             pausePage = Page(go.transform, "Pause");
             Label(pausePage.transform, "Пауза", new Vector2(0f, 220f), 64, FontStyle.Bold, Color.white);

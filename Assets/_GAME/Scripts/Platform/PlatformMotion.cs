@@ -27,6 +27,14 @@ namespace Vesper.Platform
         [SerializeField, Min(0.05f)] private float cueAttack = 0.6f;
         [SerializeField, Min(0.05f)] private float cueRelease = 1.6f;
 
+        [Header("Тряска глухого часа")]
+        [SerializeField, Range(0f, MaxTremor)] private float tremorAmplitude = 2f;
+        [SerializeField, Min(0.05f)] private float tremorFrequency = 1.1f;
+        [SerializeField, Min(0.05f)] private float tremorAttack = 1.5f;
+        [SerializeField, Min(0.05f)] private float tremorRelease = 3f;
+
+        private const float MaxTremor = 3f;
+
         private IPlatformOutput output;
         private Vector2 track;
         private DraisineDismount dismount;
@@ -35,6 +43,10 @@ namespace Vesper.Platform
         private Vector2 cueDirection;
 
         public bool Idle => finished || Failing || OnFoot;
+
+        public float PeakTremor { get; private set; }
+
+        public void ResetPeakTremor() => PeakTremor = 0f;
 
         private static bool Failing => PlayerHealth.Instance != null && PlayerHealth.Instance.Failing;
 
@@ -102,6 +114,19 @@ namespace Vesper.Platform
             return cueDirection * (cueAmplitude * envelope * PlatformSettings.Intensity);
         }
 
+        private Vector2 Tremor()
+        {
+            if (!DarkHourEvents.Active)
+                return Vector2.zero;
+            var elapsed = DarkHourEvents.Duration - DarkHourEvents.Remaining;
+            var envelope = Mathf.Min(Mathf.SmoothStep(0f, 1f, elapsed / tremorAttack), Mathf.SmoothStep(0f, 1f, DarkHourEvents.Remaining / tremorRelease));
+            var t = Time.time * tremorFrequency;
+            var shake = new Vector2(Mathf.PerlinNoise(t, 11.3f) - 0.5f, Mathf.PerlinNoise(t, 23.9f) - 0.5f) * 2f;
+            var tremor = Vector2.ClampMagnitude(shake * (tremorAmplitude * envelope * PlatformSettings.Intensity), MaxTremor);
+            PeakTremor = Mathf.Max(PeakTremor, tremor.magnitude);
+            return tremor;
+        }
+
         private void Update()
         {
             var target = Vector2.zero;
@@ -116,7 +141,7 @@ namespace Vesper.Platform
 
             var cue = Cue();
             if (playing && !finished && !Failing)
-                target += cue;
+                target += cue + Tremor();
 
             track = smoothing > 0f
                 ? Vector2.Lerp(track, target, 1f - Mathf.Exp(-smoothing * Time.unscaledDeltaTime))
