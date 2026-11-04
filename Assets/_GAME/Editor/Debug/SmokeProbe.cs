@@ -455,6 +455,8 @@ namespace Vesper.EditorDebug
                 Vesper.Turret.DraisineTurret.TurretFired -= OnFired;
                 c.Check(fired > 0, $"Турель стреляет, TurretFired ×{fired}, нагрев {(turret != null ? turret.Heat : 0f):0.00}");
                 c.Check(Vesper.Audio.AudioManager.Instance != null, "AudioManager в Core");
+                foreach (var id in new[] { "gunshot", "turret", "growl", "glitch" })
+                    c.Check(Resources.Load<AudioClip>("Audio/" + id) != null, $"Звук {id} загружается из Resources/Audio");
 
                 var flow = Vesper.UI.GameFlow.Instance;
                 if (flow == null)
@@ -487,6 +489,7 @@ namespace Vesper.EditorDebug
                     yield return c.Ride(flashback.distance - 6f, 6f);
                 yield return c.WaitFor(() => seen.Contains("Flashback_Metro"), 10f);
                 yield return c.Wait(2f);
+                c.Check(Cutscenes.SubtitleCard.Visible && !string.IsNullOrEmpty(Cutscenes.SubtitleCard.Current), $"Субтитр во флешбэке виден ({Cutscenes.SubtitleCard.Current})");
                 c.Check(seen.Contains("Flashback_Metro") && Cutscenes.MemoryLook.Weight > 0.5f, $"Флешбэк в метро играет ({seen.Trim()}), фильтр воспоминания {Cutscenes.MemoryLook.Weight:0.00}");
                 yield return c.WaitFor(() => !Cutscenes.CutscenePlayer.Instance.Playing, 25f);
                 yield return c.Wait(1f);
@@ -512,6 +515,7 @@ namespace Vesper.EditorDebug
                     c.Shot("bunker_infirmary", t.TransformPoint(new Vector3(9.3f, Vesper.Graybox.BaseGraybox.InnerFloor + 1.6f, 29.5f)), t.TransformDirection(new Vector3(1f, -0.3f, 0.3f)));
                 }
 
+                var subtitles = Cutscenes.SubtitleCard.Shown;
                 var transmitter = Vesper.Finale.Transmitter.Current;
                 c.Check(transmitter != null && transmitter.RadioSlot != null, "Передатчик и место под рацию в сцене");
                 if (transmitter == null)
@@ -540,6 +544,7 @@ namespace Vesper.EditorDebug
                     return !Cutscenes.CutscenePlayer.Instance.Playing;
                 }, 50f);
                 c.Check(ended && Cutscenes.TitleCard.Visible && Cutscenes.TitleCard.Text == "vesper", $"Титр «vesper» в конце ({Cutscenes.TitleCard.Text})");
+                c.Check(Cutscenes.SubtitleCard.Shown - subtitles == 4, $"Субтитры в финале: {Cutscenes.SubtitleCard.Shown - subtitles} из 4");
                 c.Check(blood, "Кровавый титр: текстуры и шейдер загружены из Resources/Title");
                 var flow = Vesper.UI.GameFlow.Instance;
                 if (flow == null)

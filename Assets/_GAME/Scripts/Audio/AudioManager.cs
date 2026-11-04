@@ -23,6 +23,8 @@ namespace Vesper.Audio
         public const string Click = "click";
         public const string Voice = "voice";
         public const string Poison = "poison";
+        public const string Glitch = "glitch";
+        public const string Shovel = "shovel";
 
         private const int Rate = 44100;
 
@@ -229,6 +231,10 @@ namespace Vesper.Audio
                     return Make(id, 0.12f, t => Noise() * Mathf.Exp(-t * 60f));
                 case Poison:
                     return Make(id, 0.2f, t => Mathf.Sin(t * 2f * Mathf.PI * 2900f) * 0.45f * (t < 0.06f || (t > 0.1f && t < 0.16f) ? 1f : 0f));
+                case Glitch:
+                    return Make(id, 0.5f, t => Noise() * 0.5f * (Mathf.Sin(t * 90f) > 0f ? 1f : 0f) * Envelope(t, 0.01f, 0.5f));
+                case Shovel:
+                    return Make(id, 0.9f, t => Noise() * 0.3f * Mathf.Exp(-t * 5f) * (1f + Mathf.Sin(t * 60f)) + Mathf.Sin(t * 2f * Mathf.PI * 90f) * Mathf.Exp(-t * 14f) * 0.4f);
                 case Voice:
                     return Make(id, 1.6f, t => Mathf.Sin(t * 2f * Mathf.PI * (140f + 30f * Mathf.Sin(t * 5f))) * 0.3f * Mathf.Abs(Mathf.Sin(t * 7f)) * Envelope(t, 0.1f, 1.6f));
                 default:

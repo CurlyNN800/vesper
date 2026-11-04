@@ -23,7 +23,7 @@ namespace Vesper.EditorCutscenes
         {
             "Heartbeat", "Gunshot", "PlatformTilt", "Blink", "Black", "FadeOut", "FadeIn", "TitleOn", "TitleOff", "HoldDraisine", "ReleaseDraisine",
             "FinaleShot", "Pulse", "RadioBeep", "Silence", "Struggle", "Growl", "Voice", "RadioStatic", "MemoryOn", "MemoryOff",
-            "PoisonBeep", "Glitch", "GlitchHard", "Reveal", "Decay"
+            "PoisonBeep", "Glitch", "GlitchHard", "Reveal", "Decay", "Subtitle", "Shovel"
         };
 
         [MenuItem("Vesper/Cutscenes/Rebuild Cutscenes", priority = 80)]
@@ -120,6 +120,17 @@ namespace Vesper.EditorCutscenes
             public SignalReceiver receiver;
             public Dictionary<string, SignalAsset> assets;
             public readonly HashSet<string> bound = new HashSet<string>();
+            private readonly List<string> lines = new List<string>();
+            private readonly List<float> seconds = new List<float>();
+
+            public void Say(float time, string text, float duration)
+            {
+                Emit(time, "Voice");
+                Emit(time, "Subtitle");
+                lines.Add(text);
+                seconds.Add(duration);
+                hooks.SetSubtitles(lines.ToArray(), seconds.ToArray());
+            }
 
             public void Emit(float time, string signal)
             {
@@ -161,6 +172,8 @@ namespace Vesper.EditorCutscenes
                     "GlitchHard" => hooks.GlitchHard,
                     "Reveal" => hooks.Reveal,
                     "Decay" => hooks.Decay,
+                    "Subtitle" => hooks.Subtitle,
+                    "Shovel" => hooks.Shovel,
                     _ => hooks.ReleaseDraisine
                 };
                 UnityEventTools.AddPersistentListener(reaction, action);
@@ -301,7 +314,7 @@ namespace Vesper.EditorCutscenes
             b.Emit(9.8f, "Heartbeat");
             b.Emit(10.2f, "FadeIn");
             b.Activation(stranger, "Comrade_Wake", 10.2f, 4.3f, ActivationTrack.PostPlaybackState.Inactive);
-            b.Emit(11f, "Voice");
+            b.Say(11f, "Живой. Вставай, дрезина цела. До базы надо успеть затемно.", 3.4f);
             b.Emit(12f, "Blink");
             b.Emit(13.6f, "Blink");
             b.Emit(15.5f, "ReleaseDraisine");
@@ -354,11 +367,15 @@ namespace Vesper.EditorCutscenes
             b.Activation(comrade, "Comrade", 1f, 7.6f, ActivationTrack.PostPlaybackState.Inactive);
             b.Emit(1.05f, "MemoryOn");
             b.Emit(1.2f, "FadeIn");
-            b.Emit(2.4f, "Voice");
+            b.Emit(1.6f, "Shovel");
+            b.Say(2.4f, "Глубже не вышло. Земля мёрзлая.", 2.2f);
+            b.Emit(3.2f, "Shovel");
             b.Emit(3.6f, "Heartbeat");
-            b.Emit(4.8f, "Voice");
+            b.Say(4.8f, "Рацию оставлю. Вдруг ответят.", 2.2f);
+            b.Emit(5.6f, "Shovel");
             b.Emit(6f, "Heartbeat");
-            b.Emit(7.2f, "Voice");
+            b.Emit(6.6f, "Shovel");
+            b.Say(7.2f, "Лежи. Я ещё приду.", 1.4f);
             b.Emit(8.3f, "Blink");
             b.Emit(8.6f, "MemoryOff");
 
@@ -382,7 +399,7 @@ namespace Vesper.EditorCutscenes
             b.Emit(20.2f, "Decay");
             b.Emit(20.8f, "Reveal");
             b.Emit(21.3f, "GlitchHard");
-            b.Emit(21.6f, "Voice");
+            b.Say(21.6f, "Всё. Можно больше не ехать.", 1f);
             b.Emit(22.6f, "FinaleShot");
             b.Emit(22.62f, "Black");
 
@@ -411,12 +428,12 @@ namespace Vesper.EditorCutscenes
                     b.Activation(leader, "Comrade", 0.6f, 15f, ActivationTrack.PostPlaybackState.Inactive);
                     b.Activation(hurt, "Lyosha", 0.6f, 9f, ActivationTrack.PostPlaybackState.Inactive);
                     b.Activation(kneel, "Hero", 0.6f, 15f, ActivationTrack.PostPlaybackState.Inactive);
-                    b.Emit(1.5f, "Voice");
+                    b.Say(1.5f, "Командир: Лёшу не бросаем. Берите под руки.", 3f);
                     b.Emit(3.5f, "Growl");
-                    b.Emit(5f, "Voice");
+                    b.Say(5f, "Лёша: Оставьте. Я их подержу, сколько смогу.", 3.5f);
                     b.Emit(7f, "Struggle");
                     b.Emit(9.6f, "Blink");
-                    b.Emit(11f, "Voice");
+                    b.Say(11f, "Командир: Дальше сами. Через лес, к вышке. Затвор закрою я.", 4f);
                     break;
                 }
                 case Flashback.Bunker:
@@ -436,7 +453,7 @@ namespace Vesper.EditorCutscenes
                     b.Emit(6.2f, "Growl");
                     b.Emit(8f, "Struggle");
                     b.Emit(10.5f, "Blink");
-                    b.Emit(11.5f, "Voice");
+                    b.Say(11.5f, "Командир: Четверо. Больше никого не будет. Уходим через метро.", 4f);
                     break;
                 }
                 default:
@@ -447,8 +464,8 @@ namespace Vesper.EditorCutscenes
                     b.Activation(comrade, "Sava", 0.6f, 15f, ActivationTrack.PostPlaybackState.Inactive);
                     b.Activation(hero, "Hero", 0.6f, 15f, ActivationTrack.PostPlaybackState.Inactive);
                     b.Activation(mutant, "Mutant", 9f, 4f, ActivationTrack.PostPlaybackState.Inactive);
-                    b.Emit(2f, "Voice");
-                    b.Emit(4.5f, "Voice");
+                    b.Say(2f, "Сава: Смотри, на базе огни. Там же никого не осталось.", 2.4f);
+                    b.Say(4.5f, "Сава: Поймаю частоту — скажу «Веспер». Пусть хоть кто-то запишет.", 2.5f);
                     b.Emit(7f, "RadioStatic");
                     b.Emit(9.2f, "Growl");
                     b.Emit(11f, "Heartbeat");
