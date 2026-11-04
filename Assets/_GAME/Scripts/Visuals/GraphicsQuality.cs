@@ -49,6 +49,9 @@ namespace Vesper.Visuals
 
         private static void ApplyPipeline()
         {
+            if (Application.isEditor)
+                return;
+
             if (pipeline == null)
             {
                 pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;

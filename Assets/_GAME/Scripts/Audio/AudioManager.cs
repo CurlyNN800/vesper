@@ -89,6 +89,12 @@ namespace Vesper.Audio
                 if (clip != null)
                     clips[clip.name] = clip;
             }
+
+            foreach (var clip in Resources.LoadAll<AudioClip>("Audio"))
+            {
+                if (!clips.ContainsKey(clip.name))
+                    clips[clip.name] = clip;
+            }
         }
 
         private void OnEnable()

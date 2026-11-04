@@ -6,6 +6,11 @@ namespace Vesper.Cutscenes
 {
     public class TitleCard : MonoBehaviour
     {
+        private const float BloodWidth = 0.24f;
+        private const float BloodWriteShare = 0.62f;
+        private const float BloodBleedSeconds = 6f;
+        private static readonly int ProgressId = Shader.PropertyToID("_Progress");
+
         private static TitleCard instance;
 
         private Material shellMaterial;
@@ -20,6 +25,9 @@ namespace Vesper.Cutscenes
         private float writeSeconds;
         private float writeStart;
         private float bleedStart;
+        private MeshRenderer bloodRenderer;
+        private Material bloodMaterial;
+        private bool blood;
 
         public static bool Visible => instance != null && instance.gameObject.activeSelf;
         public static string Text => instance != null && instance.text != null ? instance.text.text : null;
@@ -48,6 +56,16 @@ namespace Vesper.Cutscenes
             instance.text.color = color;
             instance.text.gameObject.SetActive(true);
             instance.gameObject.SetActive(true);
+            instance.blood = writeSeconds > 0f && string.Equals(title, "vesper", System.StringComparison.OrdinalIgnoreCase) && instance.EnsureBlood();
+            if (instance.blood)
+            {
+                instance.text.text = title;
+                instance.text.gameObject.SetActive(false);
+                instance.bloodMaterial.SetFloat(ProgressId, 0f);
+            }
+
+            if (instance.bloodRenderer != null)
+                instance.bloodRenderer.gameObject.SetActive(instance.blood);
             instance.SyncTexture();
         }
 
@@ -61,10 +79,18 @@ namespace Vesper.Cutscenes
         {
             if (instance != null && instance.text != null)
                 instance.text.gameObject.SetActive(false);
+            if (instance != null && instance.bloodRenderer != null)
+                instance.bloodRenderer.gameObject.SetActive(false);
         }
 
         private void Update()
         {
+            if (blood)
+            {
+                AnimateBlood();
+                return;
+            }
+
             if (writeSeconds <= 0f || string.IsNullOrEmpty(full))
                 return;
             if (text.text == full)
@@ -79,6 +105,46 @@ namespace Vesper.Cutscenes
             var count = Mathf.Clamp(Mathf.FloorToInt(progress * full.Length) + 1, 1, full.Length);
             if (text.text.Length != count)
                 text.text = full.Substring(0, count);
+        }
+
+        private void AnimateBlood()
+        {
+            var elapsed = Time.unscaledTime - writeStart;
+            var progress = elapsed < writeSeconds
+                ? BloodWriteShare * elapsed / writeSeconds
+                : BloodWriteShare + (1f - BloodWriteShare) * Mathf.Clamp01((elapsed - writeSeconds) / BloodBleedSeconds);
+            bloodMaterial.SetFloat(ProgressId, progress);
+        }
+
+        private bool EnsureBlood()
+        {
+            if (bloodRenderer != null)
+                return true;
+
+            var color = Resources.Load<Texture2D>("Title/Vesper_Blood");
+            var timing = Resources.Load<Texture2D>("Title/Vesper_Blood_Time");
+            var shader = Shader.Find("Vesper/OverlayBlood");
+            if (color == null || timing == null || shader == null)
+            {
+                Debug.LogWarning("[TitleCard] Нет текстур или шейдера кровавого титра в Resources/Title — показан обычный текст.", this);
+                return false;
+            }
+
+            bloodMaterial = new Material(shader) { renderQueue = 4001 };
+            bloodMaterial.SetTexture("_MainTex", color);
+            bloodMaterial.SetTexture("_TimeTex", timing);
+
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Destroy(quad.GetComponent<Collider>());
+            quad.name = "BloodTitle";
+            quad.transform.SetParent(transform, false);
+            quad.transform.localPosition = new Vector3(0f, 0f, 0.25f);
+            quad.transform.localScale = new Vector3(BloodWidth, BloodWidth * color.height / color.width, 1f);
+            bloodRenderer = quad.GetComponent<MeshRenderer>();
+            bloodRenderer.sharedMaterial = bloodMaterial;
+            bloodRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            bloodRenderer.receiveShadows = false;
+            return true;
         }
 
         private void CreateDrips()
@@ -206,6 +272,8 @@ namespace Vesper.Cutscenes
                 Destroy(textMaterial);
             if (dripMaterial != null)
                 Destroy(dripMaterial);
+            if (bloodMaterial != null)
+                Destroy(bloodMaterial);
         }
     }
 }
