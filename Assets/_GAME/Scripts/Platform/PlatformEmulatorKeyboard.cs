@@ -1,4 +1,5 @@
 using UnityEngine;
+using Vesper.Debugging;
 using UnityEngine.InputSystem;
 
 namespace Vesper.Platform
@@ -188,7 +189,7 @@ namespace Vesper.Platform
 
         private void OnGUI()
         {
-            if (!showHint || Event.current.type != EventType.Repaint)
+            if (!showHint || !OperatorOverlay.Visible || Event.current.type != EventType.Repaint)
                 return;
 
             hintStyle ??= new GUIStyle(GUI.skin.box)

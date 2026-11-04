@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Vesper.Debugging;
 using UnityEngine.InputSystem;
 using Vesper.Level;
 
@@ -265,7 +266,7 @@ namespace Vesper.Events
 
         private void OnGUI()
         {
-            if (!showHint || eventList == null || progress == null)
+            if (!showHint || !OperatorOverlay.Visible || eventList == null || progress == null)
                 return;
 
             hintStyle ??= new GUIStyle(GUI.skin.box) { fontSize = 12, alignment = TextAnchor.UpperLeft, padding = new RectOffset(8, 8, 5, 5) };

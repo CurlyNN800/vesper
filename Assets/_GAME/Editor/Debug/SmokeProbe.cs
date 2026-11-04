@@ -234,6 +234,7 @@ namespace Vesper.EditorDebug
                     yield return null;
                 }
 
+                c.Check(!Application.isBatchMode || AudioListener.volume == 0f, $"Звук в batch выключен (громкость {AudioListener.volume:0.00})");
                 var flow = Vesper.UI.GameFlow.Instance;
                 c.Check(flow != null && flow.Current == Vesper.UI.GameFlow.State.Safety && Time.timeScale == 0f, "Экран безопасности при старте, игра на паузе");
                 if (flow != null)
@@ -289,11 +290,13 @@ namespace Vesper.EditorDebug
                     god.Invulnerable = false;
 
                 yield return Dismount(c);
+                yield return Operator(c);
                 yield return Frames(c);
                 yield return Notes(c);
                 yield return Mutants(c);
                 yield return Flow(c);
                 yield return Finale(c);
+                HapticsReport(c);
 
                 foreach (var step in Extra)
                     yield return step(c);
@@ -530,13 +533,94 @@ namespace Vesper.EditorDebug
                 c.Check(motion == null || motion.Idle, "Пешком у передатчика: наклон пути убран");
                 var ended = false;
                 Vesper.Finale.FinaleEvents.FinaleEnded += () => ended = true;
-                yield return c.WaitFor(() => !Cutscenes.CutscenePlayer.Instance.Playing, 50f);
+                var blood = false;
+                yield return c.WaitFor(() =>
+                {
+                    blood |= GameObject.Find("BloodTitle") != null;
+                    return !Cutscenes.CutscenePlayer.Instance.Playing;
+                }, 50f);
                 c.Check(ended && Cutscenes.TitleCard.Visible && Cutscenes.TitleCard.Text == "vesper", $"Титр «vesper» в конце ({Cutscenes.TitleCard.Text})");
+                c.Check(blood, "Кровавый титр: текстуры и шейдер загружены из Resources/Title");
                 var flow = Vesper.UI.GameFlow.Instance;
                 if (flow == null)
                     yield break;
                 yield return c.WaitFor(() => flow.Current == Vesper.UI.GameFlow.State.End, 15f);
                 c.Check(flow.Current == Vesper.UI.GameFlow.State.End && Time.timeScale == 0f, $"Экран «Конец» с меню ({flow.Current})");
+            }
+
+            private static IEnumerator Operator(SmokeContext c)
+            {
+                var overlay = OperatorOverlay.Visible;
+                OperatorOverlay.Toggle();
+                c.Check(OperatorOverlay.Visible != overlay && PlayerPrefs.GetInt("Vesper.OperatorOverlay", -1) == (OperatorOverlay.Visible ? 1 : 0), "Режим показа переключается и пишется в PlayerPrefs");
+                OperatorOverlay.Visible = overlay;
+
+                var recenter = PlayerRecenter.Instance;
+                var seat = c.mover.GetComponentInChildren<DraisineSeat>(true);
+                var dismount = c.mover.GetComponent<DraisineDismount>();
+                var desktop = UnityEngine.Object.FindFirstObjectByType<Vesper.Desktop.DesktopMode>();
+                c.Check(recenter != null && recenter.AutoDone, "Автоматический recenter после старта выполнен");
+                if (recenter == null || seat == null || dismount == null || desktop == null)
+                    yield break;
+
+                var eye = Camera.main.transform;
+                var reattach = seat.ReattachCount;
+                desktop.Look(70f, 10f);
+                yield return c.Wait(0.2f);
+                eye.localPosition += new Vector3(0.2f, 0.1f, -0.15f);
+                recenter.Recenter();
+                var head = seat.transform.InverseTransformPoint(eye.position);
+                var look = Vector3.ProjectOnPlane(seat.transform.InverseTransformDirection(eye.forward), Vector3.up);
+                c.Check(Vector3.Angle(look, Vector3.forward) < 1f, $"Recenter на дрезине: взгляд вперёд ({Vector3.Angle(look, Vector3.forward):0.00}°)");
+                c.Check(new Vector2(head.x, head.z).magnitude < 0.01f && Mathf.Abs(head.y - seat.SeatEyeHeight) < 0.01f, $"Recenter на дрезине: голова на сиденье ({head.x:0.000}, {head.y:0.000}, {head.z:0.000})");
+                yield return c.Wait(0.3f);
+                c.Check(seat.ReattachCount == reattach, "Recenter не считается отцеплением от дрезины");
+                desktop.Look(0f, 0f);
+                yield return c.Wait(0.2f);
+                recenter.Recenter();
+
+                c.Check(dismount.TryDismount(), "Сход для recenter пешком");
+                yield return c.Wait(0.5f);
+                desktop.Look(50f, 0f);
+                yield return c.Wait(0.2f);
+                var before = eye.position;
+                recenter.Recenter();
+                var flat = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
+                var ahead = Vector3.ProjectOnPlane(c.mover.transform.forward, Vector3.up);
+                c.Check(Vector3.Angle(flat, ahead) < 1f && Vector3.Distance(before, eye.position) < 0.01f && dismount.OnFoot, $"Recenter пешком: взгляд по дрезине ({Vector3.Angle(flat, ahead):0.00}°), голова на месте");
+                desktop.Look(0f, 0f);
+                yield return c.Wait(0.2f);
+                c.Check(dismount.TryMount(), "Посадка после recenter пешком");
+                yield return c.Wait(0.3f);
+                c.Check(Quaternion.Angle(seat.Rider.transform.localRotation, Quaternion.identity) < 1f, "После посадки калибровка сиденья не сбита");
+
+                var haptics = Vesper.Combat.ControllerHaptics.Instance;
+                var hotkeys = UnityEngine.Object.FindFirstObjectByType<DebugHotkeys>();
+                c.Check(haptics != null, "ControllerHaptics в Core");
+                if (haptics == null || hotkeys == null)
+                    yield break;
+                var strength = Vesper.Combat.HapticsSettings.Strength;
+                Vesper.Combat.HapticsSettings.Strength = 1f;
+                hotkeys.PushLever();
+                var full = haptics.LastAmplitude;
+                Vesper.Combat.HapticsSettings.Strength = 0.5f;
+                hotkeys.PushLever();
+                var half = haptics.LastAmplitude;
+                Vesper.Combat.HapticsSettings.Strength = 0f;
+                var count = haptics.CountOf(Vesper.Combat.ControllerHaptics.Kind.LeverPush);
+                hotkeys.PushLever();
+                c.Check(full > 0f && Mathf.Approximately(half, full * 0.5f) && haptics.CountOf(Vesper.Combat.ControllerHaptics.Kind.LeverPush) == count, $"Вибрация: 100% = {full:0.00}, 50% = {half:0.00}, 0% — без импульса");
+                Vesper.Combat.HapticsSettings.Strength = strength;
+                yield return c.Stop();
+            }
+
+            private static void HapticsReport(SmokeContext c)
+            {
+                var haptics = Vesper.Combat.ControllerHaptics.Instance;
+                if (haptics == null)
+                    return;
+                foreach (Vesper.Combat.ControllerHaptics.Kind kind in Enum.GetValues(typeof(Vesper.Combat.ControllerHaptics.Kind)))
+                    c.Check(haptics.CountOf(kind) > 0, $"Вибрация {kind}: импульсов {haptics.CountOf(kind)}");
             }
 
             private static IEnumerator Dismount(SmokeContext c)

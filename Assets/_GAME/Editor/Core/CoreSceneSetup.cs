@@ -47,6 +47,7 @@ namespace Vesper.EditorSetup
 
                 var simulator = (GameObject)PrefabUtility.InstantiatePrefab(simulatorPrefab, t);
                 simulator.name = "XR Device Simulator";
+                simulator.SetActive(false);
 
                 BuildPlatform(t);
                 GrayboxKit.Group(t, "DesktopMode").AddComponent<Vesper.Desktop.DesktopMode>();
@@ -75,6 +76,8 @@ namespace Vesper.EditorSetup
                 gameplay.AddComponent<Vesper.Audio.AudioManager>();
                 gameplay.AddComponent<Vesper.UI.GameFlow>();
                 gameplay.AddComponent<Vesper.Visuals.GlitchLook>();
+                gameplay.AddComponent<PlayerRecenter>();
+                gameplay.AddComponent<Vesper.Combat.ControllerHaptics>();
                 var mutants = GrayboxKit.Group(t, "Mutants");
                 var spawner = mutants.AddComponent<Vesper.Enemies.MutantSpawner>();
                 spawner.Setup(Vesper.EditorEnemies.MutantPrefabBuilder.Build(), layout, mover);
@@ -94,6 +97,31 @@ namespace Vesper.EditorSetup
                 Undo.CollapseUndoOperations(group);
                 EditorUtility.ClearProgressBar();
             }
+        }
+
+        public static bool ApplyOperatorSetup()
+        {
+            var scene = EditorSceneManager.OpenScene(GrayboxKit.ScenePath(SceneName), OpenSceneMode.Single);
+            var flow = Object.FindFirstObjectByType<Vesper.UI.GameFlow>(FindObjectsInactive.Include);
+            if (flow == null)
+            {
+                Debug.LogError("[Core] В Core нет GameFlow.");
+                return false;
+            }
+
+            if (flow.GetComponent<PlayerRecenter>() == null)
+                flow.gameObject.AddComponent<PlayerRecenter>();
+            if (flow.GetComponent<Vesper.Combat.ControllerHaptics>() == null)
+                flow.gameObject.AddComponent<Vesper.Combat.ControllerHaptics>();
+
+            foreach (var simulator in Object.FindObjectsByType<UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation.XRDeviceSimulator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                simulator.gameObject.SetActive(false);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(simulator.gameObject);
+            }
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            return EditorSceneManager.SaveScene(scene);
         }
 
         private const string LayoutPropertyType = "PPtr<$" + nameof(LevelLayout) + ">";

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using Vesper.Debugging;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -303,7 +304,7 @@ namespace Vesper.Atmosphere
 
         private void OnGUI()
         {
-            if (!showHint || Event.current.type != EventType.Repaint)
+            if (!showHint || !OperatorOverlay.Visible || Event.current.type != EventType.Repaint)
                 return;
 
             hintStyle ??= new GUIStyle(GUI.skin.box)

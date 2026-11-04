@@ -84,6 +84,9 @@ namespace Vesper.EditorDebug
                         case "finale":
                             Vesper.EditorFinale.BaseFinaleBuilder.Rebuild();
                             break;
+                        case "operator":
+                            ok &= Vesper.EditorSetup.CoreSceneSetup.ApplyOperatorSetup();
+                            break;
                         case "core":
                             ok &= Vesper.EditorSetup.CoreSceneSetup.Setup();
                             break;

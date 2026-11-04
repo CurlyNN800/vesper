@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.XR.CoreUtils;
 using UnityEngine;
+using Vesper.Debugging;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.XR;
 using UnityEngine.XR;
@@ -327,6 +328,8 @@ namespace Vesper.Desktop
             var size = 6f;
             var center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
             GUI.Box(new Rect(center.x - size * 0.5f, center.y - size * 0.5f, size, size), GUIContent.none);
+            if (!OperatorOverlay.Visible)
+                return;
 
             hintStyle ??= new GUIStyle(GUI.skin.box) { fontSize = 12, alignment = TextAnchor.UpperLeft, padding = new RectOffset(8, 8, 5, 5) };
             var cursor = Cursor.lockState == CursorLockMode.Locked ? $"{releaseCursorKey} — отпустить курсор" : "клик — захватить курсор";

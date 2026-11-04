@@ -1,4 +1,5 @@
 using UnityEngine;
+using Vesper.Debugging;
 
 namespace Vesper.Platform
 {
@@ -86,7 +87,7 @@ namespace Vesper.Platform
 
         private void OnGUI()
         {
-            if (!showOverlay || Event.current.type != EventType.Repaint)
+            if (!showOverlay || !OperatorOverlay.Visible || Event.current.type != EventType.Repaint)
                 return;
 
             float s = overlayScale;

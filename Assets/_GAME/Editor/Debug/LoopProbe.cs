@@ -151,6 +151,13 @@ namespace Vesper.EditorDebug
                             return;
                         }
 
+                        var flow = Vesper.UI.GameFlow.Instance;
+                        if (flow != null)
+                        {
+                            flow.ConfirmSafety();
+                            flow.StartGame();
+                        }
+
                         mover.SetSpeedLimit(this, 0f);
                         LoopController.SoundCue += (id, _) => cues.Add($"{id}@{mover.GlobalDistance - loopEvent.distance:0}");
                         loop.LoopIteration += OnIteration;

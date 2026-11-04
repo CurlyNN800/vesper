@@ -6,6 +6,7 @@ using Futurift;
 using Futurift.DataSenders;
 using Futurift.Options;
 using UnityEngine;
+using Vesper.Debugging;
 using UnityEngine.InputSystem;
 
 namespace Vesper.Platform
@@ -360,7 +361,10 @@ namespace Vesper.Platform
 
             style ??= new GUIStyle(GUI.skin.box) { alignment = TextAnchor.UpperLeft, fontSize = 12, wordWrap = false };
             var mode = leveling ? "ВЫРАВНИВАНИЕ" : sweepStep != null ? $"свип: {sweepStep}" : "игра";
-            var text = $"FutuRift: {status}\nрежим: {mode}\nна платформу: pitch {sentPitch:+0.0;-0.0;0.0}°  roll {sentRoll:+0.0;-0.0;0.0}°\n{levelKey} — выровнять / вернуть";
+            var angles = $"pitch {sentPitch:+0.0;-0.0;0.0}°  roll {sentRoll:+0.0;-0.0;0.0}°";
+            var text = OperatorOverlay.Visible
+                ? $"FutuRift: {status}\nрежим: {mode}\nна платформу: {angles}\n{levelKey} — выровнять / вернуть"
+                : $"FutuRift: {status} · {mode} · {angles}";
             var size = style.CalcSize(new GUIContent(text));
             GUI.Box(new Rect(Screen.width - size.x - 10f, Screen.height - size.y - 10f, size.x, size.y), text, style);
         }

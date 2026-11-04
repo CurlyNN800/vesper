@@ -295,7 +295,7 @@ namespace Vesper.Debugging
 
         private void OnGUI()
         {
-            if (!showHint || layout == null)
+            if (!showHint || !OperatorOverlay.Visible || layout == null)
                 return;
 
             hintStyle ??= new GUIStyle(GUI.skin.box)

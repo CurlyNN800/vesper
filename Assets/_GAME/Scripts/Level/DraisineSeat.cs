@@ -17,16 +17,22 @@ namespace Vesper.Level
         [Tooltip("Насколько голова может уйти от сиденья по горизонтали, м. 0 — без ограничения.")]
         [SerializeField, Min(0f)] private float maxHeadOffset = 0.35f;
 
+        [Tooltip("Высота глаз над этой точкой после recenter, м.")]
+        [SerializeField, Min(0f)] private float seatEyeHeight = 1.15f;
+
         private readonly List<Behaviour> disabledBehaviours = new List<Behaviour>();
         private CharacterController disabledController;
         private XROrigin rider;
         private Vector3 cameraOffsetLocal;
+        private Vector3 seatPosition;
+        private Quaternion seatRotation = Quaternion.identity;
         private bool autoMount;
         private int reattachCount;
 
         public XROrigin Rider => rider;
         public bool IsMounted => rider != null;
         public int ReattachCount => reattachCount;
+        public float SeatEyeHeight => seatEyeHeight;
 
         private void Awake()
         {
@@ -126,9 +132,10 @@ namespace Vesper.Level
             var position = exitPoint != null ? exitPoint.position : t.position;
             var forward = Vector3.ProjectOnPlane((exitPoint != null ? exitPoint : t).forward, Vector3.up);
             var rotation = forward.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(forward, Vector3.up) : Quaternion.identity;
+            var calibrated = exitPoint != null ? rotation * new Vector3(seatPosition.x, 0f, seatPosition.z) : Vector3.zero;
 
             t.SetParent(null, true);
-            t.SetPositionAndRotation(position, rotation);
+            t.SetPositionAndRotation(position + calibrated, exitPoint != null ? rotation * seatRotation : rotation);
             if (rider.CameraFloorOffsetObject != null)
             {
                 var offset = rider.CameraFloorOffsetObject.transform;
@@ -140,6 +147,29 @@ namespace Vesper.Level
 
             Debug.Log($"[DraisineSeat] {rider.name} сошёл с дрезины.", this);
             rider = null;
+        }
+
+        public bool Recenter()
+        {
+            if (!IsMounted || rider.Camera == null)
+                return false;
+
+            if (rider.CameraFloorOffsetObject != null)
+            {
+                var offset = rider.CameraFloorOffsetObject.transform;
+                offset.localPosition = new Vector3(cameraOffsetLocal.x, offset.localPosition.y, cameraOffsetLocal.z);
+            }
+
+            var rig = rider.transform;
+            var eye = rider.Camera.transform;
+            var head = rig.InverseTransformPoint(eye.position);
+            var look = Vector3.ProjectOnPlane(rig.InverseTransformDirection(eye.forward), Vector3.up);
+            if (look.sqrMagnitude > 1e-4f)
+                seatRotation = Quaternion.Inverse(Quaternion.LookRotation(look, Vector3.up));
+            var turned = seatRotation * head;
+            seatPosition = new Vector3(-turned.x, seatEyeHeight - turned.y, -turned.z);
+            AttachRig();
+            return true;
         }
 
         private XROrigin FindRider()
@@ -170,14 +200,14 @@ namespace Vesper.Level
             var t = rider.transform;
             if (t.parent != transform)
                 t.SetParent(transform, false);
-            t.localPosition = Vector3.zero;
-            t.localRotation = Quaternion.identity;
+            t.localPosition = seatPosition;
+            t.localRotation = seatRotation;
         }
 
         private void KeepSeated()
         {
             var t = rider.transform;
-            if (t.parent != transform || t.localPosition.sqrMagnitude > 1e-6f || Quaternion.Angle(t.localRotation, Quaternion.identity) > 0.01f)
+            if (t.parent != transform || (t.localPosition - seatPosition).sqrMagnitude > 1e-6f || Quaternion.Angle(t.localRotation, seatRotation) > 0.01f)
             {
                 reattachCount++;
                 if (reattachCount <= 5)
@@ -200,15 +230,14 @@ namespace Vesper.Level
             if (!IsMounted || maxHeadOffset <= 0f || rider.Camera == null || rider.CameraFloorOffsetObject == null)
                 return;
 
-            var origin = rider.transform;
-            var head = origin.InverseTransformPoint(rider.Camera.transform.position);
+            var head = transform.InverseTransformPoint(rider.Camera.transform.position);
             var flat = new Vector2(head.x, head.z);
             if (flat.magnitude <= maxHeadOffset)
                 return;
 
             var excess = flat - flat.normalized * maxHeadOffset;
             var offset = rider.CameraFloorOffsetObject.transform;
-            offset.position -= origin.TransformVector(new Vector3(excess.x, 0f, excess.y));
+            offset.position -= transform.TransformVector(new Vector3(excess.x, 0f, excess.y));
         }
 
         private void DisableLocomotion(XROrigin origin)

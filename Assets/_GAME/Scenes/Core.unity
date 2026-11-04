@@ -188,6 +188,21 @@ MonoBehaviour:
   fallRoll: 8
   fallHold: 2
   showHint: 1
+--- !u!114 &97620487
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 97620484}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59e81d1810f9b18458e42f85a38e1c3a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Platform.PlatformOutputBroadcaster
+  outputs:
+  - {fileID: 1401764530}
+  - {fileID: 314374722}
 --- !u!114 &97620489
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -205,21 +220,10 @@ MonoBehaviour:
   trackScale: 1
   smoothing: 4
   levelWhenNotPlaying: 1
---- !u!114 &97620487
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 97620484}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 59e81d1810f9b18458e42f85a38e1c3a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Platform.PlatformOutputBroadcaster
-  outputs:
-  - {fileID: 1401764530}
-  - {fileID: 314374722}
+  levelWhenIdle: 1
+  cueAmplitude: 2
+  cueAttack: 0.6
+  cueRelease: 1.6
 --- !u!1 &106384652
 GameObject:
   m_ObjectHideFlags: 0
@@ -968,6 +972,7 @@ MonoBehaviour:
   mountOnStart: 1
   fallbackCamera: {fileID: 1093826011}
   maxHeadOffset: 0.35
+  seatEyeHeight: 1.15
 --- !u!1001 &344938317
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1019,6 +1024,10 @@ PrefabInstance:
     - target: {fileID: 6598815579406187037, guid: 18ddb545287c546e19cc77dc9fbb2189, type: 3}
       propertyPath: m_Name
       value: XR Device Simulator
+      objectReference: {fileID: 0}
+    - target: {fileID: 6598815579406187037, guid: 18ddb545287c546e19cc77dc9fbb2189, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -2659,6 +2668,8 @@ GameObject:
   - component: {fileID: 1095929044}
   - component: {fileID: 1095929043}
   - component: {fileID: 1095929042}
+  - component: {fileID: 1095929050}
+  - component: {fileID: 1095929049}
   m_Layer: 0
   m_Name: Gameplay
   m_TagString: Untagged
@@ -2729,6 +2740,9 @@ MonoBehaviour:
       m_Action: Menu
       m_Flags: 0
     m_Flags: 0
+  endDelay: 5
+  endLevelTimeout: 8
+  endLevelTolerance: 0.3
 --- !u!114 &1095929044
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2812,8 +2826,72 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Vesper.Debugging.DebugHotkeys
   toggleHintKey: 105
+  overlayKey: 9
   showHint: 1
   noteSearchRadius: 3
+  darkHourStubSeconds: 60
+--- !u!114 &1095929049
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1095929040}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: add0aa292bb62b1408cdfb9f623933e0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Combat.ControllerHaptics
+  turretShot:
+    amplitude: 0.35
+    duration: 0.05
+  playerHit:
+    amplitude: 0.9
+    duration: 0.25
+  mutantDeath:
+    amplitude: 0.6
+    duration: 0.15
+  leverPush:
+    amplitude: 0.4
+    duration: 0.12
+  finaleShot:
+    amplitude: 1
+    duration: 0.5
+  heartbeat:
+    amplitude: 0.12
+    duration: 0.09
+  mutantRadius: 6
+--- !u!114 &1095929050
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1095929040}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e65b227c45d801e4aa3a5a542a02ad9d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Level.PlayerRecenter
+  recenterKey: 50
+  recenterButton:
+    m_Name: Recenter
+    m_Type: 1
+    m_ExpectedControlType: 
+    m_Id: db0c1da9-ee80-42bd-b86f-b0958bcfd7b4
+    m_Processors: 
+    m_Interactions: 
+    m_SingletonActionBindings:
+    - m_Name: 
+      m_Id: c4db503a-a72f-429e-b6c6-4ffb400bcbe4
+      m_Path: <XRController>{LeftHand}/{SecondaryButton}
+      m_Interactions: 
+      m_Processors: 
+      m_Groups: 
+      m_Action: Recenter
+      m_Flags: 0
+    m_Flags: 0
+  autoTimeout: 5
 --- !u!1 &1105274495
 GameObject:
   m_ObjectHideFlags: 0
@@ -3829,6 +3907,7 @@ MonoBehaviour:
   speedStep: 1
   acceleration: 1.5
   brakeDeceleration: 4
+  pushSpeed: 1
   fasterKey: 67
   slowerKey: 66
   brakeKey: 69

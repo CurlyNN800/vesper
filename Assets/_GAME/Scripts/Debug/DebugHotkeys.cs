@@ -21,6 +21,7 @@ namespace Vesper.Debugging
         }
 
         [SerializeField] private Key toggleHintKey = Key.F12;
+        [SerializeField] private Key overlayKey = Key.Slash;
         [SerializeField] private bool showHint = true;
         [SerializeField, Min(0.5f)] private float noteSearchRadius = 3f;
         [Tooltip("Длительность, которую заглушка глухого часа передаёт в DarkHourEvents.Started, с")]
@@ -59,6 +60,7 @@ namespace Vesper.Debugging
         private void Awake()
         {
             Instance = this;
+            bindings.Add(new Binding { key = overlayKey, label = "режим показа: скрыть/показать все подсказки", action = OperatorOverlay.Toggle });
             bindings.Add(new Binding { key = Key.F1, label = "прочитать ближайшую записку", action = ReadNearestNote });
             bindings.Add(new Binding { key = Key.F2, label = "включить передатчик «Веспер»", action = UseTransmitter });
             bindings.Add(new Binding { key = Key.F3, label = "убить ближайшего мутанта", action = KillNearestMutant });
@@ -244,7 +246,7 @@ namespace Vesper.Debugging
 
         private void OnGUI()
         {
-            if (!showHint)
+            if (!showHint || !OperatorOverlay.Visible)
                 return;
             hintStyle ??= new GUIStyle(GUI.skin.box) { fontSize = 12, alignment = TextAnchor.UpperLeft, padding = new RectOffset(8, 8, 5, 5) };
             var text = $"Отладка ({toggleHintKey} — скрыть):";

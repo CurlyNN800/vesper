@@ -7,9 +7,11 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.UI;
+using Vesper.Combat;
 using Vesper.Cutscenes;
 using Vesper.Desktop;
 using Vesper.Finale;
+using Vesper.Level;
 using Vesper.Platform;
 using Vesper.Visuals;
 
@@ -53,6 +55,7 @@ namespace Vesper.UI
         private GameObject endPage;
         private Coroutine ending;
         private Text intensityLabel;
+        private Text hapticsLabel;
         private readonly List<Text> qualityLabels = new List<Text>();
         private Font font;
         private State state = State.Playing;
@@ -80,12 +83,20 @@ namespace Vesper.UI
         {
             menuButton.Enable();
             FinaleEvents.FinaleEnded += OnFinaleEnded;
+            PlayerRecenter.Recentered += OnRecentered;
         }
 
         private void OnDisable()
         {
             menuButton.Disable();
             FinaleEvents.FinaleEnded -= OnFinaleEnded;
+            PlayerRecenter.Recentered -= OnRecentered;
+        }
+
+        private void OnRecentered()
+        {
+            if (canvas.gameObject.activeSelf)
+                PlaceCanvas();
         }
 
         private void OnFinaleEnded()
@@ -245,6 +256,8 @@ namespace Vesper.UI
         {
             if (intensityLabel != null)
                 intensityLabel.text = $"Интенсивность платформы: {PlatformSettings.Intensity * 100f:0}%";
+            if (hapticsLabel != null)
+                hapticsLabel.text = HapticsSettings.Label;
             foreach (var label in qualityLabels)
                 label.text = GraphicsQuality.Label;
         }
@@ -272,13 +285,18 @@ namespace Vesper.UI
             background.color = new Color(0.04f, 0.04f, 0.045f, 0.94f);
 
             safetyPage = Page(go.transform, "Safety");
-            Label(safetyPage.transform, "ВНИМАНИЕ", new Vector2(0f, 230f), 52, FontStyle.Bold, new Color(0.9f, 0.3f, 0.2f));
-            Label(safetyPage.transform, "Пристегнитесь.\nУбедитесь, что платформа включена,\nа вокруг неё нет людей и предметов.", new Vector2(0f, 130f), 32, FontStyle.Normal, Color.white, 140f);
-            intensityLabel = Label(safetyPage.transform, "", new Vector2(0f, 20f), 30, FontStyle.Normal, new Color(0.85f, 0.85f, 0.8f));
-            Button(safetyPage.transform, "−", new Vector2(-190f, -70f), new Vector2(120f, 70f), () => ChangeIntensity(-PlatformSettings.Step));
-            Button(safetyPage.transform, "+", new Vector2(190f, -70f), new Vector2(120f, 70f), () => ChangeIntensity(PlatformSettings.Step));
-            QualityButton(safetyPage.transform, new Vector2(0f, -170f));
-            Button(safetyPage.transform, "Я пристёгнут, платформа включена", new Vector2(0f, -262f), new Vector2(640f, 80f), ConfirmSafety);
+            Label(safetyPage.transform, "ВНИМАНИЕ", new Vector2(0f, 255f), 52, FontStyle.Bold, new Color(0.9f, 0.3f, 0.2f));
+            Label(safetyPage.transform, "Пристегнитесь.\nУбедитесь, что платформа включена,\nа вокруг неё нет людей и предметов.", new Vector2(0f, 155f), 32, FontStyle.Normal, Color.white, 140f);
+            intensityLabel = Label(safetyPage.transform, "", new Vector2(0f, 55f), 30, FontStyle.Normal, new Color(0.85f, 0.85f, 0.8f));
+            Button(safetyPage.transform, "−", new Vector2(-365f, 55f), new Vector2(110f, 66f), () => ChangeIntensity(-PlatformSettings.Step));
+            Button(safetyPage.transform, "+", new Vector2(365f, 55f), new Vector2(110f, 66f), () => ChangeIntensity(PlatformSettings.Step));
+            hapticsLabel = Button(safetyPage.transform, HapticsSettings.Label, new Vector2(0f, -35f), new Vector2(560f, 70f), () =>
+            {
+                HapticsSettings.Next();
+                RefreshIntensity();
+            });
+            QualityButton(safetyPage.transform, new Vector2(0f, -125f));
+            Button(safetyPage.transform, "Я пристёгнут, платформа включена", new Vector2(0f, -245f), new Vector2(640f, 80f), ConfirmSafety);
 
             menuPage = Page(go.transform, "Menu");
             Label(menuPage.transform, "VESPER", new Vector2(0f, 200f), 96, FontStyle.Bold, new Color(0.6f, 0.05f, 0.05f));
@@ -363,7 +381,7 @@ namespace Vesper.UI
             return label;
         }
 
-        private void Button(Transform parent, string text, Vector2 position, Vector2 size, Action onClick)
+        private Text Button(Transform parent, string text, Vector2 position, Vector2 size, Action onClick)
         {
             var image = Element<Image>(parent, "Button_" + text, position, size);
             image.color = new Color(0.18f, 0.17f, 0.16f, 1f);
@@ -375,6 +393,7 @@ namespace Vesper.UI
             button.onClick.AddListener(() => onClick());
             var label = Label(image.transform, text, Vector2.zero, 34, FontStyle.Normal, Color.white, size.y);
             ((RectTransform)label.transform).sizeDelta = size;
+            return label;
         }
     }
 }
