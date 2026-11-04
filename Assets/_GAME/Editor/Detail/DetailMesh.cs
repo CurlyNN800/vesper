@@ -47,6 +47,16 @@ namespace Vesper.Detail
             return vertices.Count - 1;
         }
 
+        public int Point(Vector3 position, Vector3 normal, Vector2 uv) => Vertex(position, normal, uv);
+
+        public void Triangle(DetailMat mat, int a, int b, int c)
+        {
+            var list = Tris(mat);
+            list.Add(a);
+            list.Add(b);
+            list.Add(c);
+        }
+
         public void Box(DetailMat mat, Vector3 center, Quaternion rotation, Vector3 size, float uvScale = 1f)
         {
             var list = Tris(mat);

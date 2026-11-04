@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Vesper.Detail;
@@ -10,7 +12,32 @@ namespace Vesper.Graybox
         private const float AxleY = 0.3f;
         private const float AxleZ = 0.8f;
         private const float WheelRadius = 0.3f;
+        private const string BodyPath = "Assets/_GAME/Models/Draisine/Draisine_Body.obj";
+        private const string LeverPath = "Assets/_GAME/Models/Draisine/Draisine_Lever.obj";
+        private const float SmoothingAngle = 50f;
         private static readonly Vector3 LeverPivot = new Vector3(0f, 1.42f, 0.62f);
+
+        private static readonly Dictionary<string, DetailMat> ImportedMaterials = new Dictionary<string, DetailMat>
+        {
+            { "Rust", DetailMat.Rust },
+            { "RustDark", DetailMat.Rust },
+            { "RustStain", DetailMat.Rust },
+            { "Metal", DetailMat.Metal },
+            { "Steel", DetailMat.Metal },
+            { "Wood", DetailMat.Wood },
+            { "WoodDark", DetailMat.Wood },
+            { "Olive", DetailMat.DarkPaint },
+            { "DarkPaint", DetailMat.DarkPaint },
+            { "Glass", DetailMat.LampGlow },
+            { "Blood", DetailMat.Blood },
+            { "BloodDry", DetailMat.Blood },
+            { "Chalk", DetailMat.Chalk },
+            { "Red", DetailMat.RedPaint },
+            { "Canvas", DetailMat.Fabric },
+            { "Rope", DetailMat.Fabric },
+            { "Rubber", DetailMat.Cable },
+            { "Tape", DetailMat.Cable }
+        };
 
         public static void Build(Transform draisine)
         {
@@ -21,30 +48,41 @@ namespace Vesper.Graybox
                     renderer.enabled = false;
             }
 
-            var random = new System.Random(77);
             var body = new DetailMesh(Vector3.zero);
-            BuildFrame(body);
-            BuildWheels(body);
-            BuildDeck(body, random);
-            BuildTower(body);
-            BuildBench(body);
-            BuildBrake(body);
-            BuildExtras(body, random);
+            var lever = new DetailMesh(Vector3.zero);
+            var imported = Import(BodyPath, body) && Import(LeverPath, lever);
+            if (!imported)
+            {
+                Debug.LogWarning($"[Draisine] РќРµ РЅР°Р№РґРµРЅС‹ {BodyPath} Рё {LeverPath}: СЃРѕР±СЂР°РЅР° РїСЂРѕС†РµРґСѓСЂРЅР°СЏ РјРѕРґРµР»СЊ.");
+                var random = new System.Random(77);
+                body = new DetailMesh(Vector3.zero);
+                BuildFrame(body);
+                BuildWheels(body);
+                BuildDeck(body, random);
+                BuildTower(body);
+                BuildBench(body);
+                BuildBrake(body);
+                BuildExtras(body, random);
+                lever = new DetailMesh(Vector3.zero);
+                BuildLever(lever);
+            }
+
             Emit(draisine, "Model", body, true);
 
             var mount = GrayboxKit.Group(draisine, "LanternMount").transform;
             mount.localPosition = new Vector3(-0.86f, 1.32f, -0.5f);
-            var bracket = new DetailMesh(Vector3.zero);
-            bracket.Cylinder(DetailMat.Rust, new Vector3(-0.9f, DeckTop, -0.5f), new Vector3(-0.9f, 1.22f, -0.5f), 0.02f, 0.02f, 6);
-            bracket.Cylinder(DetailMat.Rust, new Vector3(-0.9f, 1.22f, -0.5f), new Vector3(-0.86f, 1.22f, -0.5f), 0.015f, 0.015f, 5);
-            bracket.Cylinder(DetailMat.Metal, new Vector3(-0.86f, 1.2f, -0.5f), new Vector3(-0.86f, 1.24f, -0.5f), 0.07f, 0.07f, 10);
-            bracket.Cylinder(DetailMat.Metal, new Vector3(-0.86f, 1.24f, -0.5f), new Vector3(-0.86f, 1.3f, -0.5f), 0.075f, 0.075f, 10, false);
-            Emit(draisine, "LanternBracket", bracket, true);
+            if (!imported)
+            {
+                var bracket = new DetailMesh(Vector3.zero);
+                bracket.Cylinder(DetailMat.Rust, new Vector3(-0.9f, DeckTop, -0.5f), new Vector3(-0.9f, 1.22f, -0.5f), 0.02f, 0.02f, 6);
+                bracket.Cylinder(DetailMat.Rust, new Vector3(-0.9f, 1.22f, -0.5f), new Vector3(-0.86f, 1.22f, -0.5f), 0.015f, 0.015f, 5);
+                bracket.Cylinder(DetailMat.Metal, new Vector3(-0.86f, 1.2f, -0.5f), new Vector3(-0.86f, 1.24f, -0.5f), 0.07f, 0.07f, 10);
+                bracket.Cylinder(DetailMat.Metal, new Vector3(-0.86f, 1.24f, -0.5f), new Vector3(-0.86f, 1.3f, -0.5f), 0.075f, 0.075f, 10, false);
+                Emit(draisine, "LanternBracket", bracket, true);
+            }
 
             var leverRoot = GrayboxKit.Group(draisine, "Lever").transform;
             leverRoot.localPosition = LeverPivot;
-            var lever = new DetailMesh(Vector3.zero);
-            BuildLever(lever);
             Emit(leverRoot, "Lever_Model", lever, true);
 
             foreach (var renderer in draisine.GetComponentsInChildren<MeshRenderer>(true))
@@ -66,6 +104,74 @@ namespace Vesper.Graybox
                 if (changed)
                     renderer.sharedMaterials = materials;
             }
+        }
+
+        private static bool Import(string path, DetailMesh target)
+        {
+            if (!(AssetImporter.GetAtPath(path) is ModelImporter importer))
+                return false;
+
+            if (!importer.isReadable || importer.importNormals != ModelImporterNormals.Calculate
+                || importer.normalSmoothingSource != ModelImporterNormalSmoothingSource.FromAngle
+                || !Mathf.Approximately(importer.normalSmoothingAngle, SmoothingAngle) || importer.addCollider)
+            {
+                importer.isReadable = true;
+                importer.importNormals = ModelImporterNormals.Calculate;
+                importer.normalSmoothingSource = ModelImporterNormalSmoothingSource.FromAngle;
+                importer.normalSmoothingAngle = SmoothingAngle;
+                importer.addCollider = false;
+                importer.SaveAndReimport();
+            }
+
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (model == null)
+                return false;
+
+            foreach (var filter in model.GetComponentsInChildren<MeshFilter>(true))
+                Append(target, filter.sharedMesh, filter.GetComponent<MeshRenderer>().sharedMaterials, filter.transform.localToWorldMatrix);
+            return !target.IsEmpty;
+        }
+
+        private static void Append(DetailMesh target, Mesh mesh, Material[] sources, Matrix4x4 matrix)
+        {
+            var positions = mesh.vertices;
+            var normals = mesh.normals;
+            var points = new Dictionary<(int, int), int>();
+
+            int Point(int index, int axis)
+            {
+                if (points.TryGetValue((index, axis), out var point))
+                    return point;
+                var position = matrix.MultiplyPoint3x4(positions[index]);
+                var uv = axis == 0 ? new Vector2(position.z, position.y) : axis == 1 ? new Vector2(position.x, position.z) : new Vector2(position.x, position.y);
+                point = target.Point(position, matrix.MultiplyVector(normals[index]).normalized, uv);
+                points[(index, axis)] = point;
+                return point;
+            }
+
+            for (var sub = 0; sub < mesh.subMeshCount; sub++)
+            {
+                var mat = MaterialOf(sources[Mathf.Min(sub, sources.Length - 1)]);
+                var triangles = mesh.GetTriangles(sub);
+                for (var i = 0; i + 2 < triangles.Length; i += 3)
+                {
+                    var a = positions[triangles[i]];
+                    var facing = matrix.MultiplyVector(Vector3.Cross(positions[triangles[i + 1]] - a, positions[triangles[i + 2]] - a));
+                    var x = Mathf.Abs(facing.x);
+                    var y = Mathf.Abs(facing.y);
+                    var z = Mathf.Abs(facing.z);
+                    var axis = x >= y && x >= z ? 0 : y >= z ? 1 : 2;
+                    target.Triangle(mat, Point(triangles[i], axis), Point(triangles[i + 1], axis), Point(triangles[i + 2], axis));
+                }
+            }
+        }
+
+        private static DetailMat MaterialOf(Material source)
+        {
+            if (source != null && ImportedMaterials.TryGetValue(source.name, out var mat))
+                return mat;
+            Debug.LogWarning($"[Draisine] РќРµС‚ СЃРѕРѕС‚РІРµС‚СЃС‚РІРёСЏ РґР»СЏ РјР°С‚РµСЂРёР°Р»Р° В«{(source != null ? source.name : "null")}В», РІР·СЏС‚ Metal.");
+            return DetailMat.Metal;
         }
 
         private static void Emit(Transform parent, string name, DetailMesh mesh, bool shadows)

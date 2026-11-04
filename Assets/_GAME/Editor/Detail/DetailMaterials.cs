@@ -33,7 +33,10 @@ namespace Vesper.Detail
         GroundFog,
         GroundFogHigh,
         Impostor,
-        Snow
+        Snow,
+        Blood,
+        Chalk,
+        RedPaint
     }
 
     internal static class DetailMaterials
@@ -87,6 +90,9 @@ namespace Vesper.Detail
             DetailMat.Ash => new Spec { tex = DetailTex.Concrete, tint = new Color(0.16f, 0.15f, 0.14f), tiling = 1f, specular = 0.02f, smoothness = 0.05f },
             DetailMat.Cloth => new Spec { tex = DetailTex.Fabric, tint = new Color(1.6f, 1.5f, 1.35f), tiling = 2f, specular = 0.02f, smoothness = 0.1f },
             DetailMat.DialGlow => new Spec { tint = new Color(0.3f, 0.6f, 0.35f), tiling = 1f, emission = new Color(0.25f, 1.1f, 0.35f) },
+            DetailMat.Blood => new Spec { tint = new Color(0.16f, 0.01f, 0.012f), tiling = 1f, smoothness = 0.85f, lit = true },
+            DetailMat.Chalk => new Spec { tint = new Color(0.72f, 0.7f, 0.64f), tiling = 1f, specular = 0f, smoothness = 0.02f },
+            DetailMat.RedPaint => new Spec { tex = DetailTex.Metal, tint = new Color(0.62f, 0.09f, 0.065f), tiling = 1f, specular = 0.2f, smoothness = 0.35f },
             _ => new Spec { tint = Color.white, tiling = 1f, specular = 0.1f, smoothness = 0.3f }
         };
 
