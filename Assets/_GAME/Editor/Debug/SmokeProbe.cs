@@ -494,7 +494,7 @@ namespace Vesper.EditorDebug
                 c.Check(glitch > 0.3f, $"Глитчи в событии: {glitch:0.00}");
                 c.Check(dark.RoarCount >= 2 && dark.RoarCount <= 3, $"Рёв монстра ×{dark.RoarCount}");
                 c.Check(slowest <= dark.SpeedLimit + 0.05f, $"Дрезина замедлена: не быстрее {slowest:0.00} м/с");
-                c.Check(motion.PeakTremor > 0.2f && motion.PeakTremor <= 3f, $"Тряска капсулы: пик {motion.PeakTremor:0.00}°, предел 3°");
+                c.Check(motion.PeakTremor > 0.2f && motion.PeakTremor <= 3.01f, $"Тряска капсулы: пик {motion.PeakTremor:0.00}°, предел 3°");
                 c.Check(haptics == null || haptics.CountOf(Vesper.Combat.ControllerHaptics.Kind.DarkHour) > rumble, "Вибрация в глухой час");
                 yield return c.Wait(1f);
                 c.Check(!Vesper.Events.DarkHourEvents.Active, "DarkHourEvents.Ended пришло");

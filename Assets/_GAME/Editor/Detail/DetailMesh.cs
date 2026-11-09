@@ -57,6 +57,8 @@ namespace Vesper.Detail
             list.Add(c);
         }
 
+        public void Face(DetailMat mat, int a, int b, int c, Vector3 normal) => AddTriangle(Tris(mat), a, b, c, normal);
+
         public void Box(DetailMat mat, Vector3 center, Quaternion rotation, Vector3 size, float uvScale = 1f)
         {
             var list = Tris(mat);

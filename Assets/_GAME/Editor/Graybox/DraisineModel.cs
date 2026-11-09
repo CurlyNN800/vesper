@@ -53,7 +53,7 @@ namespace Vesper.Graybox
             var imported = Import(BodyPath, body) && Import(LeverPath, lever);
             if (!imported)
             {
-                Debug.LogWarning($"[Draisine] РќРµ РЅР°Р№РґРµРЅС‹ {BodyPath} Рё {LeverPath}: СЃРѕР±СЂР°РЅР° РїСЂРѕС†РµРґСѓСЂРЅР°СЏ РјРѕРґРµР»СЊ.");
+                Debug.LogWarning($"[Draisine] Не найдены {BodyPath} и {LeverPath}: собрана процедурная модель.");
                 var random = new System.Random(77);
                 body = new DetailMesh(Vector3.zero);
                 BuildFrame(body);
@@ -104,6 +104,73 @@ namespace Vesper.Graybox
                 if (changed)
                     renderer.sharedMaterials = materials;
             }
+        }
+
+        public static bool RebuildInCore()
+        {
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(GrayboxKit.ScenePath("Core"), UnityEditor.SceneManagement.OpenSceneMode.Single);
+            var mover = Object.FindFirstObjectByType<Vesper.Debugging.DraisineDebugMover>(FindObjectsInactive.Include);
+            if (mover == null)
+            {
+                Debug.LogError("[Draisine] В Core нет дрезины.");
+                return false;
+            }
+
+            var draisine = mover.transform;
+            foreach (var name in new[] { "Model", "LanternBracket", "LanternMount", "Lever" })
+            {
+                for (var i = draisine.childCount - 1; i >= 0; i--)
+                {
+                    if (draisine.GetChild(i).name == name)
+                        Object.DestroyImmediate(draisine.GetChild(i).gameObject);
+                }
+            }
+
+            Build(draisine);
+            var ok = Verify(draisine);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            return UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene) && ok;
+        }
+
+        private static bool Verify(Transform draisine)
+        {
+            var model = draisine.Find("Model");
+            var lever = draisine.Find("Lever/Lever_Model");
+            var mount = draisine.Find("LanternMount");
+            var turret = draisine.Find("Turret");
+            if (model == null || lever == null || mount == null || turret == null)
+            {
+                Debug.LogError("[Draisine] После сборки нет Model, Lever/Lever_Model, LanternMount или Turret.");
+                return false;
+            }
+
+            var mesh = model.GetComponent<MeshFilter>().sharedMesh;
+            var vertices = mesh.vertices;
+            int Near(Vector3 center, Vector3 half)
+            {
+                var count = 0;
+                foreach (var v in vertices)
+                {
+                    var d = v - center;
+                    if (Mathf.Abs(d.x) <= half.x && Mathf.Abs(d.y) <= half.y && Mathf.Abs(d.z) <= half.z)
+                        count++;
+                }
+
+                return count;
+            }
+
+            var lantern = Near(mount.localPosition + Vector3.down * 0.07f, new Vector3(0.12f, 0.12f, 0.12f));
+            var turretBase = Near(turret.localPosition + Vector3.up * 0.02f, new Vector3(0.18f, 0.06f, 0.18f));
+            var mirrored = Near(Vector3.Scale(turret.localPosition, new Vector3(-1f, 1f, 1f)) + Vector3.up * 0.02f, new Vector3(0.18f, 0.06f, 0.18f));
+            var leverMesh = lever.GetComponent<MeshFilter>().sharedMesh;
+            var leverPivot = lever.parent.localPosition;
+            Debug.Log($"[Draisine] Model: {vertices.Length} вершин, {mesh.triangles.Length / 3} треугольников, {mesh.subMeshCount} материалов, bounds {mesh.bounds.min:F2}…{mesh.bounds.max:F2}. " +
+                      $"Lever_Model: {leverMesh.vertexCount} вершин, bounds {leverMesh.bounds.min:F2}…{leverMesh.bounds.max:F2}, пивот {leverPivot:F2}. " +
+                      $"У фонаря {mount.localPosition:F2}: {lantern} вершин. Под турелью {turret.localPosition:F2}: {turretBase} вершин (зеркально {mirrored}).");
+            var ok = lantern > 0 && turretBase > 0 && Vector3.Distance(leverPivot, LeverPivot) < 0.001f;
+            if (!ok)
+                Debug.LogError("[Draisine] Фонарь, турель или рычаг не на своих местах на модели.");
+            return ok;
         }
 
         private static bool Import(string path, DetailMesh target)
@@ -170,7 +237,7 @@ namespace Vesper.Graybox
         {
             if (source != null && ImportedMaterials.TryGetValue(source.name, out var mat))
                 return mat;
-            Debug.LogWarning($"[Draisine] РќРµС‚ СЃРѕРѕС‚РІРµС‚СЃС‚РІРёСЏ РґР»СЏ РјР°С‚РµСЂРёР°Р»Р° В«{(source != null ? source.name : "null")}В», РІР·СЏС‚ Metal.");
+            Debug.LogWarning($"[Draisine] Нет соответствия для материала «{(source != null ? source.name : "null")}», взят Metal.");
             return DetailMat.Metal;
         }
 
