@@ -177,6 +177,7 @@ namespace Vesper.Platform
 
         private void Update()
         {
+            CountFrame();
             var keyboard = Keyboard.current;
             if (keyboard != null && levelKey != Key.None && keyboard[levelKey].wasPressedThisFrame)
                 ReturnToLevel(!leveling);
@@ -354,6 +355,33 @@ namespace Vesper.Platform
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => latched = false;
 
+        private const float FpsWindow = 0.5f;
+        private float fpsTime;
+        private int fpsFrames;
+        private float fpsWorst;
+        private string fpsText = "— FPS";
+
+        public float Fps { get; private set; }
+        public float FpsLow { get; private set; }
+
+        private void CountFrame()
+        {
+            var dt = Time.unscaledDeltaTime;
+            if (dt <= 0f)
+                return;
+            fpsTime += dt;
+            fpsFrames++;
+            fpsWorst = Mathf.Max(fpsWorst, dt);
+            if (fpsTime < FpsWindow)
+                return;
+            Fps = fpsFrames / fpsTime;
+            FpsLow = 1f / fpsWorst;
+            fpsText = $"{Fps:0} FPS (мин {FpsLow:0})";
+            fpsTime = 0f;
+            fpsFrames = 0;
+            fpsWorst = 0f;
+        }
+
         private void OnGUI()
         {
             if (!showOverlay || Event.current.type != EventType.Repaint)
@@ -363,8 +391,8 @@ namespace Vesper.Platform
             var mode = leveling ? "ВЫРАВНИВАНИЕ" : sweepStep != null ? $"свип: {sweepStep}" : "игра";
             var angles = $"pitch {sentPitch:+0.0;-0.0;0.0}°  roll {sentRoll:+0.0;-0.0;0.0}°";
             var text = OperatorOverlay.Visible
-                ? $"FutuRift: {status}\nрежим: {mode}\nна платформу: {angles}\n{levelKey} — выровнять / вернуть"
-                : $"FutuRift: {status} · {mode} · {angles}";
+                ? $"FutuRift: {status}\nрежим: {mode}\nна платформу: {angles}\n{fpsText}\n{levelKey} — выровнять / вернуть"
+                : $"FutuRift: {status} · {mode} · {angles} · {fpsText}";
             var size = style.CalcSize(new GUIContent(text));
             GUI.Box(new Rect(Screen.width - size.x - 10f, Screen.height - size.y - 10f, size.x, size.y), text, style);
         }
