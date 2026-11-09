@@ -334,19 +334,30 @@ namespace Vesper.EditorCutscenes
 
             var grave = GrayboxKit.Group(t, "Grave");
             grave.transform.localPosition = new Vector3(0f, 0f, 1.9f);
-            Placeholder(grave.transform, "Mound", PrimitiveType.Cube, new Vector3(0f, 0.15f, 0f), new Vector3(0.9f, 0.35f, 2f), GrayMat.Ground);
-            Placeholder(grave.transform, "Cross_Post", PrimitiveType.Cube, new Vector3(0f, 0.6f, 1.1f), new Vector3(0.08f, 1.3f, 0.08f), GrayMat.Wood);
-            Placeholder(grave.transform, "Cross_Bar", PrimitiveType.Cube, new Vector3(0f, 0.95f, 1.1f), new Vector3(0.6f, 0.08f, 0.08f), GrayMat.Wood);
-            Placeholder(grave.transform, "Radio", PrimitiveType.Cube, new Vector3(0.25f, 0.4f, -0.6f), new Vector3(0.12f, 0.22f, 0.07f), GrayMat.Metal);
-            Placeholder(grave.transform, "Radio_Lamp", PrimitiveType.Sphere, new Vector3(0.25f, 0.53f, -0.6f), Vector3.one * 0.03f, GrayMat.Beacon);
+            if (!FinaleProps.Try("Mound", () => FinaleProps.Mound(grave.transform)))
+                Placeholder(grave.transform, "Mound", PrimitiveType.Cube, new Vector3(0f, 0.15f, 0f), new Vector3(0.9f, 0.35f, 2f), GrayMat.Ground);
+            if (!FinaleProps.Try("Cross", () => FinaleProps.Cross(grave.transform, new Vector3(0f, 0f, 1.1f))))
+            {
+                Placeholder(grave.transform, "Cross_Post", PrimitiveType.Cube, new Vector3(0f, 0.6f, 1.1f), new Vector3(0.08f, 1.3f, 0.08f), GrayMat.Wood);
+                Placeholder(grave.transform, "Cross_Bar", PrimitiveType.Cube, new Vector3(0f, 0.95f, 1.1f), new Vector3(0.6f, 0.08f, 0.08f), GrayMat.Wood);
+            }
+
+            if (!FinaleProps.Try("Radio", () => FinaleProps.Radio(grave.transform, new Vector3(0.25f, 0.235f, -0.6f), new Vector3(5f, 14f, 4f))))
+            {
+                Placeholder(grave.transform, "Radio", PrimitiveType.Cube, new Vector3(0.25f, 0.4f, -0.6f), new Vector3(0.12f, 0.22f, 0.07f), GrayMat.Metal);
+                Placeholder(grave.transform, "Radio_Lamp", PrimitiveType.Sphere, new Vector3(0.25f, 0.53f, -0.6f), Vector3.one * 0.03f, GrayMat.Beacon);
+            }
+
             var comrade = Silhouette(t, "Comrade", new Vector3(0.9f, 0f, 1.3f), -100f, 1.8f, true);
-            Placeholder(comrade.transform, "Shovel", PrimitiveType.Cube, new Vector3(0.35f, 0.55f, 0.2f), new Vector3(0.05f, 1.1f, 0.05f), GrayMat.Wood);
+            if (!FinaleProps.Try("Shovel", () => FinaleProps.Shovel(comrade.transform, new Vector3(0.35f, 0f, 0.2f), new Vector3(6f, 0f, -5f))))
+                Placeholder(comrade.transform, "Shovel", PrimitiveType.Cube, new Vector3(0.35f, 0.55f, 0.2f), new Vector3(0.05f, 1.1f, 0.05f), GrayMat.Wood);
 
             var funeral = GrayboxKit.Group(t, "Funeral");
             Silhouette(funeral.transform, "Mourner_0", new Vector3(-1.2f, 0f, 2.6f), 100f);
             Silhouette(funeral.transform, "Mourner_1", new Vector3(-0.9f, 0f, 3.6f), 140f, 1.7f);
             Silhouette(funeral.transform, "Mourner_2", new Vector3(1.1f, 0f, 3.5f), 220f, 1.75f);
-            Placeholder(funeral.transform, "Earth_Pile", PrimitiveType.Sphere, new Vector3(-0.8f, 0.1f, 1.5f), new Vector3(0.7f, 0.3f, 0.6f), GrayMat.Ground);
+            if (!FinaleProps.Try("Earth_Pile", () => FinaleProps.EarthPile(funeral.transform, new Vector3(-0.8f, 0f, 1.5f))))
+                Placeholder(funeral.transform, "Earth_Pile", PrimitiveType.Sphere, new Vector3(-0.8f, 0.1f, 1.5f), new Vector3(0.7f, 0.3f, 0.6f), GrayMat.Ground);
 
             var echoes = GrayboxKit.Group(t, "Echoes");
             for (var i = 0; i < 6; i++)

@@ -87,6 +87,9 @@ namespace Vesper.EditorDebug
                         case "operator":
                             ok &= Vesper.EditorSetup.CoreSceneSetup.ApplyOperatorSetup();
                             break;
+                        case "draisine":
+                            ok &= DraisineModel.RebuildInCore();
+                            break;
                         case "core":
                             ok &= Vesper.EditorSetup.CoreSceneSetup.Setup();
                             break;
