@@ -100,6 +100,7 @@ namespace Vesper.Level
             fade?.FadeTo(1f, 0f);
             StartPoint = marker.position;
             Placed = dismount.PlaceOnFoot(marker.position, marker.forward);
+            Vesper.Enemies.MonsterGrace.Arm();
             Debug.Log(Placed ? $"[StartOnFoot] Старт пешком в {marker.position}, до дрезины {Vector3.Distance(marker.position, dismount.transform.position):0} м" : "[StartOnFoot] Не удалось сойти с дрезины.", this);
             yield return null;
             fade?.FadeTo(0f, fadeIn);

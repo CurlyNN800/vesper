@@ -37,11 +37,14 @@ namespace Vesper.EditorNotes
             public System.Func<Transform, Pose> pose;
             public float blood;
             public string[] laps;
+            public bool post;
         }
 
         private const float WallGap = 0.004f;
         private const float StationWallLateral = MetroGraybox.InnerHalfWidth - 0.02f;
-        private const float StationNoteLateral = 1.45f + 0.15f;
+        private const float StationEdgeInset = 0.13f;
+        private const float StationNoteHeight = 0.75f;
+        private const float PostDepth = 0.08f;
 
         private static readonly Entry[] Entries =
         {
@@ -67,7 +70,7 @@ namespace Vesper.EditorNotes
             },
             new Entry
             {
-                id = "Note_Metro_Order", scene = MetroGraybox.SceneName, marker = "Marker_Note", mount = Mount.Wall, pose = StationWall,
+                id = "Note_Metro_Order", scene = MetroGraybox.SceneName, marker = "Marker_Note", mount = Mount.Wall, pose = StationEdge, post = true,
                 body = "Распоряжение. При прорыве уходить через метро к лесу. Огни не гасить: пусть думают, что база жива."
             },
             new Entry
@@ -87,10 +90,19 @@ namespace Vesper.EditorNotes
             }
         };
 
-        private static Pose StationWall(Transform marker)
+        private static Pose StationEdge(Transform marker)
         {
-            var position = marker.position + marker.forward * (StationNoteLateral + StationWallLateral) - marker.right * 13f + Vector3.up * 0.75f;
-            return new Pose(position, Quaternion.LookRotation(-marker.forward));
+            var position = marker.position + marker.forward * StationEdgeInset - marker.right * 13f + Vector3.up * StationNoteHeight;
+            return new Pose(position, Quaternion.LookRotation(marker.forward));
+        }
+
+        private static void AddPost(Transform parent, string name, Pose pose)
+        {
+            var normal = pose.rotation * Vector3.forward;
+            var height = StationNoteHeight + 0.22f;
+            var frame = GrayboxKit.Frame(parent, name, pose.position - Vector3.up * StationNoteHeight, Quaternion.LookRotation(normal)).transform;
+            GrayboxKit.Box(frame, "Post", new Vector3(0f, height * 0.5f, -PostDepth * 0.5f), new Vector3(0.36f, height, PostDepth), GrayMat.Wood);
+            GrayboxKit.Box(frame, "Foot", new Vector3(0f, 0.03f, -0.2f), new Vector3(0.5f, 0.06f, 0.4f), GrayMat.Wood);
         }
 
         private static Pose NearBody(Transform marker) =>
@@ -221,6 +233,8 @@ namespace Vesper.EditorNotes
                 var marker = markers[entry.index];
                 var pose = entry.pose != null ? entry.pose(marker) : new Pose(marker.position, marker.rotation);
                 HidePlaceholders(scene, marker.position);
+                if (entry.post)
+                    AddPost(root.transform, $"{entry.id}_Post", pose);
                 var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab.gameObject, root.transform);
                 instance.name = entry.id;
                 if (entry.mount == Mount.Wall)

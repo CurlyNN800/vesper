@@ -188,6 +188,7 @@ namespace Vesper.Combat
 
             fade?.FadeTo(0f, fadeIn);
             failing = false;
+            MonsterGrace.Arm();
             Recovered?.Invoke(checkpoint);
         }
 

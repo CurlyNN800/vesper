@@ -209,6 +209,8 @@ namespace Vesper.UI
 
         private void SetState(State next)
         {
+            if (next == State.Playing && state != State.Paused)
+                MonsterGrace.Arm();
             state = next;
             var paused = next != State.Playing;
             Time.timeScale = paused ? 0f : 1f;

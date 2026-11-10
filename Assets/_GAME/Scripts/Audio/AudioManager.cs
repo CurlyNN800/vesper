@@ -64,6 +64,8 @@ namespace Vesper.Audio
 
         public static void PlayAt(string id, Vector3 position, float volume = 1f, float pitch = 1f) => Ensure().Play3D(id, position, volume, pitch);
 
+        public static AudioClip ClipFor(string id) => Ensure().Clip(id);
+
         private static AudioManager Ensure()
         {
             if (Instance != null)

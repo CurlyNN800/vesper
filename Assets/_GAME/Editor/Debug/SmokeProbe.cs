@@ -385,6 +385,7 @@ namespace Vesper.EditorDebug
                 c.Check(dismount.TryMount(), "Посадка после чтения");
                 yield return c.Wait(0.3f);
                 c.Check(Vesper.Notes.Note.Active.Count > 0, $"Активных записок в загруженных сценах: {Vesper.Notes.Note.Active.Count}");
+                yield return StationNote(c);
             }
 
             private static IEnumerator Mutants(SmokeContext c)
@@ -595,6 +596,87 @@ namespace Vesper.EditorDebug
                 Cutscenes.CutsceneEvents.Started -= OnStart;
             }
 
+            private static float ClosestMutant(Vector3 point)
+            {
+                var spawner = Vesper.Enemies.MutantSpawner.Instance;
+                var best = float.MaxValue;
+                if (spawner == null)
+                    return best;
+                foreach (var m in spawner.Active)
+                {
+                    if (m == null || !m.IsAlive || !m.gameObject.activeInHierarchy)
+                        continue;
+                    var d = m.transform.position - point;
+                    d.y = 0f;
+                    best = Mathf.Min(best, d.magnitude);
+                }
+
+                return best;
+            }
+
+            private static IEnumerator Grace(SmokeContext c, Vector3 eye)
+            {
+                var spawner = Vesper.Enemies.MutantSpawner.Instance;
+                c.Check(Vesper.Enemies.MonsterGrace.Active, $"После старта монстры не атакуют ещё {Vesper.Enemies.MonsterGrace.Remaining:0.0} с");
+                if (spawner == null)
+                    yield break;
+                var hits = 0;
+                void OnHit(Vesper.Enemies.DraisineHitInfo h) => hits++;
+                Vesper.Enemies.Mutant.HitDraisine += OnHit;
+                var flat = Vector3.ProjectOnPlane(Camera.main.transform.forward, Vector3.up).normalized;
+                if (flat.sqrMagnitude < 0.5f)
+                    flat = Vector3.forward;
+                var near = spawner.Spawn(eye + flat * 4f, Quaternion.LookRotation(-flat));
+                yield return c.WaitFor(() => Vesper.Enemies.MonsterGrace.Remaining < 5f, 6f);
+                var closest = float.MaxValue;
+                var until = Time.realtimeSinceStartup + 8f;
+                while (Vesper.Enemies.MonsterGrace.Remaining > 0.3f && Time.realtimeSinceStartup < until)
+                {
+                    closest = Mathf.Min(closest, ClosestMutant(Camera.main.transform.position));
+                    yield return null;
+                }
+
+                c.Check(near != null && closest >= 9.5f && hits == 0, $"8 с после старта: ближайший монстр {closest:0.0} м (подставной появился в 4 м), ударов {hits}");
+                float Gap() => near != null && near.IsAlive ? Vector3.ProjectOnPlane(near.transform.position - Camera.main.transform.position, Vector3.up).magnitude : 0f;
+                yield return c.WaitFor(() => !Vesper.Enemies.MonsterGrace.Active, 3f);
+                var held = Gap();
+                yield return c.Wait(2f);
+                var after = Gap();
+                c.Check(!Vesper.Enemies.MonsterGrace.Active && near != null && after < held - 1f, $"После 8 с монстр снова идёт к игроку: {held:0.0} → {after:0.0} м");
+                Vesper.Enemies.Mutant.HitDraisine -= OnHit;
+                spawner.DespawnAll();
+            }
+
+            private static IEnumerator StationNote(SmokeContext c)
+            {
+                var station = c.director.List.Find(TrackEventKind.Station);
+                if (station == null)
+                {
+                    c.Check(false, "Нет события Station для записки 5");
+                    yield break;
+                }
+
+                yield return c.Ride(station.distance, 0f);
+                yield return c.Wait(2f);
+                var go = GameObject.Find("Note_Metro_Order");
+                c.Check(go != null, "Записка 5 на станции");
+                if (go == null)
+                    yield break;
+                var index = c.layout.IndexOfScene(go.scene.name);
+                var s = c.layout.ProjectGlobal(index, go.transform.position, out var lateral, c.mover.GlobalDistance, 200f);
+                yield return c.Ride(s, 0f);
+                yield return c.Wait(1f);
+                var eye = Camera.main.transform.position;
+                var toNote = go.transform.position - eye;
+                var facing = Vector3.Dot(go.transform.up, -toNote.normalized);
+                c.Check(Mathf.Abs(lateral) < 1.7f && toNote.magnitude < 2.2f && facing > 0.4f,
+                    $"Записка 5 у края платформы: {Mathf.Abs(lateral):0.00} м от оси пути, от глаз с дрезины {toNote.magnitude:0.00} м, высота над глазами {toNote.y:0.00} м, к пути {facing:0.00}");
+                var nearest = Vesper.Notes.Note.FindNearest(eye, 3f);
+                c.Check(nearest != null && nearest.gameObject == go, "С дрезины она ближайшая записка в 3 м (F1 читает её)");
+                c.Check(GameObject.Find("Note_Metro_Order_Post") != null, "Под запиской столбик на краю платформы");
+                c.Shot("station_note", eye, toNote.normalized);
+            }
+
             private static IEnumerator StartAndPeaceful(SmokeContext c)
             {
                 var start = StartOnFoot.Instance;
@@ -613,6 +695,7 @@ namespace Vesper.EditorDebug
                     c.Check(LeashFreeZone.Contains(eye), "Старт внутри зоны без поводка");
                     c.Check(c.mover.GlobalDistance < 5f && c.mover.Speed < 0.5f, $"Дрезина ждёт на путях ({c.mover.GlobalDistance:0.0} м, {c.mover.Speed:0.0} м/с)");
                     c.Shot("start_on_foot", eye, (c.mover.transform.position - eye).normalized);
+                    yield return Grace(c, eye);
                     var pit = GameObject.Find("PitGrave");
                     c.Check(pit != null && Vector3.Distance(pit.transform.position, start.StartPoint) < 12f, "Яма-могила у старта");
                     c.Check(GameObject.Find("Grave") == null, "Старой могилы с крестом нет");

@@ -226,6 +226,10 @@ namespace Vesper.EditorDebug
                 {
                     report.Append($"Петля отпустила: повторов {lastIteration} из {loop.Repeats}, дрезина на {d:0} м ✓\n");
                     report.Append($"Звуковые метки: {string.Join(", ", cues)}\n");
+                    var tiers = Enumerable.Range(1, 3).Count(t => cues.Any(id => id.StartsWith($"loop_{t}_")));
+                    var lapsOk = loop.Laps == 3 && lastIteration == 2 && tiers == 3;
+                    failed |= !lapsOk;
+                    report.Append($"Кругов {loop.Laps}, переносов {lastIteration}, уровней глюков {tiers} из 3 {(lapsOk ? "✓" : "✗")}\n");
                     report.Append($"Макс. наклон дрезины в зоне петли: {maxTilt:0.000}°\n");
                     report.Append($"TrackSurface.Active: {(TrackSurface.Active != null ? TrackSurface.Active.Tilt.ToString() : "нет")}\n");
                     mover.PlaceAt(layout.TotalLength - 4f);

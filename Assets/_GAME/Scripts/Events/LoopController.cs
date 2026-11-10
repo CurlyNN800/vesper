@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 using Vesper.Debugging;
 using UnityEngine.SceneManagement;
 using Vesper.Atmosphere;
+using Vesper.Audio;
+using Vesper.Cutscenes;
 using Vesper.Enemies;
 using Vesper.Glitch;
 using Vesper.Level;
@@ -25,12 +28,29 @@ namespace Vesper.Events
 
         private static readonly int BaseMapSt = Shader.PropertyToID("_BaseMap_ST");
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+        private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+
+        private const float FigureFar = 18f;
 
         [SerializeField] private LevelLayout layout;
-        [Tooltip("Сколько раз модуль повторяется, прежде чем отпустить")]
-        [SerializeField, Min(0)] private int repeats = 3;
+        [Tooltip("Сколько раз игрок проезжает участок петли: 3 — проезд и два незаметных возврата в начало. 1 — без повторов")]
+        [FormerlySerializedAs("repeats")]
+        [SerializeField, Min(1)] private int laps = 3;
         [Tooltip("За сколько метров до конца петли переносить дрезину назад")]
         [SerializeField, Min(0.1f)] private float wrapMargin = 0.6f;
+
+        [Header("Сила глюков по кругам")]
+        [Tooltip("Сила глюков на каждом круге, 0–1: [0] — первый круг (почти незаметные), [1] — второй (заметные), [2] — третий (сильные). " +
+                 "Если кругов больше — берётся последнее значение")]
+        [SerializeField] private float[] lapStrength = { 0.3f, 0.65f, 1f };
+        [Tooltip("Общий множитель силы глюков: картинка и громкость")]
+        [SerializeField, Range(0f, 2f)] private float glitchScale = 1f;
+        [Tooltip("Покачивать капсулу на заметных глюках. Идёт через PlatformTilt: амплитуда — из PlatformMotion, пределы — из FuturiftOutput")]
+        [SerializeField] private bool capsuleShake = true;
+        [Tooltip("С какой силы глюка круга капсула начинает покачиваться")]
+        [SerializeField, Range(0f, 1f)] private float shakeFrom = 0.5f;
+        [Tooltip("Звук, который плывёт на сильном круге")]
+        [SerializeField] private string driftSound = AudioManager.Static;
 
         [Header("Глюки")]
         [Tooltip("Туман на каждом проходе: [0] — первый проезд, [1] — после первого переноса и т.д. Уже на первом проезде чуть гуще: " +
@@ -70,13 +90,13 @@ namespace Vesper.Events
 
         private readonly struct PassCue
         {
-            public readonly int pass;
+            public readonly int tier;
             public readonly float at;
-            public readonly Action action;
+            public readonly Action<float> action;
 
-            public PassCue(int pass, float at, Action action)
+            public PassCue(int tier, float at, Action<float> action)
             {
-                this.pass = pass;
+                this.tier = tier;
                 this.at = at;
                 this.action = action;
             }
@@ -102,6 +122,9 @@ namespace Vesper.Events
         private bool lampsDirty;
         private GameObject ghost;
         private GUIStyle hintStyle;
+        private AudioSource drift;
+        private float driftTime;
+        private float driftLevel;
 
         public static LoopController Instance { get; private set; }
 
@@ -111,7 +134,11 @@ namespace Vesper.Events
         public event Action LoopReleased;
 
         public int Iteration => iteration;
-        public int Repeats => repeats;
+        public int Repeats => Mathf.Max(0, laps - 1);
+        public int Laps => laps;
+        public int Lap => iteration + 1;
+        public int Tier => TierOf(iteration);
+        public float Strength => StrengthOf(iteration);
         public bool InLoop => loop != null;
         public bool Released => released;
 
@@ -141,7 +168,11 @@ namespace Vesper.Events
             BuildCues();
         }
 
-        private void OnDisable() => AtmosphereApplier.SetFogMultiplier(this, 1f);
+        private void OnDisable()
+        {
+            AtmosphereApplier.SetFogMultiplier(this, 1f);
+            StopDrift();
+        }
 
         private float Period => loop != null ? Mathf.Max(1f, loop.End - loop.distance) : layout.metroLoopLength;
 
@@ -155,11 +186,11 @@ namespace Vesper.Events
                 return;
             loop = e;
             iteration = 0;
-            released = repeats == 0;
+            released = laps <= 1;
             collected = false;
             fired = new bool[cues.Count];
             TryCollect();
-            Debug.Log($"[Loop] Вход в петлю: групп ламп {lampGroups.Count}, предметов {props.Count}, повторов {repeats}", this);
+            Debug.Log($"[Loop] Вход в петлю: групп ламп {lampGroups.Count}, предметов {props.Count}, кругов {laps}", this);
             LoopEntered?.Invoke();
         }
 
@@ -181,6 +212,7 @@ namespace Vesper.Events
             if (!collected)
                 TryCollect();
             UpdateLamps();
+            UpdateDrift();
 
             var d = progress.GlobalDistance;
             if (d < ZoneStart - 30f || d > ZoneEnd + 30f)
@@ -226,15 +258,16 @@ namespace Vesper.Events
         private void BeginWrap()
         {
             iteration++;
-            if (iteration >= repeats)
+            if (iteration >= laps - 1)
                 released = true;
+            fired = new bool[cues.Count];
             Wrap();
         }
 
         private void Wrap()
         {
             MoveBack(Period);
-            Debug.Log($"[Loop] Повтор {iteration}/{repeats}: назад на {Period:0} м", this);
+            Debug.Log($"[Loop] Круг {iteration + 1}/{laps} (глюки {Tier}, сила {Strength:0.00}): назад на {Period:0} м", this);
             LoopIteration?.Invoke(iteration);
         }
 
@@ -258,7 +291,7 @@ namespace Vesper.Events
 
         private void Release()
         {
-            Debug.Log($"[Loop] Петля отпустила после {iteration} повторов", this);
+            Debug.Log($"[Loop] Петля отпустила после {iteration + 1} кругов", this);
             Cue("loop_release", null);
             Clear();
             LoopReleased?.Invoke();
@@ -278,6 +311,7 @@ namespace Vesper.Events
             GlitchKit.RestoreAll(this);
             RestoreLamps();
             DropGhost();
+            StopDrift();
             loop = null;
             iteration = 0;
             released = false;
@@ -347,81 +381,232 @@ namespace Vesper.Events
         {
             cues.Clear();
 
-            cues.Add(new PassCue(1, 6f, () =>
+            cues.Add(new PassCue(1, 9f, s => FlickerAhead(12f, 0.25f + 0.2f * s)));
+            cues.Add(new PassCue(1, 21f, s => Misplaced("loop_1_knock", AudioManager.Click, 7f, -1.8f, 0.55f, s)));
+            cues.Add(new PassCue(1, 33f, s => FlickerAhead(9f, 0.15f + 0.15f * s)));
+            cues.Add(new PassCue(1, 44f, s => Misplaced("loop_1_hum", AudioManager.Static, 9f, 2.2f, 0.3f, s)));
+
+            cues.Add(new PassCue(2, 4f, s =>
             {
                 Swap(Bench, Crate);
                 Rotate(Sign, Quaternion.Euler(0f, 0f, 9f));
-                GlitchLook.Pulse(0.35f, 0.8f);
-                Cue("loop_1_hum", Main(Bench));
+                Pulse(0.6f, 1f, s);
+                Shake(s);
+                Cue("loop_2_swap", Main(Bench), AudioManager.Glitch, 0.5f * s);
             }));
-            cues.Add(new PassCue(1, 18f, () => TintLamps(Color.Lerp(Color.white, sickLight, 0.55f), 6f)));
-            cues.Add(new PassCue(1, 30f, () =>
+            cues.Add(new PassCue(2, 10f, s => TintLamps(Color.Lerp(Color.white, sickLight, Mathf.Clamp01(s * 1.3f)), 6f)));
+            cues.Add(new PassCue(2, 14f, s =>
             {
-                Mirror(Sign);
-                Cue("loop_1_mirror", Main(Sign));
+                Shift(Figure, Forward * FigureFar, 0f);
+                Shadow(Figure);
+                Visible(Figure, true);
+                Cue("loop_2_shadow", Main(Figure), AudioManager.Static, 0.35f * s, 0.8f);
             }));
-
-            cues.Add(new PassCue(2, 4f, () =>
+            cues.Add(new PassCue(2, 20f, s =>
             {
                 SignRow(1);
-                Visible(Figure, true);
-                Shift(Barrel, -Right * 0.7f, 1.5f);
-                GlitchLook.Pulse(0.45f, 1f);
-                Cue("loop_2_whisper", Main(Figure));
+                Mirror(Sign);
+                Echo(20f, 37f);
+                Pulse(0.55f, 0.9f, s);
             }));
-            cues.Add(new PassCue(2, 10f, () =>
+            cues.Add(new PassCue(2, 28f, s =>
             {
-                TintLamps(sickLight, 5f);
-                Float(Crate, 1.4f, 7f);
-                Cue("loop_2_float", Main(Crate));
+                Swap(Barrel, Crate);
+                Cue("loop_2_swap2", Main(Barrel), AudioManager.Glitch, 0.4f * s, 0.9f);
             }));
-            cues.Add(new PassCue(2, 16f, () => Echo(16f, 37f)));
-            cues.Add(new PassCue(2, 22f, () => WaveLamps(0.45f, 1.6f)));
-            cues.Add(new PassCue(2, 34f, () =>
+            cues.Add(new PassCue(2, 42f, s =>
             {
-                Ceiling(Bench);
-                GlitchLook.Pulse(0.5f, 1.2f);
-                Cue("loop_2_ceiling", Main(Bench));
+                Visible(Figure, false);
+                Pulse(0.8f, 1.2f, s);
+                Shake(s);
+                Cue("loop_2_vanish", Main(Figure), AudioManager.Glitch, 0.7f * s, 0.85f);
             }));
 
-            cues.Add(new PassCue(3, 2f, () =>
+            cues.Add(new PassCue(3, 2f, s =>
             {
+                Visible(Figure, true);
                 Shift(Figure, -Forward * 36f, 4.5f);
-                TintLamps(dreadLight, 8f);
-                Cue("loop_3_rush", Main(Figure));
+                TintLamps(dreadLight, 6f);
+                Tear(1.2f, s);
+                Shake(s);
+                StartDrift(s);
+                Cue("loop_3_rush", Main(Figure), AudioManager.Growl, 0.7f * s, 0.7f);
             }));
-            cues.Add(new PassCue(3, 8f, () =>
+            cues.Add(new PassCue(3, 8f, s =>
             {
                 SpawnGhost();
-                GlitchLook.Pulse(0.6f, 1.5f);
-                Cue("loop_3_double", ghost != null ? ghost.transform : null);
+                Pulse(0.8f, 1.5f, s);
+                Cue("loop_3_double", ghost != null ? ghost.transform : null, AudioManager.Static, 0.5f * s, 0.6f);
             }));
-            cues.Add(new PassCue(3, 20f, () => WaveLamps(0.7f, 2.6f)));
-            cues.Add(new PassCue(3, 40f, () =>
+            cues.Add(new PassCue(3, 14f, s =>
+            {
+                Ceiling(Bench);
+                Float(Crate, 1.4f, 7f);
+                Tear(0.9f, s);
+                Cue("loop_3_float", Main(Crate), AudioManager.Glitch, 0.6f * s, 0.75f);
+            }));
+            cues.Add(new PassCue(3, 20f, s => WaveLamps(0.7f * Mathf.Clamp01(s), 2.6f)));
+            cues.Add(new PassCue(3, 28f, s =>
+            {
+                Tear(1.6f, s);
+                Shake(s);
+            }));
+            cues.Add(new PassCue(3, 40f, s =>
             {
                 SignRow(2);
                 DropGhost();
-                GlitchLook.Pulse(0.8f, 1.6f);
-                Cue("loop_3_scream", null);
+                Tear(2.2f, s);
+                Shake(s);
+                Cue("loop_3_scream", null, AudioManager.Growl, 0.9f * s, 0.55f);
             }));
         }
 
         private void RunCues(float phase)
         {
+            var tier = Tier;
+            var strength = Strength;
             for (var i = 0; i < cues.Count && i < fired.Length; i++)
             {
-                if (fired[i] || cues[i].pass != iteration || phase < cues[i].at)
+                if (fired[i] || cues[i].tier != tier || phase < cues[i].at)
                     continue;
                 fired[i] = true;
                 try
                 {
-                    cues[i].action();
+                    cues[i].action(strength);
                 }
                 catch (Exception e)
                 {
                     Debug.LogException(e, this);
                 }
             }
+        }
+
+        private int TierOf(int lap)
+        {
+            if (laps <= 1)
+                return 3;
+            return Mathf.Clamp(1 + Mathf.RoundToInt(lap * 2f / (laps - 1)), 1, 3);
+        }
+
+        private float StrengthOf(int lap)
+        {
+            var value = lapStrength != null && lapStrength.Length > 0 ? lapStrength[Mathf.Clamp(lap, 0, lapStrength.Length - 1)] : 1f;
+            return Mathf.Clamp01(value) * glitchScale;
+        }
+
+        private float Phase => progress.GlobalDistance - loop.distance;
+
+        private Vector3 Eye
+        {
+            get
+            {
+                var camera = Camera.main;
+                return camera != null ? camera.transform.position : layout.EvaluateGlobal(progress.GlobalDistance).position + Vector3.up * 1.6f;
+            }
+        }
+
+        private static void Pulse(float amount, float seconds, float strength) => GlitchLook.Pulse(amount * strength, seconds);
+
+        private void Tear(float seconds, float strength)
+        {
+            GlitchLook.Tear(strength, seconds);
+            Play(AudioManager.Glitch, Eye, 0.8f * strength, UnityEngine.Random.Range(0.7f, 1.3f));
+        }
+
+        private void Shake(float strength)
+        {
+            if (capsuleShake && strength >= shakeFrom)
+                CutsceneEvents.RaisePlatformTilt("loop");
+        }
+
+        private void FlickerAhead(float meters, float seconds)
+        {
+            if (lampGroups.Count == 0)
+                return;
+            var want = Mathf.Repeat(Phase + meters, Period);
+            LampGroup best = null;
+            var bestGap = float.MaxValue;
+            foreach (var group in lampGroups)
+            {
+                var gap = Mathf.Abs(Mathf.DeltaAngle(group.phase / Period * 360f, want / Period * 360f));
+                if (gap >= bestGap)
+                    continue;
+                bestGap = gap;
+                best = group;
+            }
+
+            foreach (var lamp in best.lamps)
+                GlitchKit.Flicker(this, lamp.light, lamp.glow, seconds, 18f, 0.6f);
+            SoundCue?.Invoke("loop_1_flicker", Eye);
+        }
+
+        private void Misplaced(string id, string sound, float behind, float side, float volume, float strength)
+        {
+            var forward = layout.EvaluateGlobal(progress.GlobalDistance).FlatForward;
+            var right = Vector3.Cross(Vector3.up, forward);
+            var position = Eye - forward * behind + right * side;
+            Play(sound, position, volume * Mathf.Lerp(0.5f, 1f, strength), 1f);
+            SoundCue?.Invoke(id, position);
+        }
+
+        private static void Play(string id, Vector3 position, float volume, float pitch)
+        {
+            if (volume > 0.01f)
+                AudioManager.PlayAt(id, position, Mathf.Clamp01(volume), pitch);
+        }
+
+        private void Shadow(string name)
+        {
+            foreach (var t in Copies(name))
+            {
+                foreach (var renderer in t.GetComponentsInChildren<Renderer>(true))
+                    GlitchKit.PropertyBlock(this, renderer, b => b.SetColor(BaseColor, new Color(0.015f, 0.015f, 0.02f)));
+            }
+        }
+
+        private void StartDrift(float strength)
+        {
+            var clip = AudioManager.ClipFor(driftSound);
+            if (clip == null)
+                return;
+            if (drift == null)
+            {
+                var go = new GameObject("Loop_DriftSound");
+                go.transform.SetParent(transform, false);
+                drift = go.AddComponent<AudioSource>();
+                drift.playOnAwake = false;
+                drift.loop = true;
+                drift.spatialBlend = 1f;
+                drift.rolloffMode = AudioRolloffMode.Linear;
+                drift.minDistance = 2f;
+                drift.maxDistance = 30f;
+            }
+
+            drift.clip = clip;
+            driftLevel = Mathf.Clamp01(strength);
+            driftTime = 0f;
+            drift.volume = 0f;
+            drift.Play();
+            SoundCue?.Invoke("loop_3_drift", Eye);
+        }
+
+        private void UpdateDrift()
+        {
+            if (drift == null || !drift.isPlaying)
+                return;
+            driftTime += Time.deltaTime;
+            var forward = layout.EvaluateGlobal(progress.GlobalDistance).FlatForward;
+            var right = Vector3.Cross(Vector3.up, forward);
+            var angle = driftTime * 0.9f;
+            drift.transform.position = Eye + (forward * Mathf.Cos(angle) + right * Mathf.Sin(angle)) * 4f;
+            drift.pitch = 1f + driftLevel * (0.35f * (Mathf.PerlinNoise(driftTime * 0.45f, 3.1f) * 2f - 1f) + 0.12f * Mathf.Sin(driftTime * 1.7f));
+            drift.volume = Mathf.Clamp01(driftTime / 3f) * 0.55f * driftLevel * AudioManager.Trim(driftSound) * AudioManager.MasterVolume;
+        }
+
+        private void StopDrift()
+        {
+            if (drift != null)
+                drift.Stop();
         }
 
         private Vector3 Forward => layout.EvaluateGlobal(loop.distance).FlatForward;
@@ -650,9 +835,11 @@ namespace Vesper.Events
             ghost = null;
         }
 
-        private void Cue(string id, Transform at)
+        private void Cue(string id, Transform at, string sound = null, float volume = 0.6f, float pitch = 1f)
         {
-            var position = at != null ? at.position : layout.EvaluateGlobal(progress.GlobalDistance).position;
+            var position = at != null ? at.position : Eye;
+            if (!string.IsNullOrEmpty(sound))
+                Play(sound, position, volume, pitch * (Tier >= 3 ? UnityEngine.Random.Range(0.85f, 1.15f) : 1f));
             SoundCue?.Invoke(id, position);
         }
 
@@ -662,8 +849,8 @@ namespace Vesper.Events
                 return;
             hintStyle ??= new GUIStyle(GUI.skin.box) { fontSize = 12, alignment = TextAnchor.UpperLeft, padding = new RectOffset(8, 8, 5, 5) };
             var phase = progress.GlobalDistance - loop.distance;
-            var text = $"Петля метро: проход {iteration} из {repeats} · {Mathf.Clamp(phase, 0f, Period):0} / {Period:0} м\n" +
-                       (released ? "Последний проход — в конце отпустит" : "В конце модуля перенесёт назад");
+            var text = $"Петля метро: круг {iteration + 1} из {laps}, глюки {Tier} ({Strength:0.00}) · {Mathf.Clamp(phase, 0f, Period):0} / {Period:0} м\n" +
+                       (released ? "Последний круг — в конце отпустит" : "В конце участка вернёт в начало");
             GUI.Box(new Rect(Screen.width - 330f, 254f, 320f, 42f), text, hintStyle);
         }
 

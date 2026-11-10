@@ -174,6 +174,12 @@ namespace Vesper.Enemies
             TrackTarget(dt);
             UpdateFlash(dt);
 
+            if (MonsterGrace.Active && (state == State.Idle || state == State.Chase || state == State.Attack))
+            {
+                HoldOff(dt);
+                return;
+            }
+
             switch (state)
             {
                 case State.Idle:
@@ -208,6 +214,38 @@ namespace Vesper.Enemies
                         Despawn();
                     break;
             }
+        }
+
+        private void HoldOff(float dt)
+        {
+            if (state == State.Attack)
+                SetState(State.Chase);
+            var foot = FootTarget();
+            var anchor = foot != null ? foot : targetTransform;
+            if (anchor == null)
+                return;
+            var away = transform.position - anchor.position;
+            away.y = 0f;
+            var distance = away.magnitude;
+            var dir = distance > 1e-3f ? away / distance : -transform.forward;
+            var gap = MonsterGrace.Radius + 0.5f - distance;
+            speed = Mathf.MoveTowards(speed, gap > 0f ? sprintSpeed : 0f, acceleration * 2f * dt);
+            if (gap > 0f)
+            {
+                var move = Avoid(dir);
+                var step = Mathf.Min(speed * dt, gap);
+                velocity = move * (step / dt);
+                transform.position += move * step;
+            }
+            else
+            {
+                velocity = Vector3.zero;
+            }
+
+            if (dir.sqrMagnitude > 1e-4f)
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(-dir, Vector3.up), turnSpeed * dt);
+            visual.localRotation = Quaternion.identity;
+            Snap();
         }
 
         private void TrackTarget(float dt)
