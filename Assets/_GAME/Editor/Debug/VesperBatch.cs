@@ -31,6 +31,8 @@ namespace Vesper.EditorDebug
                 Vesper.EditorNotes.NoteBuilder.RebuildAll();
                 Vesper.EditorFinale.BaseFinaleBuilder.Rebuild();
                 Vesper.Detail.ExtraDetail.RebuildAll();
+                Vesper.EditorStory.StoryDressing.RebuildAll();
+                Vesper.EditorNotes.NoteBuilder.RebuildAll();
                 AssetDatabase.SaveAssets();
                 Debug.Log("[Batch] Build All: готово.");
                 ok = true;
@@ -93,6 +95,10 @@ namespace Vesper.EditorDebug
                             break;
                         case "mutant":
                             Vesper.EditorEnemies.MutantPrefabBuilder.Build();
+                            break;
+                        case "story":
+                            Vesper.EditorStory.StoryDressing.RebuildAll();
+                            Vesper.EditorNotes.NoteBuilder.RebuildAll();
                             break;
                         case "finale":
                             Vesper.EditorFinale.BaseFinaleBuilder.Rebuild();

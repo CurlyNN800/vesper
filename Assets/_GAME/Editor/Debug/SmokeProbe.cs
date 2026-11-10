@@ -18,7 +18,7 @@ namespace Vesper.EditorDebug
     {
         private const string ActiveKey = "Vesper.SmokeProbe.Active";
         private const string StartKey = "Vesper.SmokeProbe.Start";
-        private const float TimeoutSeconds = 540f;
+        private const float TimeoutSeconds = 720f;
 
         private static readonly List<Func<SmokeContext, IEnumerator>> Extra = new List<Func<SmokeContext, IEnumerator>>();
         private static Runner runner;
@@ -83,6 +83,7 @@ namespace Vesper.EditorDebug
             public DraisineDebugMover mover;
             public EventDirector director;
             public int failures;
+            public int heartbeats;
 
             public void Check(bool ok, string what)
             {
@@ -258,6 +259,19 @@ namespace Vesper.EditorDebug
                 void OnEnter(TrackEvent e) => entered.Add(e.id);
                 c.director.Entered += OnEnter;
                 var loop = UnityEngine.Object.FindFirstObjectByType<LoopController>();
+                Cutscenes.CutsceneEvents.Heartbeat += _ => c.heartbeats++;
+                var tunnel = UnityEngine.Object.FindFirstObjectByType<Vesper.Enemies.TunnelAmbush>();
+                var tunnelCount = 0;
+                var tunnelMax = 0f;
+                void OnTunnelSpawn(Vesper.Enemies.Mutant spawned)
+                {
+                    if (tunnel == null || !tunnel.Active)
+                        return;
+                    tunnelCount++;
+                    tunnelMax = Mathf.Max(tunnelMax, spawned.Strength);
+                }
+
+                Vesper.Enemies.Mutant.Spawned += OnTunnelSpawn;
                 var god = Vesper.Combat.PlayerHealth.Instance;
                 if (god != null)
                     god.Invulnerable = true;
@@ -270,6 +284,8 @@ namespace Vesper.EditorDebug
                     c.Check(entered.Contains(e.id), $"Событие {e.id} сработало");
                     if (e.kind == TrackEventKind.DarkHour)
                         DarkHourDirector.Instance?.Abort();
+                    if (e.kind == TrackEventKind.MetroAmbush)
+                        yield return c.WaitFor(() => tunnelCount > 0, 8f);
                     if (e.kind == TrackEventKind.Loop && loop != null)
                     {
                         var glitch = 0f;
@@ -288,6 +304,9 @@ namespace Vesper.EditorDebug
                 }
 
                 c.director.Entered -= OnEnter;
+                Vesper.Enemies.Mutant.Spawned -= OnTunnelSpawn;
+                c.Check(tunnel != null && tunnel.Strength < 1f && tunnelCount > 0 && tunnelMax < 1f,
+                    $"Монстры в туннеле лёгкие: волна из {tunnelCount}, сила {tunnelMax:0.00} (настройка {(tunnel != null ? tunnel.Strength : 0f):0.00})");
                 c.mover.SetTargetSpeed(0f);
                 if (god != null)
                     god.Invulnerable = false;
@@ -675,6 +694,30 @@ namespace Vesper.EditorDebug
                 c.Check(nearest != null && nearest.gameObject == go, "С дрезины она ближайшая записка в 3 м (F1 читает её)");
                 c.Check(GameObject.Find("Note_Metro_Order_Post") != null, "Под запиской столбик на краю платформы");
                 c.Shot("station_note", eye, toNote.normalized);
+
+                var third = GameObject.Find("Note_Metro_Third");
+                Transform body = null;
+                if (third != null)
+                {
+                    foreach (var root in third.scene.GetRootGameObjects())
+                    foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                    {
+                        if (t.name == "Marker_Body")
+                            body = t;
+                    }
+                }
+
+                c.Check(third != null && body != null && GameObject.Find("Station_Fight") != null, "Метро: труп третьего, следы боя и записка 6 в сцене");
+                if (third != null && body != null)
+                {
+                    var bodyDistance = c.layout.ProjectGlobal(index, body.position, out var bodyLateral, c.mover.GlobalDistance, 200f);
+                    var gap = Vector3.Distance(third.transform.position, body.position);
+                    c.Check(Mathf.Abs(bodyLateral) < 3f && gap < 1.2f,
+                        $"Труп третьего у путей: {bodyDistance:0} м пути, {Mathf.Abs(bodyLateral):0.00} м от оси, записка 6 в {gap:0.00} м от него");
+                    var look = body.position + Vector3.up * 0.2f;
+                    var shotEye = body.position + body.forward * 2.2f + body.right * 1.6f + Vector3.up * 1.4f;
+                    c.Shot("station_body", shotEye, (look - shotEye).normalized);
+                }
             }
 
             private static IEnumerator StartAndPeaceful(SmokeContext c)
@@ -733,6 +776,26 @@ namespace Vesper.EditorDebug
 
             private static IEnumerator Finale(SmokeContext c)
             {
+                var view = c.director.List.Find(TrackEventKind.BaseView);
+                var farLevel = 0f;
+                var farDistance = 0f;
+                if (view != null)
+                {
+                    yield return c.Ride(view.distance + 2f, 0f);
+                    yield return c.WaitFor(() => Vesper.Finale.BaseLights.Instance != null, 20f);
+                    yield return c.Wait(1f);
+                    var far = Vesper.Finale.BaseLights.Instance;
+                    c.Check(far != null && far.Total > 20 && far.HaloCount > 20,
+                        far != null ? $"VESPER светится издалека: огней {far.Total}, из них тёплых гирлянд и фонарей {far.HaloCount}, разбитых ламп {far.BrokenCount}" : "В Base нет BaseLights");
+                    if (far != null)
+                    {
+                        var farEye = Camera.main.transform.position;
+                        farLevel = far.Level;
+                        farDistance = Vector3.Distance(farEye, far.Center);
+                        c.Shot("base_far", farEye, (far.Center + Vector3.up * 10f - farEye).normalized);
+                    }
+                }
+
                 yield return c.Ride(c.layout.TotalLength - 40f, 9f);
                 yield return c.WaitFor(() => Vesper.Finale.FinaleEvents.Arrived, 30f);
                 c.Check(Vesper.Finale.FinaleEvents.Arrived, $"Дрезина остановилась у буфера ({c.layout.TotalLength - c.mover.GlobalDistance:0.00} м до конца)");
@@ -740,11 +803,24 @@ namespace Vesper.EditorDebug
                 c.Check(dismount != null && !dismount.LeashEnabled, "Поводок снят");
                 c.Check(Cutscenes.TitleCard.Visible == false, "Титр не показан до передатчика");
                 c.Check(dismount != null && dismount.TryDismount(), "Сход у буфера");
+                var close = Vesper.Finale.BaseLights.Instance;
+                if (close != null)
+                {
+                    var closeEye = Camera.main.transform.position;
+                    c.Check(close.Level > farLevel + 0.2f,
+                        $"Чем ближе, тем ярче: за {farDistance:0} м яркость {farLevel:0.00}, за {Vector3.Distance(closeEye, close.Center):0} м — {close.Level:0.00}");
+                    c.Shot("base_near", closeEye, (close.Center + Vector3.up * 6f - closeEye).normalized);
+                }
+
                 var walk = UnityEngine.Object.FindFirstObjectByType<Unity.XR.CoreUtils.XROrigin>();
                 var w = GameObject.Find("Walkable");
                 if (w != null)
                 {
                     var t = w.transform;
+                    c.Check(GameObject.Find("Bunker_Wreck") != null && GameObject.Find("Yard_Wreck") != null, "VESPER: разгром внутри и во дворе загружен (Story_Dressing)");
+                    c.Shot("yard_wreck", t.TransformPoint(new Vector3(0f, Vesper.Graybox.BaseGraybox.FloorTop + 1.7f, -6.5f)), t.TransformDirection(new Vector3(0.45f, -0.2f, 1f)));
+                    c.Shot("radio_room", t.TransformPoint(new Vector3(10.7f, Vesper.Graybox.BaseGraybox.InnerFloor + 1.6f, 23.5f)), t.TransformDirection(new Vector3(1f, -0.35f, 0.15f)));
+                    c.Shot("barracks", t.TransformPoint(new Vector3(8.1f, Vesper.Graybox.BaseGraybox.InnerFloor + 1.6f, 27f)), t.TransformDirection(new Vector3(-1f, -0.4f, 0.2f)));
                     c.Shot("bunker_corridor", t.TransformPoint(new Vector3(9.3f, Vesper.Graybox.BaseGraybox.InnerFloor + 1.6f, 21.2f)), t.TransformDirection(new Vector3(0f, -0.25f, 1f)));
                     c.Shot("bunker_infirmary", t.TransformPoint(new Vector3(9.3f, Vesper.Graybox.BaseGraybox.InnerFloor + 1.6f, 29.5f)), t.TransformDirection(new Vector3(1f, -0.3f, 0.3f)));
                 }
@@ -765,20 +841,79 @@ namespace Vesper.EditorDebug
                 UnityEngine.Object.FindFirstObjectByType<DebugHotkeys>().UseTransmitter();
                 yield return c.Wait(1f);
                 c.Check(started && transmitter.Activated, "Развязка началась");
-                c.Check(Cutscenes.CutscenePlayer.Instance == null || !Cutscenes.CutscenePlayer.Instance.Playing, "Катсцена Finale не запускается (заглушка до видео)");
-                var fallback = Vesper.Finale.FinaleFallback.Instance;
-                c.Check(fallback != null && fallback.Running, "Заглушка финала: засветка запущена");
+                c.Check(Cutscenes.CutscenePlayer.Instance == null || !Cutscenes.CutscenePlayer.Instance.Playing, "Катсцена Finale не запускается (финал ведёт FinaleSequence)");
+                var sequence = Vesper.Finale.FinaleSequence.Instance;
+                c.Check(sequence != null && sequence.Running && sequence.Current == Vesper.Finale.FinaleSequence.Stage.Record,
+                    $"Финал: передатчик проигрывает запись ({(sequence != null ? sequence.Current.ToString() : "нет FinaleSequence")})");
+                if (sequence == null)
+                    yield break;
                 var motion = UnityEngine.Object.FindFirstObjectByType<Vesper.Platform.PlatformMotion>();
                 c.Check(motion == null || motion.Idle, "Пешком у передатчика: наклон пути убран");
+                c.Check(c.heartbeats == 0, $"Пульс до финала не звучал (событий пульса {c.heartbeats})");
                 var ended = false;
                 Vesper.Finale.FinaleEvents.FinaleEnded += () => ended = true;
-                var flood = 0f;
-                yield return c.WaitFor(() =>
+                var flooding = false;
+                Vesper.Finale.FinaleEvents.Flooding += () => flooding = true;
+                yield return c.WaitFor(() => sequence.RecordSeconds > 0f, 4f);
+                yield return c.Wait(0.3f);
+                if (sequence.RecordIsStub)
+                    c.Check(Cutscenes.SubtitleCard.Current == Vesper.Finale.FinaleSequence.RecordStubLine,
+                        $"Запись ночи разгрома — заглушка: шум рации {sequence.RecordSeconds:0.#} с, субтитр «{Cutscenes.SubtitleCard.Current}»");
+                else
+                    c.log.Append($"  · Запись ночи разгрома: клип {sequence.RecordSeconds:0.#} с\n");
+
+                var lights = Vesper.Finale.BaseLights.Instance;
+                var total = lights != null ? lights.Lit : 0;
+                yield return c.WaitFor(() => sequence.Current == Vesper.Finale.FinaleSequence.Stage.LightsOut, 120f);
+                c.Check(lights != null && total > 0, $"Перед угасанием огней базы горит {total}");
+                var stageStart = Time.time;
+                var steps = 0;
+                var lastLit = total;
+                var stageEnd = Time.realtimeSinceStartup + 30f;
+                while (sequence.Current == Vesper.Finale.FinaleSequence.Stage.LightsOut && Time.realtimeSinceStartup < stageEnd)
                 {
-                    flood = Mathf.Max(flood, fallback != null ? fallback.Flood : 0f);
-                    return ended;
-                }, 30f);
-                c.Check(ended && flood > 0.99f, $"Свет залил всё ({flood:0.00}), финал завершён");
+                    if (lights != null && lights.Lit != lastLit)
+                    {
+                        steps++;
+                        lastLit = lights.Lit;
+                    }
+
+                    yield return null;
+                }
+
+                var outSeconds = Time.time - stageStart;
+                c.Check(lights != null && lights.Lit == 0 && steps >= total / 2 && outSeconds >= 8f && outSeconds <= 12.5f,
+                    $"Огни базы гаснут по одному: {total} → {(lights != null ? lights.Lit : -1)} за {outSeconds:0.0} с, шагов {steps}");
+
+                stageStart = Time.time;
+                var flood = 0f;
+                stageEnd = Time.realtimeSinceStartup + 20f;
+                while (sequence.Current == Vesper.Finale.FinaleSequence.Stage.Flood && Time.realtimeSinceStartup < stageEnd)
+                {
+                    flood = Mathf.Max(flood, sequence.Flood);
+                    yield return null;
+                }
+
+                var floodSeconds = Time.time - stageStart;
+                c.Check(flooding && flood > 0.99f && floodSeconds >= 3f && floodSeconds <= 4.3f, $"Свет залил всё белым ({flood:0.00}) за {floodSeconds:0.0} с");
+                c.Check(motion == null || motion.Idle, "С белой вспышки капсула ведётся в 0 (наклон пути, покачивания и тряска сняты)");
+                var futurift = UnityEngine.Object.FindFirstObjectByType<Vesper.Platform.FuturiftOutput>();
+                c.log.Append(futurift != null && futurift.IsRunning
+                    ? $"  · FuturiftOutput после вспышки: тангаж {futurift.SentPitch:0.00}°, крен {futurift.SentRoll:0.00}°\n"
+                    : "  · FuturiftOutput в пробе не запущен, углы капсулы не измерены\n");
+
+                yield return c.WaitFor(() => sequence.Current == Vesper.Finale.FinaleSequence.Stage.Video || ended, 5f);
+                stageStart = Time.time;
+                yield return c.Wait(0.5f);
+                if (sequence.VideoIsStub)
+                    c.Check(Cutscenes.TitleCard.Visible && Cutscenes.TitleCard.Text == Vesper.Finale.FinaleSequence.VideoStubLine,
+                        $"Слот видео финала — заглушка: чёрный экран, надпись «{Cutscenes.TitleCard.Text}»");
+                else
+                    c.log.Append("  · Слот видео финала: назначен клип\n");
+                yield return c.WaitFor(() => ended, 60f);
+                c.Check(ended, $"Финал завершён, слот видео занял {Time.time - stageStart:0.0} с");
+                c.Check(sequence.Heartbeats > 0 && c.heartbeats == sequence.Heartbeats,
+                    $"Пульс только в слоте видео: ударов {sequence.Heartbeats}, событий пульса за весь прогон {c.heartbeats}");
                 var flow = Vesper.UI.GameFlow.Instance;
                 if (flow == null)
                     yield break;
@@ -860,7 +995,15 @@ namespace Vesper.EditorDebug
                 var cutscenesOff = Cutscenes.CutscenePlayer.Instance != null && Cutscenes.CutscenePlayer.Instance.IsDisabled("Finale");
                 foreach (Vesper.Combat.ControllerHaptics.Kind kind in Enum.GetValues(typeof(Vesper.Combat.ControllerHaptics.Kind)))
                 {
-                    if (cutscenesOff && (kind == Vesper.Combat.ControllerHaptics.Kind.FinaleShot || kind == Vesper.Combat.ControllerHaptics.Kind.Heartbeat))
+                    if (kind == Vesper.Combat.ControllerHaptics.Kind.Heartbeat)
+                    {
+                        var sequence = Vesper.Finale.FinaleSequence.Instance;
+                        c.Check(sequence != null && haptics.CountOf(kind) == sequence.Heartbeats,
+                            $"Вибрация Heartbeat: импульсов {haptics.CountOf(kind)} — только удары пульса в слоте видео финала ({(sequence != null ? sequence.Heartbeats : 0)})");
+                        continue;
+                    }
+
+                    if (cutscenesOff && kind == Vesper.Combat.ControllerHaptics.Kind.FinaleShot)
                     {
                         c.log.Append($"  · Вибрация {kind}: импульсов {haptics.CountOf(kind)} — идёт только из катсцен, они отключены\n");
                         continue;

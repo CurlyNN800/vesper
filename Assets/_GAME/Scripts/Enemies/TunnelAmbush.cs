@@ -26,6 +26,8 @@ namespace Vesper.Enemies
         [Tooltip("Сзади по тоннелю, м от дрезины")]
         [SerializeField] private Vector2 behindRange = new Vector2(14f, 24f);
         [SerializeField, Range(0f, 1f)] private float behindShare = 0.35f;
+        [Tooltip("Сила мутантов туннеля: множитель здоровья, урона и скорости (1 — полная)")]
+        [SerializeField, Range(0.1f, 1f)] private float strength = 0.45f;
 
         private TrackEvent current;
         private ITrackSpeedLimit limiter;
@@ -38,6 +40,7 @@ namespace Vesper.Enemies
 
         public bool Active => current != null;
         public int Wave => wave;
+        public float Strength => strength;
 
         public void Setup(MutantSpawner mutants, LevelLayout trackLayout)
         {
@@ -108,7 +111,7 @@ namespace Vesper.Enemies
             {
                 var point = candidates[UnityEngine.Random.Range(0, candidates.Count)];
                 var jitter = new Vector3(UnityEngine.Random.Range(-0.8f, 0.8f), 0f, UnityEngine.Random.Range(-0.8f, 0.8f));
-                if (spawner.Spawn(point.position + jitter, point.rotation) != null)
+                if (spawner.Spawn(point.position + jitter, point.rotation, strength) != null)
                     spawned++;
             }
 
@@ -118,7 +121,7 @@ namespace Vesper.Enemies
             {
                 var pose = layout.EvaluateGlobal(d - UnityEngine.Random.Range(behindRange.x, behindRange.y));
                 var lateral = UnityEngine.Random.Range(-1.6f, 1.6f);
-                if (spawner.Spawn(pose.position + pose.Right * lateral, Quaternion.LookRotation(pose.FlatForward)) != null)
+                if (spawner.Spawn(pose.position + pose.Right * lateral, Quaternion.LookRotation(pose.FlatForward), strength) != null)
                     spawned++;
             }
 

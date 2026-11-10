@@ -96,8 +96,6 @@ namespace Vesper.Cutscenes
             SubtitleCard.Hide();
         }
 
-        public void Heartbeat() => CutsceneEvents.RaiseHeartbeat(cutsceneId);
-
         public void Gunshot() => CutsceneEvents.RaiseGunshot(cutsceneId);
 
         public void PlatformTilt() => CutsceneEvents.RaisePlatformTilt(cutsceneId);
@@ -109,11 +107,7 @@ namespace Vesper.Cutscenes
             CutsceneEvents.RaiseGunshot(cutsceneId);
         }
 
-        public void Pulse()
-        {
-            CutsceneEvents.RaisePulse(cutsceneId);
-            CutsceneEvents.RaiseHeartbeat(cutsceneId);
-        }
+        public void Pulse() => CutsceneEvents.RaisePulse(cutsceneId);
 
         public void RadioBeep()
         {

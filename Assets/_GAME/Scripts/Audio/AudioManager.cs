@@ -120,7 +120,6 @@ namespace Vesper.Audio
             Mutant.Died += OnMutantDied;
             NoteEvents.Read += OnNoteRead;
             FinaleEvents.TransmitterActivated += OnTransmitter;
-            CutsceneEvents.Heartbeat += OnHeartbeat;
             CutsceneEvents.Gunshot += OnGunshot;
             CutsceneEvents.Cue += OnCue;
             CutsceneEvents.Poison += OnPoison;
@@ -135,7 +134,6 @@ namespace Vesper.Audio
             Mutant.Died -= OnMutantDied;
             NoteEvents.Read -= OnNoteRead;
             FinaleEvents.TransmitterActivated -= OnTransmitter;
-            CutsceneEvents.Heartbeat -= OnHeartbeat;
             CutsceneEvents.Gunshot -= OnGunshot;
             CutsceneEvents.Cue -= OnCue;
             CutsceneEvents.Poison -= OnPoison;
@@ -163,8 +161,6 @@ namespace Vesper.Audio
             Play3D(Click, transmitter.transform.position, 1f, 1f);
             Play3D(Static, transmitter.transform.position, 0.6f, 1f);
         }
-
-        private void OnHeartbeat(string id) => Play2D(Heartbeat, 1f, 1f);
 
         private void OnGunshot(string id) => Play2D(Gunshot, 1f, 1f);
 

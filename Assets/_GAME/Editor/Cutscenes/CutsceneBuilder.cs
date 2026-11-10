@@ -21,7 +21,7 @@ namespace Vesper.EditorCutscenes
 
         private static readonly string[] SignalNames =
         {
-            "Heartbeat", "Gunshot", "PlatformTilt", "Blink", "Black", "FadeOut", "FadeIn", "TitleOn", "TitleOff", "HoldDraisine", "ReleaseDraisine",
+            "Gunshot", "PlatformTilt", "Blink", "Black", "FadeOut", "FadeIn", "TitleOn", "TitleOff", "HoldDraisine", "ReleaseDraisine",
             "FinaleShot", "Pulse", "RadioBeep", "Silence", "Struggle", "Growl", "Voice", "RadioStatic", "MemoryOn", "MemoryOff",
             "PoisonBeep", "Glitch", "GlitchHard", "Reveal", "Decay", "Subtitle", "Shovel"
         };
@@ -147,7 +147,6 @@ namespace Vesper.EditorCutscenes
                 var reaction = new UnityEvent();
                 UnityAction action = signal switch
                 {
-                    "Heartbeat" => hooks.Heartbeat,
                     "Gunshot" => hooks.Gunshot,
                     "PlatformTilt" => hooks.PlatformTilt,
                     "Blink" => hooks.Blink,
@@ -309,9 +308,6 @@ namespace Vesper.EditorCutscenes
             b.Emit(5.1f, "Gunshot");
             b.Emit(5.4f, "Struggle");
             b.Emit(6.4f, "FadeOut");
-            b.Emit(7.5f, "Heartbeat");
-            b.Emit(8.6f, "Heartbeat");
-            b.Emit(9.8f, "Heartbeat");
             b.Emit(10.2f, "FadeIn");
             b.Activation(stranger, "Comrade_Wake", 10.2f, 4.3f, ActivationTrack.PostPlaybackState.Inactive);
             b.Say(11f, "[ТЕКСТ]", 3.4f);
@@ -345,9 +341,7 @@ namespace Vesper.EditorCutscenes
             b.Emit(1.05f, "MemoryOn");
             b.Emit(1.2f, "FadeIn");
             b.Say(2.4f, "[ТЕКСТ]", 2.2f);
-            b.Emit(3.6f, "Heartbeat");
             b.Say(4.8f, "[ТЕКСТ]", 2.2f);
-            b.Emit(6f, "Heartbeat");
             b.Say(7.2f, "[ТЕКСТ]", 1.4f);
             b.Emit(8.3f, "Blink");
             b.Emit(8.6f, "MemoryOff");
@@ -356,8 +350,6 @@ namespace Vesper.EditorCutscenes
             var beeps = new[] { 10.4f, 11.9f, 13.2f, 14.3f, 15.2f, 16f, 16.7f, 17.3f, 17.85f, 18.35f, 18.8f, 19.2f, 19.55f, 19.9f, 20.2f, 20.5f, 20.75f, 21f, 21.25f, 21.5f, 21.75f, 22f, 22.25f };
             foreach (var beep in beeps)
                 b.Emit(beep, "PoisonBeep");
-            b.Emit(11.2f, "Heartbeat");
-            b.Emit(12.6f, "Heartbeat");
 
             b.Emit(14f, "Glitch");
             b.Emit(15.6f, "Glitch");
@@ -440,8 +432,6 @@ namespace Vesper.EditorCutscenes
                     b.Say(4.5f, "[ТЕКСТ]", 2.5f);
                     b.Emit(7f, "RadioStatic");
                     b.Emit(9.2f, "Growl");
-                    b.Emit(11f, "Heartbeat");
-                    b.Emit(12f, "Heartbeat");
                     break;
                 }
             }

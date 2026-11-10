@@ -12,6 +12,7 @@ namespace Vesper.Finale
         public static event Action<Transmitter> RadioDocked;
         public static event Action<Transmitter> RadioUndocked;
         public static event Action FinaleStarted;
+        public static event Action Flooding;
         public static event Action FinaleEnded;
 
         public static bool Arrived { get; private set; }
@@ -45,6 +46,12 @@ namespace Vesper.Finale
             FinaleStarted?.Invoke();
         }
 
+        internal static void RaiseFlooding()
+        {
+            Debug.Log("[Finale] Белая вспышка");
+            Flooding?.Invoke();
+        }
+
         internal static void RaiseEnded() => FinaleEnded?.Invoke();
 
         internal static void ResetState()
@@ -64,6 +71,7 @@ namespace Vesper.Finale
             RadioDocked = null;
             RadioUndocked = null;
             FinaleStarted = null;
+            Flooding = null;
             FinaleEnded = null;
         }
     }

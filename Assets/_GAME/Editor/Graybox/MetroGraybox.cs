@@ -19,8 +19,9 @@ namespace Vesper.Graybox
         private const float PassageDepth = 12f;
         private const float PassageWidth = 3f;
         private const float PassageHeight = 3.5f;
-        private const float PlatformEdge = 1.45f;
-        private const float PlatformTop = 0.9f;
+        public const float PlatformEdge = 1.45f;
+        public const float PlatformTop = 0.9f;
+        public const float BodyX = 2.3f;
         private const int PassageCount = 6;
 
         private static float FloorTop => -GrayboxTrack.BedDepth;
@@ -233,7 +234,7 @@ namespace Vesper.Graybox
             GrayboxKit.Box(station, "Bench_B", new Vector3(11.8f, PlatformTop + 0.25f, 50f), new Vector3(0.6f, 0.5f, 2.2f), GrayMat.Wood);
             GrayboxKit.Box(station, "Crate", new Vector3(3.5f, PlatformTop + 0.4f, 28f), new Vector3(0.8f, 0.8f, 0.8f), GrayMat.Wood);
 
-            var bodyPosition = station.TransformPoint(new Vector3(4f, PlatformTop, length * 0.5f));
+            var bodyPosition = station.TransformPoint(new Vector3(BodyX, PlatformTop, length * 0.5f));
             GrayboxKit.Body(station, "Body", bodyPosition, pose.yaw + 75f);
             GrayboxKit.Marker(markers, "Marker_Body", bodyPosition, Quaternion.LookRotation(-pose.Right));
 

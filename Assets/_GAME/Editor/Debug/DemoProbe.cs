@@ -301,10 +301,23 @@ namespace Vesper.EditorDebug
                 var ended = false;
                 FinaleEvents.FinaleEnded += () => ended = true;
                 Check(transmitter.Activate(), "Передатчик включён");
-                yield return WaitFor(() => FinaleFallback.Instance != null && FinaleFallback.Instance.Running, 5f);
-                Check(FinaleFallback.Instance != null && FinaleFallback.Instance.Running && !player.Playing, "Финал: заглушка засветки запущена (катсцена Finale отключена)");
-                yield return WaitFor(() => ended, 60f);
+                var sequence = FinaleSequence.Instance;
+                yield return WaitFor(() => sequence != null && sequence.Running, 5f);
+                Check(sequence != null && sequence.Running && !player.Playing, "Финал: передатчик проигрывает запись (FinaleSequence, катсцена Finale отключена)");
+                var lights = BaseLights.Instance;
+                var lit = lights != null ? lights.Lit : 0;
+                var flood = 0f;
+                yield return WaitFor(() =>
+                {
+                    flood = Mathf.Max(flood, sequence != null ? sequence.Flood : 0f);
+                    return ended;
+                }, 90f);
                 Check(ended, "Финал закончился");
+                Check(lights != null && lit > 0 && lights.Lit == 0, $"Огни базы погасли: {lit} → {(lights != null ? lights.Lit : -1)}");
+                Check(flood > 0.99f, $"Свет залил всё белым ({flood:0.00})");
+                if (sequence != null)
+                    Check(sequence.Heartbeats > 0 && (!sequence.VideoIsStub || TitleCard.Text == FinaleSequence.VideoStubLine),
+                        $"Слот видео: {(sequence.VideoIsStub ? $"заглушка «{TitleCard.Text}»" : "клип")}, ударов пульса {sequence.Heartbeats}; запись: {(sequence.RecordIsStub ? "заглушка" : "клип")} {sequence.RecordSeconds:0.#} с");
                 yield return WaitFor(() => flow.Current == GameFlow.State.End, 20f);
                 Check(flow.Current == GameFlow.State.End, $"Экран «Конец» ({flow.Current})");
                 var total = Time.realtimeSinceStartup - started;

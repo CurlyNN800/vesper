@@ -19,7 +19,7 @@ namespace Vesper.Platform
         [SerializeField, Min(0f)] private float smoothing = 4f;
         [Tooltip("Убирать наклон пути на экранах безопасности, меню и паузы")]
         [SerializeField] private bool levelWhenNotPlaying = true;
-        [Tooltip("Убирать наклон пути, пока игрок пешком, во время провала и после финала")]
+        [Tooltip("Убирать наклон пути, пока игрок пешком, во время провала, с белой вспышки финала и после него")]
         [SerializeField] private bool levelWhenIdle = true;
 
         [Header("Покачивание в катсценах (PlatformTilt)")]
@@ -75,12 +75,14 @@ namespace Vesper.Platform
             if (keyboard != null)
                 keyboard.DriveOutput = false;
             FinaleEvents.FinaleEnded += OnFinaleEnded;
+            FinaleEvents.Flooding += OnFinaleEnded;
             CutsceneEvents.PlatformTilt += OnCue;
         }
 
         private void OnDisable()
         {
             FinaleEvents.FinaleEnded -= OnFinaleEnded;
+            FinaleEvents.Flooding -= OnFinaleEnded;
             CutsceneEvents.PlatformTilt -= OnCue;
             if (keyboard != null)
                 keyboard.DriveOutput = true;
