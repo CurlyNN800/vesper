@@ -22,6 +22,7 @@ namespace Vesper.Debugging
 
         [SerializeField] private Key toggleHintKey = Key.F12;
         [SerializeField] private Key overlayKey = Key.Slash;
+        [SerializeField] private Key peacefulKey = Key.Equals;
         [SerializeField] private bool showHint = true;
         [SerializeField, Min(0.5f)] private float noteSearchRadius = 3f;
 
@@ -65,6 +66,7 @@ namespace Vesper.Debugging
             bindings.Add(new Binding { key = Key.F4, label = "удар по игроку (PlayerHit)", action = () => PlayerHealth.Instance?.DebugHit(25f) });
             bindings.Add(new Binding { key = Key.F8, label = "мутант впереди у путей", action = () => SpawnMutantAhead() });
             bindings.Add(new Binding { key = Key.F9, label = "бессмертие вкл/выкл", action = ToggleGodMode });
+            bindings.Add(new Binding { key = peacefulKey, label = "мирный режим (без монстров) вкл/выкл", action = TogglePeaceful });
             bindings.Add(new Binding { key = Key.F11, label = "прыжок к глухому часу (DarkHour)", action = JumpToDarkHour });
             bindings.Add(new Binding { key = Key.Insert, label = "рычаг: толчок (ITrackDrive.Push)", action = PushLever });
             bindings.Add(new Binding { key = Key.Delete, label = "тормоз вкл/выкл (ITrackDrive.SetBrake)", action = ToggleBrake });
@@ -128,6 +130,12 @@ namespace Vesper.Debugging
                 return;
             health.Invulnerable = !health.Invulnerable;
             Say(health.Invulnerable ? "Бессмертие включено" : "Бессмертие выключено");
+        }
+
+        public void TogglePeaceful()
+        {
+            PeacefulMode.Toggle();
+            Say(PeacefulMode.Label);
         }
 
         public void KillNearestMutant()

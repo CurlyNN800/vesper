@@ -25,6 +25,8 @@ namespace Vesper.Cutscenes
             new Binding { kind = TrackEventKind.BaseView, id = "Flashback_Bunker" },
             new Binding { kind = TrackEventKind.MastView, id = "Flashback_Forest" }
         };
+        [Tooltip("Катсцены, которые сейчас не запускаются по событиям пути (заменятся видео автора)")]
+        [SerializeField] private string[] disabledIds = { "Prologue", "Flashback_Forest", "Flashback_Metro", "Flashback_Bunker", "Finale" };
         [Tooltip("Ставить постановку вокруг игрока, камеру не забирать")]
         [SerializeField] private bool stageAroundPlayer = true;
         [Tooltip("Сколько ждать загрузки сцены с катсценой, с")]
@@ -149,10 +151,12 @@ namespace Vesper.Cutscenes
         private void OnEvent(TrackEvent e)
         {
             var id = IdFor(e.kind);
-            if (playing != null || played.Contains(id))
+            if (IsDisabled(id) || playing != null || played.Contains(id))
                 return;
             StartCoroutine(PlayRoutine(id));
         }
+
+        public bool IsDisabled(string id) => disabledIds != null && System.Array.IndexOf(disabledIds, id) >= 0;
 
         public static PlayableDirector Find(string id)
         {

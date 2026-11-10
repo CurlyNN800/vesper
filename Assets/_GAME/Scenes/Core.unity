@@ -1848,6 +1848,8 @@ MonoBehaviour:
   maxActive: 10
   spawnOn: 0200000003000000
   despawnOnJump: 1
+  lightOn: 0200000003000000
+  lightStrength: 0.45
 --- !u!1 &948970848
 GameObject:
   m_ObjectHideFlags: 0
@@ -1902,6 +1904,12 @@ MonoBehaviour:
     id: Flashback_Bunker
   - kind: 5
     id: Flashback_Forest
+  disabledIds:
+  - Prologue
+  - Flashback_Forest
+  - Flashback_Metro
+  - Flashback_Bunker
+  - Finale
   stageAroundPlayer: 1
   sceneWait: 20
   holdDraisine: 1
@@ -3774,6 +3782,9 @@ GameObject:
   - component: {fileID: 1936402113}
   - component: {fileID: 1936402112}
   - component: {fileID: 1936402111}
+  - component: {fileID: 1936402124}
+  - component: {fileID: 1936402123}
+  - component: {fileID: 1936402122}
   m_Layer: 0
   m_Name: Gameplay
   m_TagString: Untagged
@@ -4053,8 +4064,58 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Vesper.Debugging.DebugHotkeys
   toggleHintKey: 105
   overlayKey: 9
+  peacefulKey: 14
   showHint: 1
   noteSearchRadius: 3
+--- !u!114 &1936402122
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1936402109}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3065c5bf7bfa83d4fba15ce9e9dcf958, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Finale.FinaleFallback
+  delay: 4
+  flood: 6
+  hold: 2
+  floodColor: {r: 1, g: 0.98, b: 0.92, a: 1}
+--- !u!114 &1936402123
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1936402109}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e3416e813505d0e4687d28dd87831129, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Combat.WeaponMount
+  controllerName: Right Controller
+  localPosition: {x: 0, y: 0, z: 0}
+  localEuler: {x: 0, y: 0, z: 0}
+  hitMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+--- !u!114 &1936402124
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1936402109}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aeece35e7f9cae84ba7d79b144f181c6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Level.StartOnFoot
+  maxStartDistance: 5
+  sceneWait: 20
+  fadeIn: 1.2
 --- !u!1 &1996234923
 GameObject:
   m_ObjectHideFlags: 0

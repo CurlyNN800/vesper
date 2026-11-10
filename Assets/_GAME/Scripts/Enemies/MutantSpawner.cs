@@ -17,6 +17,10 @@ namespace Vesper.Enemies
         [Tooltip("Какие события сами спавнят мутантов на своих точках")]
         [SerializeField] private TrackEventKind[] spawnOn = { TrackEventKind.SwampAmbush, TrackEventKind.Ambush };
         [SerializeField] private bool despawnOnJump = true;
+        [Tooltip("Лёгкие монстры: события, где мутанты слабее")]
+        [SerializeField] private TrackEventKind[] lightOn = { TrackEventKind.SwampAmbush, TrackEventKind.Ambush };
+        [Tooltip("Сила лёгкого мутанта: множитель здоровья, урона и скорости")]
+        [SerializeField, Range(0.1f, 1f)] private float lightStrength = 0.45f;
 
         private readonly Stack<Mutant> free = new Stack<Mutant>();
         private readonly List<Mutant> active = new List<Mutant>();
@@ -84,9 +88,10 @@ namespace Vesper.Enemies
         private void OnAmbush(TrackEvent e)
         {
             var spawned = 0;
+            var strength = System.Array.IndexOf(lightOn, e.kind) >= 0 ? lightStrength : 1f;
             foreach (var point in e.spawns)
             {
-                if (Spawn(point.position, point.rotation) != null)
+                if (Spawn(point.position, point.rotation, strength) != null)
                     spawned++;
             }
 
@@ -99,9 +104,11 @@ namespace Vesper.Enemies
                 DespawnAll();
         }
 
-        public Mutant Spawn(Vector3 position, Quaternion rotation)
+        public Mutant Spawn(Vector3 position, Quaternion rotation) => Spawn(position, rotation, 1f);
+
+        public Mutant Spawn(Vector3 position, Quaternion rotation, float strength)
         {
-            if (active.Count >= maxActive)
+            if (PeacefulMode.Enabled || active.Count >= maxActive)
                 return null;
             var mutant = free.Count > 0 ? free.Pop() : null;
             if (mutant == null)
@@ -112,7 +119,7 @@ namespace Vesper.Enemies
             }
 
             active.Add(mutant);
-            mutant.Spawn(position, rotation, layout, progress, Release);
+            mutant.Spawn(position, rotation, layout, progress, Release, strength);
             return mutant;
         }
 

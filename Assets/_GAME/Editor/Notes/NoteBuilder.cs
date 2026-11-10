@@ -18,81 +18,102 @@ namespace Vesper.EditorNotes
         public const string PrefabPath = MutantPrefabBuilder.PrefabFolder + "/Note.prefab";
         public const string RootName = "Notes";
 
+        public const string NoTitle = "[ТЕКСТ]";
+
+        private enum Mount
+        {
+            Flat,
+            Wall
+        }
+
         private struct Entry
         {
             public string id;
             public string scene;
             public string marker;
             public int index;
-            public string title;
             public string body;
+            public Mount mount;
+            public System.Func<Transform, Pose> pose;
+            public float blood;
+            public string[] laps;
         }
+
+        private const float WallGap = 0.004f;
+        private const float StationWallLateral = MetroGraybox.InnerHalfWidth - 0.02f;
+        private const float StationNoteLateral = 1.45f + 0.15f;
 
         private static readonly Entry[] Entries =
         {
             new Entry
             {
-                id = "Note_Forest_Hut", scene = ForestGraybox.SceneName, marker = "Marker_HutNote", index = 0,
-                title = "Листок из путевого журнала",
-                body = "Будка обходчика, 14-й км.\n\n" +
-                       "Дошли вдвоём. Он почти не говорит после «Заречной». Сидит у окна и считает шпалы. Я не мешаю.\n\n" +
-                       "Ночью кто-то ходил вокруг будки. Не зверь: зверь не стоит так долго под окном.\n\n" +
-                       "Утром пойду к вышке на холме. Поймаю частоту — скажу одно слово: «Веспер». Пусть запишут, что мы дошли хоть куда-то.\n\n" +
-                       "Журнал начал заново. Старые листы кто-то вырвал. Почерк на корешках мой.\n\n— С."
+                id = "Note_Forest_HutDoor", scene = ForestGraybox.SceneName, marker = "Marker_HutDoorNote", mount = Mount.Wall,
+                body = "До VESPER по путям на север. Огни увидишь за метро. Там примут. Ночью с рельсов не сходи."
             },
             new Entry
             {
-                id = "Note_Metro_Body", scene = MetroGraybox.SceneName, marker = "Marker_Note", index = 0,
-                title = "Записка у тела",
-                body = "Лёша.\n\n" +
-                       "Мы не смогли тебя нести. Прости. Патронов на один рожок, а в тоннеле их больше, чем мы видели за всю службу.\n\n" +
-                       "Командир остался у гермозатвора. Твой жетон у меня. На нём теперь нет фамилии, только номер. Не знаю, как так вышло. Матери скажу сам, если дойду.\n\n" +
-                       "Идём к лесу, там вышка. Жди.\n\n" +
-                       "— С.\nВторой не смог писать: руки трясутся."
+                id = "Note_Forest_HutInside", scene = ForestGraybox.SceneName, marker = "Marker_HutNote",
+                body = "Три дня прожил на VESPER. Койка, суп, патроны. Огни горят всю ночь, чтобы идущие не заблудились. Впервые за год спал. Иду за вами."
             },
             new Entry
             {
-                id = "Note_Base_Barracks", scene = BaseGraybox.SceneName, marker = "Marker_Note", index = 0,
-                title = "Список личного состава",
-                body = "Пост «Веспер». Личный состав на 03:00.\n\n" +
-                       "Гордеев А. — командир, в строю\n" +
-                       "Савельев С. — в строю\n" +
-                       "Ковалёв А. — в строю\n" +
-                       "████████ — ранен, в строю\n\n" +
-                       "Остальные пятнадцать фамилий вычеркнуты одной линией. Ручка давила так, что порвала бумагу.\n\n" +
-                       "Внизу приписка: «Уходим через метро. Вчетвером»."
+                id = "Note_Forest_House2", scene = ForestGraybox.SceneName, marker = "Marker_House2Note", blood = 0.5f,
+                body = "…ночью. Втроём. Если кто читает — не …те туда. Огни ещё горят, но…"
             },
             new Entry
             {
-                id = "Note_Base_Radio", scene = BaseGraybox.SceneName, marker = "Marker_Note", index = 1,
-                title = "Инструкция к передатчику",
-                body = "Передатчик «Веспер». Резервный канал.\n\n" +
-                       "Аккумуляторов хватит на один сеанс, не больше трёх минут. Включать, только когда больше некого ждать.\n\n" +
-                       "Позывной произнести трижды. Отвечать не будут.\n\n" +
-                       "На корпусе счётчик включений: 46. По журналу передатчик не включали ни разу."
+                id = "Note_Forest_Swamp", scene = ForestGraybox.SceneName, marker = "Marker_SwampNote",
+                body = "Рюкзак утопили. Одного из нас царапнуло, говорит, пустяки. Идём по шпалам, вниз не смотрим."
             },
             new Entry
             {
-                id = "Note_Base_Infirmary", scene = BaseGraybox.SceneName, marker = "Marker_Note", index = 2,
-                title = "Журнал лазарета",
-                body = "02:40. Привели Дёмина. Укус в предплечье. Через час жар.\n\n" +
-                       "03:15. Дёмин меня не узнаёт.\n\n" +
-                       "03:20. Заперла лазарет снаружи. Не открывайте, что бы вы ни услышали.\n\n" +
-                       "03:30. Всем, кто выходил за периметр, надела датчик на запястье. Пищит редко — живи. Пищит часто — времени нет. Снимать бесполезно.\n\n" +
-                       "03:40. Они в коридоре. Свет мигает. Дышат за дверью. В такт со мной."
+                id = "Note_Metro_Order", scene = MetroGraybox.SceneName, marker = "Marker_Note", mount = Mount.Wall, pose = StationWall,
+                body = "Распоряжение. При прорыве уходить через метро к лесу. Огни не гасить: пусть думают, что база жива."
             },
             new Entry
             {
-                id = "Note_Base_Yard", scene = BaseGraybox.SceneName, marker = "Marker_Note", index = 3,
-                title = "Вахтенный журнал КПП",
-                body = "Ветер с леса.\n\n" +
-                       "01:50. У периметра движение, прожектор ничего не показывает.\n" +
-                       "02:05. Пропала связь с постом №3.\n" +
-                       "02:12. Сирена.\n\n" +
-                       "Дальше другой почерк, торопливый:\n" +
-                       "«Ворота не держат. Кто читает — не ищите выживших во дворе. Мы ушли к тоннелю. Нас четверо»."
+                id = "Note_Metro_Third", scene = MetroGraybox.SceneName, marker = "Marker_Body", pose = NearBody,
+                body = "Дошёл до сюда. Они быстрые. Ребята ушли дальше, так и надо. Скажите им, что я не испугался."
+            },
+            new Entry
+            {
+                id = "Note_Metro_Loop", scene = MetroGraybox.SceneName, marker = "Marker_LoopStart", mount = Mount.Wall, pose = LoopWall, blood = 1f,
+                laps = new[] { "Ты здесь уже был.", "Ты здесь уже был. Не останавливайся.", "Не засыпай." }
+            },
+            new Entry
+            {
+                id = "Note_Base_Journal", scene = BaseGraybox.SceneName, marker = "Marker_Note", index = 1,
+                body = "Журнал. 23:40 — периметр прорван. 23:52 — восточный блок не отвечает. 00:10 — ставлю запись на автомат. Кто уцелел — уходите к лесу. Огни оставляю."
             }
         };
+
+        private static Pose StationWall(Transform marker)
+        {
+            var position = marker.position + marker.forward * (StationNoteLateral + StationWallLateral) - marker.right * 13f + Vector3.up * 0.75f;
+            return new Pose(position, Quaternion.LookRotation(-marker.forward));
+        }
+
+        private static Pose NearBody(Transform marker) =>
+            new Pose(marker.position + marker.right * 0.85f + marker.forward * 0.35f, marker.rotation * Quaternion.Euler(0f, 25f, 0f));
+
+        private static Pose LoopWall(Transform marker)
+        {
+            var floor = -GrayboxTrack.BedDepth;
+            var position = marker.position + marker.forward * 12f - marker.right * StationWallLateral + Vector3.up * (floor + 1.5f);
+            return new Pose(position, Quaternion.LookRotation(marker.right));
+        }
+
+        private static IEnumerable<(string id, string body)> Assets(Entry entry)
+        {
+            if (entry.laps == null)
+            {
+                yield return (entry.id, entry.body);
+                yield break;
+            }
+
+            for (var i = 0; i < entry.laps.Length; i++)
+                yield return ($"{entry.id}_{i + 1}", entry.laps[i]);
+        }
 
         [MenuItem("Vesper/Notes/Rebuild Notes", priority = 75)]
         private static void RebuildMenu()
@@ -116,8 +137,9 @@ namespace Vesper.EditorNotes
             GrayboxKit.EnsureFolder(DataFolder);
             var result = new Dictionary<string, NoteData>();
             foreach (var entry in Entries)
+            foreach (var (id, body) in Assets(entry))
             {
-                var path = $"{DataFolder}/{entry.id}.asset";
+                var path = $"{DataFolder}/{id}.asset";
                 var note = AssetDatabase.LoadAssetAtPath<NoteData>(path);
                 if (note == null)
                 {
@@ -125,11 +147,20 @@ namespace Vesper.EditorNotes
                     AssetDatabase.CreateAsset(note, path);
                 }
 
-                note.title = entry.title;
-                note.body = entry.body;
+                note.title = NoTitle;
+                note.body = body;
                 EditorUtility.SetDirty(note);
+                result[id] = note;
+            }
 
-                result[entry.id] = note;
+            foreach (var guid in AssetDatabase.FindAssets("t:NoteData", new[] { DataFolder }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                var name = System.IO.Path.GetFileNameWithoutExtension(path);
+                if (result.ContainsKey(name))
+                    continue;
+                AssetDatabase.DeleteAsset(path);
+                Debug.Log($"[Notes] Удалена старая записка {name}");
             }
 
             return result;
@@ -188,17 +219,73 @@ namespace Vesper.EditorNotes
                 }
 
                 var marker = markers[entry.index];
+                var pose = entry.pose != null ? entry.pose(marker) : new Pose(marker.position, marker.rotation);
                 HidePlaceholders(scene, marker.position);
                 var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab.gameObject, root.transform);
                 instance.name = entry.id;
-                instance.transform.SetPositionAndRotation(marker.position + Vector3.up * 0.012f, Quaternion.Euler(0f, marker.rotation.eulerAngles.y + 8f * (entry.index % 2 == 0 ? 1f : -1f), 0f));
+                if (entry.mount == Mount.Wall)
+                {
+                    var normal = pose.rotation * Vector3.forward;
+                    instance.transform.SetPositionAndRotation(pose.position + normal * WallGap, Quaternion.LookRotation(Vector3.up, normal));
+                }
+                else
+                {
+                    var yaw = pose.rotation.eulerAngles.y + 8f * (placed % 2 == 0 ? 1f : -1f);
+                    instance.transform.SetPositionAndRotation(pose.position + Vector3.up * 0.012f, Quaternion.Euler(0f, yaw, 0f));
+                }
+
                 var note = instance.GetComponent<Note>();
-                note.SetData(data[entry.id]);
+                var first = entry.laps != null ? $"{entry.id}_1" : entry.id;
+                note.SetData(data[first]);
                 PrefabUtility.RecordPrefabInstancePropertyModifications(note);
+                var blood = entry.blood > 0f ? AddBlood(instance.transform, entry.blood) : null;
+                if (entry.laps != null)
+                {
+                    var laps = new NoteData[entry.laps.Length];
+                    for (var i = 0; i < laps.Length; i++)
+                        laps[i] = data[$"{entry.id}_{i + 1}"];
+                    if (blood != null)
+                        blood.SetActive(false);
+                    instance.AddComponent<LoopNote>().Setup(laps, blood, laps.Length);
+                }
+
                 placed++;
             }
 
+            foreach (var spare in Markers(scene, "Marker_Note"))
+                HidePlaceholders(scene, spare.position);
+
             Debug.Log($"[Notes] {scene.name}: расставлено записок {placed}");
+        }
+
+        private static GameObject AddBlood(Transform note, float cover)
+        {
+            var material = MutantPrefabBuilder.Mat("Note_Blood", new Color(0.24f, 0.015f, 0.012f), Color.black);
+            var group = new GameObject("Blood");
+            group.transform.SetParent(note, false);
+            const float width = 0.21f;
+            const float height = 0.297f;
+            var covered = height * Mathf.Clamp01(cover) * (cover >= 1f ? 0.7f : 1f);
+            var edge = -height * 0.5f + covered;
+            Splat(group.transform, "Main", new Vector3(0.003f, 0f, -height * 0.5f + covered * 0.5f), new Vector3(width + 0.004f, 1f, covered), 0f, material);
+            Splat(group.transform, "Drip_0", new Vector3(-0.05f, 0f, edge + 0.012f), new Vector3(0.05f, 1f, 0.035f), 18f, material);
+            Splat(group.transform, "Drip_1", new Vector3(0.06f, 0f, edge + 0.02f), new Vector3(0.03f, 1f, 0.05f), -10f, material);
+            Splat(group.transform, "Drip_2", new Vector3(0.01f, 0f, edge + 0.008f), new Vector3(0.07f, 1f, 0.02f), 4f, material);
+            return group;
+        }
+
+        private static void Splat(Transform parent, string name, Vector3 center, Vector3 size, float yaw, Material material)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(center.x, 0.0053f, center.z);
+            go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            go.transform.localScale = new Vector3(size.x, 0.0006f, size.z);
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
         }
 
         private static void HidePlaceholders(Scene scene, Vector3 position)

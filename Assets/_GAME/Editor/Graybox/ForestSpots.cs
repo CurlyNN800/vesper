@@ -11,13 +11,12 @@ namespace Vesper.Graybox
         public const string BeaconGroup = "DistantBeacon";
 
         private static readonly Vector3 HutNoteLocal = new Vector3(1.1f, 0.9f, -1.1f);
+        private static readonly Vector3 HutDoorNoteLocal = new Vector3(-HutHalfWidth - 0.072f, 1.45f, -1f);
         private static readonly Vector3 HutAmmoLocal = new Vector3(1.6f, 1.12f, 1.2f);
 
         private static readonly Vector2[] SwampSpawns =
         {
-            new Vector2(186f, -15f),
-            new Vector2(199f, 19f),
-            new Vector2(211f, -26f)
+            new Vector2(199f, 19f)
         };
 
         public static void Build(Transform parent, LevelLayout layout)
@@ -71,6 +70,8 @@ namespace Vesper.Graybox
             GrayboxKit.Note(inside, "Note", hut.TransformPoint(HutNoteLocal), rotation.eulerAngles.y + 12f);
 
             var outside = GrayboxKit.Group(hut, "Outside").transform;
+            GrayboxKit.BoxMinMax(outside, "Door_Leaf", new Vector3(-hx - 0.07f, floor, -1.45f), new Vector3(-hx - 0.03f, floor + 2f, -0.55f), GrayMat.Wood);
+            GrayboxKit.Box(outside, "Door_Handle", new Vector3(-hx - 0.1f, floor + 1f, -1.32f), new Vector3(0.04f, 0.04f, 0.12f), GrayMat.Metal, false);
             GrayboxKit.BoxMinMax(outside, "Step", new Vector3(-hx - 0.6f, -0.3f, -0.6f), new Vector3(-hx, 0.08f, 0.6f), GrayMat.Wood);
             GrayboxKit.BoxMinMax(outside, "Bench", new Vector3(-hx - 0.45f, 0f, 0.9f), new Vector3(-hx - 0.1f, 0.45f, 2f), GrayMat.Wood);
             GrayboxKit.BoxMinMax(outside, "Woodpile", new Vector3(hx + 0.05f, -0.1f, -1.6f), new Vector3(hx + 0.6f, 0.9f, 1.2f), GrayMat.TreeTrunk);
@@ -191,6 +192,7 @@ namespace Vesper.Graybox
             HutFrame(layout, out var hutPosition, out var hutRotation);
             var frame = Matrix4x4.TRS(hutPosition, hutRotation, Vector3.one);
             GrayboxKit.Marker(markers, "Marker_HutNote", frame.MultiplyPoint3x4(HutNoteLocal), hutRotation * Quaternion.Euler(0f, 90f, 0f));
+            GrayboxKit.Marker(markers, "Marker_HutDoorNote", frame.MultiplyPoint3x4(HutDoorNoteLocal), Quaternion.LookRotation(hutRotation * Vector3.left));
             GrayboxKit.Marker(markers, "Marker_HutAmmo", frame.MultiplyPoint3x4(HutAmmoLocal), hutRotation * Quaternion.Euler(0f, 90f, 0f));
 
             foreach (var spawn in SwampSpawns)

@@ -60,6 +60,19 @@ namespace Vesper.EditorDebug
                     Debug.Log($"[Batch] Шаг {step}");
                     switch (step.Trim())
                     {
+                        case "forest":
+                        {
+                            var layout = GrayboxKit.LoadLayout();
+                            var forest = GrayboxKit.OpenScene(ForestGraybox.SceneName, false);
+                            ForestGraybox.Build(forest, layout);
+                            DetailLayer.Apply(forest, layout);
+                            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(forest);
+                            Vesper.EditorEvents.TrackEventBuilder.Rebuild();
+                            Vesper.EditorCutscenes.CutsceneBuilder.RebuildAll();
+                            Vesper.EditorNotes.NoteBuilder.RebuildAll();
+                            Vesper.Detail.ExtraDetail.RebuildAll();
+                            break;
+                        }
                         case "events":
                             Vesper.EditorEvents.TrackEventBuilder.Rebuild();
                             break;

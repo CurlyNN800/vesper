@@ -161,6 +161,7 @@ namespace Vesper.EditorDebug
                 var flow = Vesper.UI.GameFlow.Instance;
                 if (flow != null)
                 {
+                    Vesper.Level.StartOnFoot.Skip = true;
                     flow.ConfirmSafety();
                     flow.StartGame();
                 }

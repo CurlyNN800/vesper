@@ -22,6 +22,27 @@ MonoBehaviour:
     anchorRotation: {x: -0, y: -0.7071068, z: -0, w: 0.7071068}
     spawns: []
     manual: 0
+  - id: Ambush_Forest_1
+    kind: 3
+    scene: Forest
+    distance: 0
+    length: 65
+    anchorPosition: {x: -6.5, y: -0.31611675, z: 16}
+    anchorRotation: {x: -0, y: -0.18734114, z: -0, w: 0.9822949}
+    spawns:
+    - position: {x: -6.5, y: -0.31611675, z: 16}
+      rotation: {x: -0, y: -0.18734114, z: -0, w: 0.9822949}
+      distance: 16
+      lateral: -6.5
+    - position: {x: -10, y: -0.70001733, z: 26}
+      rotation: {x: -0, y: -0.20106587, z: -0, w: 0.9795777}
+      distance: 26
+      lateral: -10
+    - position: {x: -6, y: -0.5487302, z: 31}
+      rotation: {x: -0, y: -0.4068386, z: -0, w: 0.9135001}
+      distance: 31
+      lateral: -6
+    manual: 0
   - id: HutStop
     kind: 1
     scene: Forest
@@ -34,25 +55,17 @@ MonoBehaviour:
   - id: SwampAmbush
     kind: 2
     scene: Forest
-    distance: 155.99992
-    length: 74.99988
-    anchorPosition: {x: -9.95731, y: -2.0752876, z: 187.97243}
-    anchorRotation: {x: -0, y: 0.7574836, z: -0, w: 0.6528542}
+    distance: 168.99976
+    length: 50
+    anchorPosition: {x: 25.686295, y: -2.0853672, z: 195.23624}
+    anchorRotation: {x: -0, y: -0.6417365, z: -0, w: 0.7669252}
     spawns:
-    - position: {x: -9.95731, y: -2.0752876, z: 187.97243}
-      rotation: {x: -0, y: 0.7574836, z: -0, w: 0.6528542}
-      distance: 185.99992
-      lateral: -15.000011
     - position: {x: 25.686295, y: -2.0853672, z: 195.23624}
       rotation: {x: -0, y: -0.6417365, z: -0, w: 0.7669252}
       distance: 198.99976
       lateral: 19.000011
-    - position: {x: -16.200785, y: -2.3860884, z: 215.64136}
-      rotation: {x: -0, y: 0.7754957, z: -0, w: 0.63135284}
-      distance: 210.9998
-      lateral: -26.000015
     manual: 0
-  - id: Ambush_Forest_1
+  - id: Ambush_Forest_2
     kind: 3
     scene: Forest
     distance: 270
@@ -74,7 +87,7 @@ MonoBehaviour:
     anchorRotation: {x: -0, y: 0.15643448, z: -0, w: 0.98768836}
     spawns: []
     manual: 0
-  - id: Ambush_Forest_2
+  - id: Ambush_Forest_3
     kind: 3
     scene: Forest
     distance: 490
@@ -86,19 +99,6 @@ MonoBehaviour:
       rotation: {x: -0, y: -0.58778524, z: -0, w: 0.80901706}
       distance: 520
       lateral: 16
-    manual: 0
-  - id: Ambush_Forest_3
-    kind: 3
-    scene: Forest
-    distance: 620.001
-    length: 50
-    anchorPosition: {x: 103.59873, y: -0.17245942, z: 633.05255}
-    anchorRotation: {x: -0, y: 0.73050296, z: -0, w: 0.68290955}
-    spawns:
-    - position: {x: 103.59873, y: -0.17245942, z: 633.05255}
-      rotation: {x: -0, y: 0.73050296, z: -0, w: 0.68290955}
-      distance: 650.001
-      lateral: -28.000027
     manual: 0
   - id: MastView
     kind: 5

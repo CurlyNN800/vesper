@@ -11,6 +11,23 @@ namespace Vesper.Graybox
         public const float HutHalfLength = 2.2f;
         public const float HutHalfWidth = 2f;
 
+        public const float StartS = 40f;
+        public const float StartLateral = -16f;
+        public const float GullyDepth = 2.4f;
+        public const float GullyInnerS = 8f;
+        public const float GullyOuterS = 16f;
+        public const float GullyInnerLateral = 6f;
+        public const float GullyOuterLateral = 12f;
+        public const float PitS = 44f;
+        public const float PitLateral = -19.5f;
+
+        public const float SwampStopS = 200f;
+
+        public const float House2S = 380f;
+        public const float House2Lateral = -9f;
+        public const float House2HalfLength = 3f;
+        public const float House2HalfWidth = 2.5f;
+
         public const float SwampStart = 160f;
         public const float SwampEnd = 236f;
         public const float SwampRamp = 14f;
@@ -170,13 +187,25 @@ namespace Vesper.Graybox
             return SwampDepth * swamp * bank * edge;
         }
 
+        public static float GullyMask(float s, float lateral)
+        {
+            var ds = Mathf.Max(0f, Mathf.Abs(s - StartS) - GullyInnerS) / (GullyOuterS - GullyInnerS);
+            var dl = Mathf.Max(0f, Mathf.Abs(lateral - StartLateral) - GullyInnerLateral) / (GullyOuterLateral - GullyInnerLateral);
+            var d = Mathf.Sqrt(ds * ds + dl * dl);
+            var track = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4.5f, 8f, Mathf.Abs(lateral)));
+            return (1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(d))) * track;
+        }
+
+        public static float GullyDrop(float s, float lateral) => GullyDepth * GullyMask(s, lateral);
+
         public static float WaterY(LevelLayout layout, float s) => layout.Evaluate(layout.forest, s).position.y - GrayboxTrack.BedDepth - WaterDrop;
 
         public static float FlatMask(float s, float lateral)
         {
             var hut = RectDistance(s, lateral, HutS - HutHalfLength - 1f, HutS + HutHalfLength + 1f, HutLateral - HutHalfWidth - 2f, HutLateral + HutHalfWidth + 1.5f);
             var booth = RectDistance(s, lateral, BoothS - BoothHalf - 1f, BoothS + BoothHalf + 1f, BoothLateral - BoothHalf - 1f, BoothLateral + BoothHalf + 1f);
-            return Mathf.SmoothStep(0f, 1f, Mathf.Min(hut, booth) / 6f);
+            var house = RectDistance(s, lateral, House2S - House2HalfLength - 1f, House2S + House2HalfLength + 1f, House2Lateral - House2HalfWidth - 1f, House2Lateral + House2HalfWidth + 2f);
+            return Mathf.SmoothStep(0f, 1f, Mathf.Min(Mathf.Min(hut, booth), house) / 6f);
         }
 
         private static float RectDistance(float s, float lateral, float s0, float s1, float l0, float l1)
@@ -192,13 +221,18 @@ namespace Vesper.Graybox
         public static bool InBooth(float s, float lateral, float margin) =>
             RectDistance(s, lateral, BoothS - BoothHalf, BoothS + BoothHalf, BoothLateral - BoothHalf, BoothLateral + BoothHalf) < margin;
 
+        public static bool InHouse2(float s, float lateral, float margin) =>
+            RectDistance(s, lateral, House2S - House2HalfLength, House2S + House2HalfLength, House2Lateral - House2HalfWidth, House2Lateral + House2HalfWidth + 1f) < margin;
+
+        public static bool InStartArea(float s, float lateral) => s > -6f && s < StartS + 18f && lateral < -2f && lateral > StartLateral - 16f;
+
         public static bool InSwamp(float s, float lateral) => SwampMask(s) > 0.25f && Mathf.Abs(lateral) > 2.5f && Mathf.Abs(lateral) < SwampHalfWidth - 4f;
 
         public static bool InVista(float s, float lateral) => s > VistaStart && lateral < -VistaInner && lateral > -VistaOuter;
 
         public static bool Excluded(LevelLayout layout, float s, float lateral)
         {
-            if (InHut(s, lateral, 1.8f) || InBooth(s, lateral, 1.6f) || InSwamp(s, lateral) || InVista(s, lateral))
+            if (InHut(s, lateral, 1.8f) || InBooth(s, lateral, 1.6f) || InSwamp(s, lateral) || InVista(s, lateral) || InHouse2(s, lateral, 2.5f) || InStartArea(s, lateral))
                 return true;
             if (s < ForkS - 6f)
                 return false;

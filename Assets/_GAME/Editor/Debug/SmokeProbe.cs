@@ -252,6 +252,7 @@ namespace Vesper.EditorDebug
                 c.layout = GrayboxKit.LoadLayout();
                 yield return c.WaitFor(() => c.SceneLoaded(0f), 20f);
                 c.Check(c.SceneLoaded(0f), "Стартовая локация загружена");
+                yield return StartAndPeaceful(c);
 
                 var entered = new List<string>();
                 void OnEnter(TrackEvent e) => entered.Add(e.id);
@@ -579,27 +580,72 @@ namespace Vesper.EditorDebug
                 var seen = "";
                 void OnStart(string id) => seen += id + " ";
                 Cutscenes.CutsceneEvents.Started += OnStart;
-                var cutscenes = Cutscenes.CutscenePlayer.Instance;
-                if (cutscenes != null && cutscenes.WasPlayed("Flashback_Metro"))
+                if (flashback != null)
                 {
                     yield return c.Ride(flashback.distance - 6f, 6f);
                     yield return c.Wait(5f);
-                    c.Check(!seen.Contains("Flashback_Metro"), $"Флешбэк не повторяется после PlaceAt ({seen.Trim()})");
-                    c.mover.SetTargetSpeed(0f);
-                    c.director.JumpTo(flashback);
-                    yield return c.WaitFor(() => c.SceneLoaded(flashback.distance), 20f);
-                    c.mover.SetTargetSpeed(6f);
                 }
-                else
-                    yield return c.Ride(flashback.distance - 6f, 6f);
-                yield return c.WaitFor(() => seen.Contains("Flashback_Metro"), 10f);
-                yield return c.Wait(2f);
-                c.Check(Cutscenes.SubtitleCard.Visible && !string.IsNullOrEmpty(Cutscenes.SubtitleCard.Current), $"Субтитр во флешбэке виден ({Cutscenes.SubtitleCard.Current})");
-                c.Check(seen.Contains("Flashback_Metro") && Cutscenes.MemoryLook.Weight > 0.5f, $"Флешбэк в метро играет ({seen.Trim()}), фильтр воспоминания {Cutscenes.MemoryLook.Weight:0.00}");
-                yield return c.WaitFor(() => !Cutscenes.CutscenePlayer.Instance.Playing, 25f);
-                yield return c.Wait(1f);
-                c.Check(Cutscenes.MemoryLook.Weight < 0.05f, "Флешбэк закончился, фильтр снят");
+
+                var cutscenes = Cutscenes.CutscenePlayer.Instance;
+                c.Check(cutscenes != null && !seen.Contains("Flashback_Metro") && !cutscenes.Playing, $"Флешбэк в метро отключён (запущено: {(seen.Trim().Length > 0 ? seen.Trim() : "ничего")})");
+                c.Check(cutscenes != null && cutscenes.IsDisabled("Prologue") && cutscenes.IsDisabled("Flashback_Forest") && cutscenes.IsDisabled("Flashback_Bunker") && cutscenes.IsDisabled("Finale"),
+                    "Пролог, флешбэки и финальная катсцена не запускаются по событиям");
+                c.Check(Cutscenes.CutscenePlayer.Find("Flashback_Metro") != null, "Катсцены на месте (не удалены)");
+                c.mover.SetTargetSpeed(0f);
                 Cutscenes.CutsceneEvents.Started -= OnStart;
+            }
+
+            private static IEnumerator StartAndPeaceful(SmokeContext c)
+            {
+                var start = StartOnFoot.Instance;
+                var dismount = c.mover.GetComponent<DraisineDismount>();
+                c.Check(start != null, "StartOnFoot в Core");
+                if (start != null && dismount != null)
+                {
+                    yield return c.WaitFor(() => start.Placed, 25f);
+                    yield return c.Wait(0.5f);
+                    var eye = Camera.main.transform.position;
+                    var toDraisine = Vector3.Distance(eye, c.mover.transform.position);
+                    c.Check(start.Placed && dismount.OnFoot, $"Старт пешком: игрок сошёл, до дрезины {toDraisine:0} м");
+                    c.Check(toDraisine > 20f && toDraisine < 80f, $"Дрезина в нескольких десятках метров ({toDraisine:0} м)");
+                    var below = c.mover.transform.position.y - start.StartPoint.y;
+                    c.Check(below > 1f, $"Старт ниже путей (на {below:0.0} м)");
+                    c.Check(LeashFreeZone.Contains(eye), "Старт внутри зоны без поводка");
+                    c.Check(c.mover.GlobalDistance < 5f && c.mover.Speed < 0.5f, $"Дрезина ждёт на путях ({c.mover.GlobalDistance:0.0} м, {c.mover.Speed:0.0} м/с)");
+                    c.Shot("start_on_foot", eye, (c.mover.transform.position - eye).normalized);
+                    var pit = GameObject.Find("PitGrave");
+                    c.Check(pit != null && Vector3.Distance(pit.transform.position, start.StartPoint) < 12f, "Яма-могила у старта");
+                    c.Check(GameObject.Find("Grave") == null, "Старой могилы с крестом нет");
+                    dismount.ForceMount();
+                    yield return c.Wait(0.5f);
+                    c.Check(!dismount.OnFoot, "Посадка на дрезину после старта пешком");
+                }
+
+                var mount = Vesper.Combat.WeaponMount.Instance;
+                yield return c.WaitFor(() => mount != null && mount.Point != null, 3f);
+                c.Check(mount != null && mount.Point != null && mount.Point.parent != null && mount.Point.parent.name == "Right Controller", "Точка крепления оружия на правой руке");
+
+                var spawner = Vesper.Enemies.MutantSpawner.Instance;
+                var was = Vesper.Enemies.PeacefulMode.Enabled;
+                if (spawner != null)
+                {
+                    var probe = spawner.Spawn(c.mover.transform.position + c.mover.transform.forward * 30f, Quaternion.identity);
+                    Vesper.Enemies.PeacefulMode.Enabled = true;
+                    yield return c.Wait(0.3f);
+                    var alive = 0;
+                    foreach (var m in spawner.Active)
+                        if (m != null && m.IsAlive && m.gameObject.activeInHierarchy)
+                            alive++;
+                    var blocked = spawner.Spawn(c.mover.transform.position + c.mover.transform.forward * 30f, Quaternion.identity) == null;
+                    c.Check(probe != null && alive == 0 && blocked, $"Мирный режим: живых {alive}, новый спавн {(blocked ? "запрещён" : "прошёл")}");
+                    c.Check(PlayerPrefs.GetInt("Vesper.Peaceful", 0) == 1, "Мирный режим пишется в PlayerPrefs");
+                    Vesper.Enemies.PeacefulMode.Enabled = false;
+                    var back = spawner.Spawn(c.mover.transform.position + c.mover.transform.forward * 30f, Quaternion.identity);
+                    c.Check(back != null, "Без мирного режима спавн снова работает");
+                    spawner.DespawnAll();
+                }
+
+                Vesper.Enemies.PeacefulMode.Enabled = was;
             }
 
             private static IEnumerator Finale(SmokeContext c)
@@ -620,7 +666,6 @@ namespace Vesper.EditorDebug
                     c.Shot("bunker_infirmary", t.TransformPoint(new Vector3(9.3f, Vesper.Graybox.BaseGraybox.InnerFloor + 1.6f, 29.5f)), t.TransformDirection(new Vector3(1f, -0.3f, 0.3f)));
                 }
 
-                var subtitles = Cutscenes.SubtitleCard.Shown;
                 var transmitter = Vesper.Finale.Transmitter.Current;
                 c.Check(transmitter != null && transmitter.RadioSlot != null, "Передатчик и место под рацию в сцене");
                 if (transmitter == null)
@@ -637,20 +682,20 @@ namespace Vesper.EditorDebug
                 UnityEngine.Object.FindFirstObjectByType<DebugHotkeys>().UseTransmitter();
                 yield return c.Wait(1f);
                 c.Check(started && transmitter.Activated, "Развязка началась");
-                c.Check(Cutscenes.CutscenePlayer.Instance != null && Cutscenes.CutscenePlayer.Instance.PlayingId == "Finale", "Катсцена Finale играет");
+                c.Check(Cutscenes.CutscenePlayer.Instance == null || !Cutscenes.CutscenePlayer.Instance.Playing, "Катсцена Finale не запускается (заглушка до видео)");
+                var fallback = Vesper.Finale.FinaleFallback.Instance;
+                c.Check(fallback != null && fallback.Running, "Заглушка финала: засветка запущена");
                 var motion = UnityEngine.Object.FindFirstObjectByType<Vesper.Platform.PlatformMotion>();
                 c.Check(motion == null || motion.Idle, "Пешком у передатчика: наклон пути убран");
                 var ended = false;
                 Vesper.Finale.FinaleEvents.FinaleEnded += () => ended = true;
-                var blood = false;
+                var flood = 0f;
                 yield return c.WaitFor(() =>
                 {
-                    blood |= GameObject.Find("BloodTitle") != null;
-                    return !Cutscenes.CutscenePlayer.Instance.Playing;
-                }, 50f);
-                c.Check(ended && Cutscenes.TitleCard.Visible && Cutscenes.TitleCard.Text == "vesper", $"Титр «vesper» в конце ({Cutscenes.TitleCard.Text})");
-                c.Check(Cutscenes.SubtitleCard.Shown - subtitles == 4, $"Субтитры в финале: {Cutscenes.SubtitleCard.Shown - subtitles} из 4");
-                c.Check(blood, "Кровавый титр: текстуры и шейдер загружены из Resources/Title");
+                    flood = Mathf.Max(flood, fallback != null ? fallback.Flood : 0f);
+                    return ended;
+                }, 30f);
+                c.Check(ended && flood > 0.99f, $"Свет залил всё ({flood:0.00}), финал завершён");
                 var flow = Vesper.UI.GameFlow.Instance;
                 if (flow == null)
                     yield break;
@@ -729,8 +774,17 @@ namespace Vesper.EditorDebug
                 var haptics = Vesper.Combat.ControllerHaptics.Instance;
                 if (haptics == null)
                     return;
+                var cutscenesOff = Cutscenes.CutscenePlayer.Instance != null && Cutscenes.CutscenePlayer.Instance.IsDisabled("Finale");
                 foreach (Vesper.Combat.ControllerHaptics.Kind kind in Enum.GetValues(typeof(Vesper.Combat.ControllerHaptics.Kind)))
+                {
+                    if (cutscenesOff && (kind == Vesper.Combat.ControllerHaptics.Kind.FinaleShot || kind == Vesper.Combat.ControllerHaptics.Kind.Heartbeat))
+                    {
+                        c.log.Append($"  · Вибрация {kind}: импульсов {haptics.CountOf(kind)} — идёт только из катсцен, они отключены\n");
+                        continue;
+                    }
+
                     c.Check(haptics.CountOf(kind) > 0, $"Вибрация {kind}: импульсов {haptics.CountOf(kind)}");
+                }
             }
 
             private static IEnumerator Dismount(SmokeContext c)

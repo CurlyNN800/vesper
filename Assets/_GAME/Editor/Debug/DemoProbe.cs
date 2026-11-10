@@ -190,6 +190,7 @@ namespace Vesper.EditorDebug
                 PlayerRecenter.Recentered += () => recentered++;
 
                 yield return null;
+                StartOnFoot.Skip = true;
                 flow.ConfirmSafety();
                 flow.ShowChapters();
                 Check(flow.Current == GameFlow.State.Chapters, "Меню: экран выбора главы открывается");
@@ -300,8 +301,8 @@ namespace Vesper.EditorDebug
                 var ended = false;
                 FinaleEvents.FinaleEnded += () => ended = true;
                 Check(transmitter.Activate(), "Передатчик включён");
-                yield return WaitFor(() => player.PlayingId == "Finale", 5f);
-                Check(player.PlayingId == "Finale", "Катсцена Finale запущена");
+                yield return WaitFor(() => FinaleFallback.Instance != null && FinaleFallback.Instance.Running, 5f);
+                Check(FinaleFallback.Instance != null && FinaleFallback.Instance.Running && !player.Playing, "Финал: заглушка засветки запущена (катсцена Finale отключена)");
                 yield return WaitFor(() => ended, 60f);
                 Check(ended, "Финал закончился");
                 yield return WaitFor(() => flow.Current == GameFlow.State.End, 20f);

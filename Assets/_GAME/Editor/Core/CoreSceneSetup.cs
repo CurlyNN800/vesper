@@ -80,6 +80,9 @@ namespace Vesper.EditorSetup
                 gameplay.AddComponent<Vesper.Combat.ControllerHaptics>();
                 gameplay.AddComponent<Vesper.Events.DarkHourDirector>();
                 gameplay.AddComponent<Vesper.UI.DemoMode>();
+                gameplay.AddComponent<StartOnFoot>();
+                gameplay.AddComponent<Vesper.Combat.WeaponMount>();
+                gameplay.AddComponent<Vesper.Finale.FinaleFallback>();
                 var mutants = GrayboxKit.Group(t, "Mutants");
                 var spawner = mutants.AddComponent<Vesper.Enemies.MutantSpawner>();
                 spawner.Setup(Vesper.EditorEnemies.MutantPrefabBuilder.Build(), layout, mover);
@@ -119,6 +122,12 @@ namespace Vesper.EditorSetup
                 flow.gameObject.AddComponent<Vesper.Events.DarkHourDirector>();
             if (flow.GetComponent<Vesper.UI.DemoMode>() == null)
                 flow.gameObject.AddComponent<Vesper.UI.DemoMode>();
+            if (flow.GetComponent<StartOnFoot>() == null)
+                flow.gameObject.AddComponent<StartOnFoot>();
+            if (flow.GetComponent<Vesper.Combat.WeaponMount>() == null)
+                flow.gameObject.AddComponent<Vesper.Combat.WeaponMount>();
+            if (flow.GetComponent<Vesper.Finale.FinaleFallback>() == null)
+                flow.gameObject.AddComponent<Vesper.Finale.FinaleFallback>();
 
             foreach (var simulator in Object.FindObjectsByType<UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation.XRDeviceSimulator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {

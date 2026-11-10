@@ -25,7 +25,7 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Exposure: 1
+    - _Exposure: 0.85
     - _MoonSize: 0.03
     - _StarBrightness: 0.25
     - _StarDensity: 0.05

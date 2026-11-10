@@ -169,6 +169,24 @@ namespace Vesper.Level
             return true;
         }
 
+        public bool PlaceOnFoot(Vector3 point, Vector3 facing)
+        {
+            Resolve();
+            if (seat == null || !seat.IsMounted)
+                return false;
+            facing = Flat(facing);
+            if (facing.sqrMagnitude < 1e-6f)
+                facing = Flat(transform.forward);
+            if (exitPoint == null)
+                exitPoint = new GameObject("DismountExit") { hideFlags = HideFlags.HideAndDontSave }.transform;
+            exitPoint.SetPositionAndRotation(point, Quaternion.LookRotation(facing.normalized, Vector3.up));
+            rider = seat.Rider;
+            seat.Dismount(exitPoint);
+            onFoot = true;
+            hasLast = false;
+            return true;
+        }
+
         public bool TryMount()
         {
             Resolve();

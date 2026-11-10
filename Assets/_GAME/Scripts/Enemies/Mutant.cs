@@ -67,6 +67,9 @@ namespace Vesper.Enemies
         private Vector3 velocity;
         private Vector3 targetVelocity;
         private Action<Mutant> release;
+        private DraisineDismount dismount;
+        private float strength = 1f;
+        private float damageScale = 1f;
 
         public static event Action<DraisineHitInfo> HitDraisine;
         public static event Action<Mutant> Died;
@@ -78,6 +81,8 @@ namespace Vesper.Enemies
         public float Health => health;
         public float MaxHealth => maxHealth;
         public int Hits { get; private set; }
+        public float Strength => strength;
+        public bool HuntingOnFoot => FootTarget() != null;
 
         private void Awake()
         {
@@ -87,16 +92,22 @@ namespace Vesper.Enemies
                 visual = transform;
         }
 
-        public void Spawn(Vector3 position, Quaternion rotation, LevelLayout trackLayout, ITrackProgress draisine, Action<Mutant> onRelease)
+        public void Spawn(Vector3 position, Quaternion rotation, LevelLayout trackLayout, ITrackProgress draisine, Action<Mutant> onRelease) =>
+            Spawn(position, rotation, trackLayout, draisine, onRelease, 1f);
+
+        public void Spawn(Vector3 position, Quaternion rotation, LevelLayout trackLayout, ITrackProgress draisine, Action<Mutant> onRelease, float power)
         {
             layout = trackLayout;
             target = draisine;
             targetTransform = (draisine as Component)?.transform;
+            dismount = targetTransform != null ? targetTransform.GetComponent<DraisineDismount>() : null;
+            strength = Mathf.Clamp(power, 0.05f, 1f);
+            damageScale = strength < 1f ? Mathf.Clamp01(strength + 0.1f) : 1f;
             release = onRelease;
             transform.SetPositionAndRotation(position, Quaternion.Euler(0f, rotation.eulerAngles.y, 0f));
             visual.localRotation = Quaternion.identity;
             visual.localPosition = Vector3.zero;
-            health = maxHealth;
+            health = maxHealth * strength;
             speed = 0f;
             velocity = Vector3.zero;
             trackS = float.NaN;
@@ -153,6 +164,12 @@ namespace Vesper.Enemies
             var dt = Time.deltaTime;
             if (dt <= 0f)
                 return;
+            if (PeacefulMode.Enabled)
+            {
+                Despawn();
+                return;
+            }
+
             stateTime += dt;
             TrackTarget(dt);
             UpdateFlash(dt);
@@ -160,6 +177,13 @@ namespace Vesper.Enemies
             switch (state)
             {
                 case State.Idle:
+                    if (FootTarget() != null)
+                    {
+                        if (stateTime >= idleFor || FootDistance() < aggroDistance * 0.5f)
+                            SetState(State.Chase);
+                        break;
+                    }
+
                     var gap = DistanceToTarget();
                     var waiting = waitAhead && IsAhead() && gap > aggroDistance;
                     if (waiting && stateTime > maxWait)
@@ -171,7 +195,10 @@ namespace Vesper.Enemies
                     break;
                 case State.Chase:
                 case State.Attack:
-                    Move(dt);
+                    if (FootTarget() != null)
+                        MoveOnFoot(dt);
+                    else
+                        Move(dt);
                     break;
                 case State.Dead:
                     var fall = Mathf.Clamp01(stateTime / 0.45f);
@@ -290,8 +317,79 @@ namespace Vesper.Enemies
                         mutant = this,
                         position = transform.position,
                         direction = (targetTransform.position - transform.position).normalized,
-                        damage = attackDamage,
+                        damage = attackDamage * damageScale,
                         side = side
+                    });
+                }
+            }
+            else
+            {
+                visual.localRotation = Quaternion.Euler(12f * Mathf.Clamp01(speed / runSpeed), 0f, 0f);
+            }
+        }
+
+        private Transform FootTarget()
+        {
+            if (dismount == null || !dismount.OnFoot)
+                return null;
+            var camera = Camera.main;
+            return camera != null ? camera.transform : null;
+        }
+
+        private float FootDistance()
+        {
+            var foot = FootTarget();
+            if (foot == null)
+                return float.MaxValue;
+            var delta = foot.position - transform.position;
+            delta.y = 0f;
+            return Mathf.Max(0f, delta.magnitude - 0.3f);
+        }
+
+        private void MoveOnFoot(float dt)
+        {
+            var foot = FootTarget();
+            var to = foot.position - transform.position;
+            to.y = 0f;
+            var distance = Mathf.Max(0f, to.magnitude - 0.3f);
+            if (distance > giveUpDistance)
+            {
+                Despawn();
+                return;
+            }
+
+            if (state == State.Chase && distance <= attackRange)
+                SetState(State.Attack);
+            else if (state == State.Attack && distance > attackRange * 2.5f)
+                SetState(State.Chase);
+
+            var wanted = state == State.Attack ? 0f : runSpeed * Mathf.Lerp(0.6f, 1f, strength);
+            speed = Mathf.MoveTowards(speed, wanted, acceleration * dt);
+            var dir = to.sqrMagnitude > 1e-4f ? to.normalized : transform.forward;
+            if (state != State.Attack && distance > 2.5f)
+                dir = Avoid(dir);
+            var step = Mathf.Min(speed * dt, Mathf.Max(0f, distance - attackRange * 0.6f));
+            velocity = dir * (step / dt);
+            transform.position += dir * step;
+            if (to.sqrMagnitude > 1e-4f)
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(to.normalized, Vector3.up), turnSpeed * dt);
+            Snap();
+
+            if (state == State.Attack)
+            {
+                var lunge = Mathf.Clamp01(1f - (nextAttack - Time.time) / attackInterval);
+                visual.localRotation = Quaternion.Euler(Mathf.Sin(lunge * Mathf.PI) * 25f, 0f, 0f);
+                if (Time.time >= nextAttack && distance <= attackRange)
+                {
+                    nextAttack = Time.time + attackInterval;
+                    Hits++;
+                    HitDraisine?.Invoke(new DraisineHitInfo
+                    {
+                        mutant = this,
+                        position = transform.position,
+                        direction = to.normalized,
+                        damage = attackDamage * damageScale,
+                        side = Mathf.Sign(Vector3.Dot(foot.right, transform.position - foot.position))
                     });
                 }
             }

@@ -16,8 +16,6 @@ namespace Vesper.Graybox
         private const float BigTreeDistance = 26f;
         private const float BigTreeLateral = 20f;
         private const float BigTreeRadius = 0.7f;
-        private const float GraveDistance = 38f;
-        private const float GraveLateral = 23f;
 
         private static readonly float[] LateralFractions =
         {
@@ -53,6 +51,7 @@ namespace Vesper.Graybox
 
             GrayboxKit.Progress(Title, "Hut, swamp, fork, vista", 0.9f);
             ForestSpots.Build(t, layout);
+            ForestStops.Build(t, layout);
 
             BuildMarkers(t, layout);
 
@@ -82,7 +81,8 @@ namespace Vesper.Graybox
             mask *= ForestFeatures.FlatMask(s, lateral);
             var noise = (Mathf.PerlinNoise(point.x * 0.025f + 113f, point.z * 0.025f + 71f) - 0.5f) * 4f;
             noise *= 1f - 0.75f * ForestFeatures.SwampMask(s);
-            var y = baseY + noise * mask;
+            noise *= 1f - 0.85f * ForestFeatures.GullyMask(s, lateral);
+            var y = baseY + noise * mask - ForestFeatures.GullyDrop(s, lateral);
             var branch = ForestFeatures.BranchDistance(layout, point, out var branchY);
             if (branch < 16f)
                 y = Mathf.Lerp(branchY, y, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3.5f, 16f, branch)));
@@ -271,13 +271,6 @@ namespace Vesper.Graybox
                 Quaternion.Euler(70f, 30f, 0f));
             GrayboxKit.Cylinder(group, "BigTree_Root_B", treeBase + new Vector3(-0.5f, 0.15f, -0.5f), 0.22f, 1.2f, GrayMat.TreeTrunk, true,
                 Quaternion.Euler(-70f, -40f, 0f));
-
-            var gravePose = layout.Evaluate(segment, GraveDistance);
-            var grave = GroundPoint(layout, GraveDistance, GraveLateral);
-            var graveFrame = GrayboxKit.Frame(group, "Grave", grave, gravePose.FlatRotation * Quaternion.Euler(0f, 90f, 0f)).transform;
-            GrayboxKit.Box(graveFrame, "Mound", new Vector3(0f, 0.15f, 0f), new Vector3(0.9f, 0.4f, 2f), GrayMat.Ground);
-            GrayboxKit.Box(graveFrame, "Cross_Post", new Vector3(0f, 0.6f, 1.1f), new Vector3(0.08f, 1.3f, 0.08f), GrayMat.Wood);
-            GrayboxKit.Box(graveFrame, "Cross_Bar", new Vector3(0f, 0.95f, 1.1f), new Vector3(0.6f, 0.08f, 0.08f), GrayMat.Wood);
         }
 
         private static void BuildStartBuffer(Transform parent, LevelLayout layout)
@@ -332,19 +325,16 @@ namespace Vesper.Graybox
             GrayboxKit.Marker(markers, "Marker_DraisineStart", start.position, start.FlatRotation);
             GrayboxKit.Marker(markers, "Marker_WakeUp", start.position + start.Rotation * GrayboxDraisine.RigAnchorLocal, start.FlatRotation);
 
-            var gravePose = layout.Evaluate(segment, GraveDistance);
-            GrayboxKit.Marker(markers, "Marker_Grave", GroundPoint(layout, GraveDistance, GraveLateral - 1.3f), Quaternion.LookRotation(gravePose.Right));
-
             OnTrack(markers, layout, "Marker_BridgeStart", layout.ForestBridgeStart);
             OnTrack(markers, layout, "Marker_BridgeEnd", layout.ForestBridgeEnd);
             OnTrack(markers, layout, "Marker_TunnelEntrance", segment.length - 5f);
             ForestSpots.BuildMarkers(markers, layout);
+            ForestStops.BuildMarkers(markers, layout);
 
             var spawns = new List<Vector2>
             {
                 new Vector2(layout.forestMutantSpawn1, -22f),
                 new Vector2(layout.forestMutantSpawn2, 16f),
-                new Vector2(layout.forestMutantSpawn3, -28f),
                 new Vector2(layout.forestMutantSpawn4, 14f)
             };
             foreach (var spawn in spawns)

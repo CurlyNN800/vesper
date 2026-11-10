@@ -10,6 +10,7 @@ using UnityEngine.XR.Interaction.Toolkit.UI;
 using Vesper.Combat;
 using Vesper.Cutscenes;
 using Vesper.Desktop;
+using Vesper.Enemies;
 using Vesper.Finale;
 using Vesper.Level;
 using Vesper.Platform;
@@ -58,6 +59,7 @@ namespace Vesper.UI
         private Coroutine ending;
         private Text intensityLabel;
         private Text hapticsLabel;
+        private Text peacefulLabel;
         private readonly List<Text> qualityLabels = new List<Text>();
         private Font font;
         private State state = State.Playing;
@@ -86,13 +88,17 @@ namespace Vesper.UI
             menuButton.Enable();
             FinaleEvents.FinaleEnded += OnFinaleEnded;
             PlayerRecenter.Recentered += OnRecentered;
+            PeacefulMode.Changed += OnPeacefulChanged;
         }
+
+        private void OnPeacefulChanged(bool value) => RefreshIntensity();
 
         private void OnDisable()
         {
             menuButton.Disable();
             FinaleEvents.FinaleEnded -= OnFinaleEnded;
             PlayerRecenter.Recentered -= OnRecentered;
+            PeacefulMode.Changed -= OnPeacefulChanged;
         }
 
         private void OnRecentered()
@@ -285,6 +291,8 @@ namespace Vesper.UI
                 intensityLabel.text = $"Интенсивность платформы: {PlatformSettings.Intensity * 100f:0}%";
             if (hapticsLabel != null)
                 hapticsLabel.text = HapticsSettings.Label;
+            if (peacefulLabel != null)
+                peacefulLabel.text = PeacefulMode.Label;
             foreach (var label in qualityLabels)
                 label.text = GraphicsQuality.Label;
         }
@@ -317,13 +325,18 @@ namespace Vesper.UI
             intensityLabel = Label(safetyPage.transform, "", new Vector2(0f, 55f), 30, FontStyle.Normal, new Color(0.85f, 0.85f, 0.8f));
             Button(safetyPage.transform, "−", new Vector2(-365f, 55f), new Vector2(110f, 66f), () => ChangeIntensity(-PlatformSettings.Step));
             Button(safetyPage.transform, "+", new Vector2(365f, 55f), new Vector2(110f, 66f), () => ChangeIntensity(PlatformSettings.Step));
-            hapticsLabel = Button(safetyPage.transform, HapticsSettings.Label, new Vector2(0f, -35f), new Vector2(560f, 70f), () =>
+            hapticsLabel = Button(safetyPage.transform, HapticsSettings.Label, new Vector2(0f, -20f), new Vector2(560f, 62f), () =>
             {
                 HapticsSettings.Next();
                 RefreshIntensity();
             });
-            QualityButton(safetyPage.transform, new Vector2(0f, -125f));
-            Button(safetyPage.transform, "Я пристёгнут, платформа включена", new Vector2(0f, -245f), new Vector2(640f, 80f), ConfirmSafety);
+            QualityButton(safetyPage.transform, new Vector2(0f, -92f));
+            peacefulLabel = Button(safetyPage.transform, PeacefulMode.Label, new Vector2(0f, -164f), new Vector2(560f, 62f), () =>
+            {
+                PeacefulMode.Toggle();
+                RefreshIntensity();
+            });
+            Button(safetyPage.transform, "Я пристёгнут, платформа включена", new Vector2(0f, -258f), new Vector2(640f, 76f), ConfirmSafety);
 
             menuPage = Page(go.transform, "Menu");
             Label(menuPage.transform, "VESPER", new Vector2(0f, 200f), 96, FontStyle.Bold, new Color(0.6f, 0.05f, 0.05f));
