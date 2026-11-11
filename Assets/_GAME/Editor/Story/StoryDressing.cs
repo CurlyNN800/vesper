@@ -26,7 +26,39 @@ namespace Vesper.EditorStory
         private static readonly Color Brown = new Color(0.72f, 0.58f, 0.44f);
         private static readonly Color Brass = new Color(1f, 0.82f, 0.4f);
 
+        private const float RouteReach = 3.6f;
+
+        private static Transform solids;
+        private static List<Vector3> route;
+
         public static int Corpses { get; private set; }
+        public static int Solids { get; private set; }
+
+        private static bool OnRoute(Vector3 point)
+        {
+            if (route == null)
+                return false;
+            var p = new Vector2(point.x, point.z);
+            for (var i = 0; i + 1 < route.Count; i++)
+            {
+                var a = new Vector2(route[i].x, route[i].z);
+                var b = new Vector2(route[i + 1].x, route[i + 1].z);
+                var ab = b - a;
+                var t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+                if ((a + ab * t - p).sqrMagnitude <= RouteReach * RouteReach)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static void Solid(string name, Vector3 center, Quaternion rotation, Vector3 size)
+        {
+            if (solids == null || !OnRoute(center))
+                return;
+            DetailKit.Collider(solids, name, center, rotation, size);
+            Solids++;
+        }
 
         [MenuItem("Vesper/Story/Rebuild Story Dressing", priority = 86)]
         private static void Menu()
@@ -40,7 +72,11 @@ namespace Vesper.EditorStory
         {
             var layout = GrayboxKit.LoadLayout();
             WithScene(MetroGraybox.SceneName, (scene, root) => BuildMetro(scene, root, layout));
-            WithScene(BaseGraybox.SceneName, (scene, root) => BuildBase(scene, root, layout));
+            WithScene(BaseGraybox.SceneName, (scene, root) =>
+            {
+                BuildBase(scene, root, layout);
+                BaseGraybox.BakeNavMesh(scene);
+            });
             AssetDatabase.SaveAssets();
         }
 
@@ -156,6 +192,19 @@ namespace Vesper.EditorStory
                 m.Blob(DetailMat.Chalk, L(arm[2].x, arm[2].y, arm[2].z), q, new Vector3(0.045f, 0.03f, 0.06f), seed + 5, 0.1f, 3, 6, false);
             m.Tint = Color.white;
             Corpses++;
+            switch (pose)
+            {
+                case 2:
+                    Solid("Corpse", L(0.18f, 0.2f, 0.02f), q, new Vector3(0.62f, 0.4f, 1.7f));
+                    break;
+                case 3:
+                    Solid("Corpse", L(0f, 0.45f, -0.03f), q, new Vector3(0.5f, 0.9f, 0.32f));
+                    Solid("Corpse_Legs", L(0f, 0.12f, 0.52f), q, new Vector3(0.5f, 0.24f, 0.9f));
+                    break;
+                default:
+                    Solid("Corpse", L(0f, 0.12f, -0.1f), q, new Vector3(0.5f, 0.24f, 1.9f));
+                    break;
+            }
         }
 
         private static void Rifle(DetailMesh m, Vector3 position, Quaternion q)
@@ -193,6 +242,7 @@ namespace Vesper.EditorStory
             }
 
             m.Tint = Color.white;
+            Solid("Sandbag", position + Vector3.up * 0.1f, q, new Vector3(0.6f, torn ? 0.18f : 0.28f, 0.44f));
         }
 
         private static void Plank(DetailMesh m, Vector3 center, Quaternion q, float length, bool snapped = false)
@@ -216,6 +266,7 @@ namespace Vesper.EditorStory
             m.Box(DetailMat.Rust, center, q * Quaternion.Euler(52f, 0f, 0f), new Vector3(0.1f, 0.1f, size));
             m.Box(DetailMat.Rust, center, q * Quaternion.Euler(-48f, 62f, 0f), new Vector3(0.1f, 0.1f, size));
             m.Box(DetailMat.Rust, center + Vector3.up * 0.05f, q * Quaternion.Euler(4f, 122f, 0f), new Vector3(0.1f, 0.1f, size));
+            Solid("Hedgehog", center, q, Vector3.one * size * 0.6f);
         }
 
         private static void Table(DetailMesh m, Vector3 foot, Quaternion q, Vector3 size, DetailMat mat = DetailMat.Wood)
@@ -227,6 +278,7 @@ namespace Vesper.EditorStory
             foreach (var sx in new[] { -1f, 1f })
             foreach (var sz in new[] { -1f, 1f })
                 m.Box(mat == DetailMat.Wood ? DetailMat.DeadWood : mat, foot + q * new Vector3(sx * hx, (size.y - 0.04f) * 0.5f, sz * hz), q, new Vector3(0.05f, size.y - 0.04f, 0.05f));
+            Solid("Table", foot + q * new Vector3(0f, size.y * 0.5f, 0f), q, size);
         }
 
         private static void Stool(DetailMesh m, Vector3 foot, Quaternion q)
@@ -353,6 +405,7 @@ namespace Vesper.EditorStory
             m.Tint = new Color(0.55f, 0.5f, 0.5f);
             m.Disc(DetailMat.Blood, ground + q * new Vector3(0.1f, 0.022f, 0.2f), 0.95f, 0.7f, seed * 23f, seed, 12);
             m.Tint = Color.white;
+            Solid("DeadMutant", ground + q * new Vector3(0f, 0.28f, -0.1f), q, new Vector3(0.8f, 0.56f, 2.3f));
         }
 
         private static int HideBodies(Scene scene, string rootName, string parentName)
@@ -388,6 +441,8 @@ namespace Vesper.EditorStory
         private static void BuildMetro(Scene scene, Transform root, LevelLayout layout)
         {
             Corpses = 0;
+            solids = null;
+            route = null;
             var pose = layout.Evaluate(layout.metro, layout.metroStationStart);
             var rotation = pose.FlatRotation;
             var top = MetroGraybox.PlatformTop;
@@ -428,13 +483,12 @@ namespace Vesper.EditorStory
             Sandbag(m, S(5.3f, top, mid - 2.3f), R(15f), 71, true);
             Plank(m, S(6.3f, top + 0.02f, mid - 1.9f), R(70f), 1.8f, true);
 
-            DeadMutant(root, m, "DeadMutant_0", S(9f, top, 42f), R(35f), 91);
-            DeadMutant(root, m, "DeadMutant_1", S(5.6f, top, mid + 3.6f), R(205f), 92);
+            DeadMutant(root, m, "DeadMutant_0", S(5.6f, top, mid + 3.6f), R(205f), 92);
 
             var props = DetailKit.Emit(root, "Station_Fight", m, false);
             GrayboxKit.MarkStatic(props);
             Debug.Log($"[Story] Metro: труп третьего у края платформы ({MetroGraybox.BodyX:0.0} м от оси пути, {layout.metroStationStart + mid:0} м метро), " +
-                      $"рюкзак, оружие, гильзы, 2 убитых мутанта; серых заглушек тел скрыто {hidden}.");
+                      $"рюкзак, оружие, гильзы, 1 убитый мутант; серых заглушек тел скрыто {hidden}.");
         }
 
         private class Glow
@@ -480,6 +534,14 @@ namespace Vesper.EditorStory
             var outside = new DetailMesh(origin);
 
             var hidden = HideBodies(scene, BaseGraybox.RootName, "Props");
+            Solids = 0;
+            solids = GrayboxKit.Group(root, "Colliders").transform;
+            route = BaseGraybox.PathPoints(layout);
+            route.Add(P(BaseGraybox.DoorX, yard, 8f));
+            route.Add(P(BaseGraybox.DoorX, yard, BaseGraybox.RampStart));
+            route.Add(P(BaseGraybox.DoorX, inner, BaseGraybox.BunkerZ0));
+            route.Add(P(BaseGraybox.DoorX, inner, BaseGraybox.RadioDoorZ));
+            route.Add(P(14.2f, inner, BaseGraybox.RadioDoorZ));
 
             Corpse(m, P(6.4f, inner, 28.4f), R(10f), 1, 701, DetailMat.Fabric, Grey);
             Corpse(m, P(4.78f, inner, 26.75f), R(90f), 3, 702, DetailMat.Fabric, Olive, 0.8f);
@@ -559,6 +621,7 @@ namespace Vesper.EditorStory
                 outside.Box(DetailMat.DeadWood, P(x, yard + 0.75f, gate), R(0f) * Quaternion.Euler(lean * 0.3f, 0f, lean), new Vector3(0.12f, 1.5f, 0.12f));
             }
 
+            Solid("Barricade", P(-1.8f, yard + 0.75f, gate), R(0f), new Vector3(2.1f, 1.5f, 0.3f));
             Plank(outside, P(-1.8f, yard + 1.05f, gate - 0.07f), R(90f) * Quaternion.Euler(0f, 0f, 90f), 1.9f);
             Plank(outside, P(-1.9f, yard + 0.55f, gate - 0.07f), R(84f) * Quaternion.Euler(6f, 0f, 90f), 1.8f, true);
             Plank(outside, P(0.6f, yard + 0.03f, gate + 0.7f), R(38f), 2.1f, true);
@@ -689,6 +752,10 @@ namespace Vesper.EditorStory
 
             GrayboxKit.MarkStatic(DetailKit.Emit(root, "Bunker_Wreck", m, false));
             GrayboxKit.MarkStatic(DetailKit.Emit(root, "Yard_Wreck", outside, false));
+            GrayboxKit.MarkStatic(solids.gameObject);
+            solids = null;
+            route = null;
+            Debug.Log($"[Story] Base: коллайдеров тел и завалов на пути от буфера до передатчика {Solids} (не дальше {RouteReach:0.0} м от маршрута), остальные тела и завалы без коллайдеров.");
             Debug.Log($"[Story] Base: трупов {Corpses}, убитых мутантов 4, тёплых огней {glow.halos.Count} (гирлянда периметра, мачта, козырёк, {lanterns} фонарей тропы, маяк), " +
                       $"настоящих источников света {glow.lights.Count}, разбитых ламп {glow.broken.Count}, серых заглушек тел скрыто {hidden}.");
         }

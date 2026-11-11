@@ -75,6 +75,12 @@ namespace Vesper.EditorDebug
                             Vesper.Detail.ExtraDetail.RebuildAll();
                             break;
                         }
+                        case "metrodetail":
+                            DetailLayer.Apply(GrayboxKit.OpenScene(MetroGraybox.SceneName, false), GrayboxKit.LoadLayout());
+                            break;
+                        case "basedetail":
+                            DetailLayer.Apply(GrayboxKit.OpenScene(BaseGraybox.SceneName, false), GrayboxKit.LoadLayout());
+                            break;
                         case "events":
                             Vesper.EditorEvents.TrackEventBuilder.Rebuild();
                             break;

@@ -37,7 +37,11 @@ namespace Vesper.Notes
         private void OnDisable()
         {
             if (loop != null)
+            {
                 loop.LoopIteration -= OnIteration;
+                loop.LoopEntered -= OnEntered;
+            }
+
             loop = null;
         }
 
@@ -53,8 +57,11 @@ namespace Vesper.Notes
                 return;
             loop = LoopController.Instance;
             loop.LoopIteration += OnIteration;
+            loop.LoopEntered += OnEntered;
             OnIteration(loop.Iteration);
         }
+
+        private void OnEntered() => Apply(1);
 
         private void OnIteration(int iteration) => Apply(iteration + 1);
 

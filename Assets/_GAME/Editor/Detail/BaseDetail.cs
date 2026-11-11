@@ -26,6 +26,20 @@ namespace Vesper.Detail
             public Transform colliders;
             public Keepout keepout;
             public System.Random random;
+            public readonly List<KeyValuePair<string, DetailMesh>> glows = new List<KeyValuePair<string, DetailMesh>>();
+
+            public DetailMesh Glow(string name)
+            {
+                foreach (var pair in glows)
+                {
+                    if (pair.Key == name)
+                        return pair.Value;
+                }
+
+                var mesh = new DetailMesh(origin);
+                glows.Add(new KeyValuePair<string, DetailMesh>(name, mesh));
+                return mesh;
+            }
 
             public Vector3 P(float x, float y, float z) => origin + rotation * new Vector3(x, floor + y, z);
             public Vector3 A(float x, float y, float z) => origin + rotation * new Vector3(x, y, z);
@@ -77,6 +91,10 @@ namespace Vesper.Detail
             var yard = DetailKit.Emit(root.transform, "Yard", c.outside, true);
             if (!c.thin.IsEmpty)
                 GrayboxKit.MarkStatic(DetailKit.Emit(root.transform, "Yard_Thin", c.thin, false));
+            var glows = GrayboxKit.Group(root.transform, Vesper.Finale.BaseLights.GlowGroup).transform;
+            foreach (var pair in c.glows)
+                DetailKit.Emit(glows, pair.Key, pair.Value, false);
+            Debug.Log($"[Detail] Base: светящихся шкал и приборов отдельными объектами {c.glows.Count}.");
             GrayboxKit.MarkStatic(props);
             GrayboxKit.MarkStatic(yard);
             GrayboxKit.MarkStatic(c.colliders.gameObject);
@@ -206,12 +224,12 @@ namespace Vesper.Detail
             c.mesh.Box(DetailMat.Metal, center + rotation * new Vector3(0.22f, 0f, -0.28f), rotation, new Vector3(0.03f, 0.18f, 0.03f));
         }
 
-        private static void RadioBox(Context c, Vector3 baseCenter, Quaternion rotation, Vector3 size)
+        private static void RadioBox(Context c, Vector3 baseCenter, Quaternion rotation, Vector3 size, string glow)
         {
             var center = baseCenter + rotation * new Vector3(0f, size.y * 0.5f, 0f);
             c.mesh.Box(DetailMat.Equipment, center, rotation, size);
             var front = rotation * new Vector3(0f, 0f, -size.z * 0.5f - 0.004f);
-            c.mesh.Box(DetailMat.DialGlow, center + front + rotation * new Vector3(-size.x * 0.2f, size.y * 0.15f, 0f), rotation, new Vector3(size.x * 0.35f, size.y * 0.15f, 0.006f));
+            c.Glow(glow).Box(DetailMat.DialGlow, center + front + rotation * new Vector3(-size.x * 0.2f, size.y * 0.15f, 0f), rotation, new Vector3(size.x * 0.35f, size.y * 0.15f, 0.006f));
             for (var i = 0; i < 3; i++)
             {
                 var k = center + front + rotation * new Vector3(size.x * (0.05f + i * 0.12f), -size.y * 0.2f, -0.01f);
@@ -250,7 +268,7 @@ namespace Vesper.Detail
             {
                 var p = c.P(face - 0.01f, 0.85f + row * 0.35f, RadioDoorZ - 0.7f + col * 0.35f);
                 if ((row + col) % 2 == 0)
-                    c.mesh.Box(DetailMat.DialGlow, p, panel, new Vector3(0.22f, 0.12f, 0.006f));
+                    c.Glow("Transmitter_Dials").Box(DetailMat.DialGlow, p, panel, new Vector3(0.22f, 0.12f, 0.006f));
                 else
                     c.mesh.Cylinder(DetailMat.Metal, p, p + c.rotation * Vector3.left * 0.04f, 0.035f, 0.03f, 8);
             }
@@ -259,8 +277,8 @@ namespace Vesper.Detail
             c.mesh.Box(DetailMat.Paper, c.P(face - 0.2f, 1.95f, RadioDoorZ + 0.55f), panel, new Vector3(0.3f, 0.4f, 0.004f));
             c.mesh.Cylinder(DetailMat.Cable, c.P(wallX - 0.5f, 2f, RadioDoorZ + 0.7f), c.P(wallX - 0.2f, Ceiling - InnerFloor, RadioDoorZ + 0.9f), 0.03f, 0.03f, 4, false);
 
-            RadioBox(c, c.P(12f, 0.75f, 20.85f), c.R(180f), new Vector3(0.36f, 0.28f, 0.34f));
-            RadioBox(c, c.P(12.75f, 0.75f, 20.85f), c.R(180f), new Vector3(0.3f, 0.22f, 0.3f));
+            RadioBox(c, c.P(12f, 0.75f, 20.85f), c.R(180f), new Vector3(0.36f, 0.28f, 0.34f), "TableRadio_Dials");
+            RadioBox(c, c.P(12.75f, 0.75f, 20.85f), c.R(180f), new Vector3(0.3f, 0.22f, 0.3f), "TableRadio_Dials");
             Stool(c, 12.3f, 21.8f);
 
             foreach (var z in new[] { 21.2f, 25.8f })
@@ -270,7 +288,7 @@ namespace Vesper.Detail
                 while (y < 1.8f)
                 {
                     var h = 0.28f + DetailMesh.Hash(7, level, Mathf.RoundToInt(z)) * 0.2f;
-                    RadioBox(c, c.P(wallX - 0.33f, y, z), c.R(90f), new Vector3(0.9f, h, 0.58f));
+                    RadioBox(c, c.P(wallX - 0.33f, y, z), c.R(90f), new Vector3(0.9f, h, 0.58f), z < RadioDoorZ ? "Rack_Dials_0" : "Rack_Dials_1");
                     y += h + 0.04f;
                     level++;
                 }
@@ -479,7 +497,7 @@ namespace Vesper.Detail
             {
                 var dial = center + r * new Vector3(x, y, -0.44f);
                 c.mesh.Cylinder(DetailMat.DarkPaint, dial, dial + r * new Vector3(0f, 0f, -0.02f), 0.11f, 0.11f, 14);
-                c.mesh.Cylinder(DetailMat.DialGlow, dial + r * new Vector3(0f, 0f, -0.02f), dial + r * new Vector3(0f, 0f, -0.024f), 0.085f, 0.085f, 14);
+                c.Glow("Transmitter_Dials").Cylinder(DetailMat.DialGlow, dial + r * new Vector3(0f, 0f, -0.02f), dial + r * new Vector3(0f, 0f, -0.024f), 0.085f, 0.085f, 14);
             }
 
             var knob = center + r * new Vector3(0f, 0.75f, -0.44f);
@@ -552,7 +570,7 @@ namespace Vesper.Detail
 
             Table(c, 13.2f, 31.35f, new Vector2(0.6f, 0.5f), 0f);
             for (var i = 0; i < 4; i++)
-                c.mesh.Cylinder(i % 2 == 0 ? DetailMat.Paper : DetailMat.DialGlow, c.P(13.05f + i * 0.08f, 0.785f, 31.3f), c.P(13.05f + i * 0.08f, 0.87f, 31.3f), 0.02f, 0.02f, 6);
+                (i % 2 == 0 ? c.mesh : c.Glow("Infirmary_Vials")).Cylinder(i % 2 == 0 ? DetailMat.Paper : DetailMat.DialGlow, c.P(13.05f + i * 0.08f, 0.785f, 31.3f), c.P(13.05f + i * 0.08f, 0.87f, 31.3f), 0.02f, 0.02f, 6);
             c.mesh.Box(DetailMat.Metal, c.P(13.3f, 0.79f, 31.5f), c.R(10f), new Vector3(0.3f, 0.015f, 0.2f));
 
             var sink = c.P(11.2f, 0f, BunkerZ1 - Wall - 0.25f);
@@ -591,7 +609,7 @@ namespace Vesper.Detail
                 c.mesh.Cylinder(DetailMat.Metal, c.P(x, 0.785f, z), c.P(x, 0.88f, z), 0.04f, 0.035f, 8);
             var lamp = c.P(7f, 0.785f, 23.5f);
             c.mesh.Cylinder(DetailMat.Rust, lamp, lamp + Vector3.up * 0.08f, 0.06f, 0.055f, 8);
-            c.mesh.Cylinder(DetailMat.LampGlow, lamp + Vector3.up * 0.08f, lamp + Vector3.up * 0.2f, 0.04f, 0.05f, 8);
+            c.Glow("Barracks_DeskLamp").Cylinder(DetailMat.LampGlow, lamp + Vector3.up * 0.08f, lamp + Vector3.up * 0.2f, 0.04f, 0.05f, 8);
             c.mesh.Cylinder(DetailMat.Rust, lamp + Vector3.up * 0.2f, lamp + Vector3.up * 0.24f, 0.05f, 0.02f, 8);
 
             var rack = c.P(BunkerX0 + Wall + 0.03f, 1.2f, 31f);

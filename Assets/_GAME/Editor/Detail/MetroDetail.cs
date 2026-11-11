@@ -370,11 +370,6 @@ namespace Vesper.Detail
                 DetailKit.Collider(GrayboxKit.Group(c.root, "Colliders").transform, "Sandbags", S(bx, PlatformTop + 0.4f, bz), yaw, new Vector3(4f, 0.8f, 0.5f));
             }
 
-            var corpse = S(9f, PlatformTop, 42f);
-            mesh.Blob(DetailMat.Fabric, corpse + Vector3.up * 0.15f, rotation * Quaternion.Euler(0f, 35f, 0f), new Vector3(0.25f, 0.15f, 0.8f), c.random.Next(), 0.25f, 4, 8);
-            mesh.Blob(DetailMat.DarkPaint, corpse + rotation * Quaternion.Euler(0f, 35f, 0f) * new Vector3(0f, 0.12f, 0.95f), rotation, new Vector3(0.12f, 0.11f, 0.13f), c.random.Next(), 0.2f, 3, 6);
-            mesh.Disc(DetailMat.Puddle, corpse + Vector3.up * 0.01f, 0.9f, 0.6f, 20f, c.random.Next());
-
             foreach (var (dx, dz, yawDog) in new[] { (14f, 30f, 60f), (22f, 62f, -110f) })
             {
                 var dog = S(dx, PlatformTop, dz);

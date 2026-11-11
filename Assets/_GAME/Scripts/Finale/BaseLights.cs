@@ -37,6 +37,8 @@ namespace Vesper.Finale
         [Header("Гаснут по одному")]
         [SerializeField, Range(0f, 1f)] private float clickVolume = 0.5f;
 
+        public const string GlowGroup = "Glows";
+
         private const float ClusterRadius = 1.6f;
         private const float BrokenRadius = 1.5f;
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -155,7 +157,8 @@ namespace Vesper.Finale
                         continue;
                     var material = renderer.sharedMaterial;
                     var glow = material != null && material.shader != null && material.shader.name == "Vesper/Glow";
-                    var fixture = renderer.transform.parent != null && renderer.transform.parent.name == "Lights" && !(renderer is ParticleSystemRenderer);
+                    var parent = renderer.transform.parent != null ? renderer.transform.parent.name : null;
+                    var fixture = (parent == "Lights" || parent == GlowGroup) && !(renderer is ParticleSystemRenderer);
                     var beacon = renderer.GetComponent<Vesper.Atmosphere.BeaconBlink>() != null;
                     if (glow || fixture || beacon)
                         UnitAt(renderer.bounds.center).glows.Add(renderer);

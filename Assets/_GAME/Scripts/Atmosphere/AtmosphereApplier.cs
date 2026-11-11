@@ -131,7 +131,7 @@ namespace Vesper.Atmosphere
             grain.type.Override(FilmGrainLookup.Medium2);
             grain.response.Override(0.6f);
             var bloom = Ensure<Bloom>(profile);
-            bloom.highQualityFiltering.Override(false);
+            bloom.highQualityFiltering.Override(true);
             bloom.downscale.Override(BloomDownscaleMode.Half);
             bloom.maxIterations.Override(5);
             bloom.scatter.Override(0.65f);

@@ -94,6 +94,8 @@ namespace Vesper.EditorDebug
             private readonly StringBuilder report = new StringBuilder("[LoopProbe] Отчёт\n");
             private readonly HashSet<string> shots = new HashSet<string>();
             private readonly List<string> cues = new List<string>();
+            private readonly HashSet<int> noteLaps = new HashSet<int>();
+            private readonly List<string> noteTexts = new List<string>();
             private LevelLayout layout;
             private DraisineDebugMover mover;
             private LoopController loop;
@@ -205,6 +207,13 @@ namespace Vesper.EditorDebug
                 if (loop.InLoop)
                 {
                     sawLoop = true;
+                    if (noteLaps.Add(loop.Lap))
+                    {
+                        var loopNote = UnityEngine.Object.FindFirstObjectByType<Vesper.Notes.LoopNote>();
+                        var data = loopNote != null ? loopNote.GetComponent<Vesper.Notes.Note>().Data : null;
+                        noteTexts.Add(data != null ? data.body : "нет записки");
+                    }
+
                     foreach (var at in ShotPhases)
                     {
                         var name = $"pass{loop.Iteration}_{at:00}";
@@ -230,6 +239,9 @@ namespace Vesper.EditorDebug
                     var lapsOk = loop.Laps == 3 && lastIteration == 2 && tiers == 3;
                     failed |= !lapsOk;
                     report.Append($"Кругов {loop.Laps}, переносов {lastIteration}, уровней глюков {tiers} из 3 {(lapsOk ? "✓" : "✗")}\n");
+                    var notesOk = noteTexts.Count == 3 && noteTexts.Distinct().Count() == 3 && !noteTexts.Contains("нет записки");
+                    failed |= !notesOk;
+                    report.Append($"Записка петли по кругам: {string.Join(" / ", noteTexts.Select((text, i) => $"{i + 1} — «{text}»"))} {(notesOk ? "✓" : "✗")}\n");
                     report.Append($"Макс. наклон дрезины в зоне петли: {maxTilt:0.000}°\n");
                     report.Append($"TrackSurface.Active: {(TrackSurface.Active != null ? TrackSurface.Active.Tilt.ToString() : "нет")}\n");
                     mover.PlaceAt(layout.TotalLength - 4f);

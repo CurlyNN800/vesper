@@ -866,6 +866,13 @@ namespace Vesper.EditorDebug
                 var total = lights != null ? lights.Lit : 0;
                 yield return c.WaitFor(() => sequence.Current == Vesper.Finale.FinaleSequence.Stage.LightsOut, 120f);
                 c.Check(lights != null && total > 0, $"Перед угасанием огней базы горит {total}");
+                var dialGroup = GameObject.Find($"{Vesper.Detail.BaseDetail.RootName}/{Vesper.Finale.BaseLights.GlowGroup}");
+                var dials = dialGroup != null ? dialGroup.GetComponentsInChildren<Renderer>(true) : new Renderer[0];
+                var dialsLit = 0;
+                foreach (var dial in dials)
+                    if (dial.enabled)
+                        dialsLit++;
+                c.Check(dials.Length > 0 && dialsLit == dials.Length, $"Шкалы и приборы бункера светятся до угасания: {dialsLit} из {dials.Length}");
                 var stageStart = Time.time;
                 var steps = 0;
                 var lastLit = total;
@@ -884,6 +891,14 @@ namespace Vesper.EditorDebug
                 var outSeconds = Time.time - stageStart;
                 c.Check(lights != null && lights.Lit == 0 && steps >= total / 2 && outSeconds >= 8f && outSeconds <= 12.5f,
                     $"Огни базы гаснут по одному: {total} → {(lights != null ? lights.Lit : -1)} за {outSeconds:0.0} с, шагов {steps}");
+                dialsLit = 0;
+                foreach (var dial in dials)
+                    if (dial != null && dial.enabled)
+                        dialsLit++;
+                c.Check(dials.Length > 0 && dialsLit == 0, $"Шкалы и приборы погасли вместе с огнями: горит {dialsLit} из {dials.Length}");
+                var solidGroup = GameObject.Find("Story_Dressing/Colliders");
+                var solidCount = solidGroup != null ? solidGroup.GetComponentsInChildren<Collider>(true).Length : 0;
+                c.Check(solidCount > 0, $"Коллайдеры тел и завалов на пути от буфера до передатчика: {solidCount}");
 
                 stageStart = Time.time;
                 var flood = 0f;
