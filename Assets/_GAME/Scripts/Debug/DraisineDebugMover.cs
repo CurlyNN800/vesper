@@ -179,6 +179,12 @@ namespace Vesper.Debugging
             speed = Mathf.MoveTowards(speed, wanted, rate * Time.deltaTime);
             distance += speed * Time.deltaTime;
 
+            if (distance < 0f)
+            {
+                distance = 0f;
+                speed = 0f;
+            }
+
             if (distance >= layout.TotalLength)
             {
                 distance = layout.TotalLength;

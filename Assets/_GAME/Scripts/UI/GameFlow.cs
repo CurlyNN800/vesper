@@ -278,7 +278,8 @@ namespace Vesper.UI
             if (forward.sqrMagnitude < 1e-4f)
                 forward = Vector3.forward;
             forward.Normalize();
-            canvas.transform.SetPositionAndRotation(eye.position + forward * panelDistance, Quaternion.LookRotation(forward, Vector3.up));
+            var lift = state == State.Safety || state == State.Menu || state == State.Chapters ? 0.67f : 0f;
+            canvas.transform.SetPositionAndRotation(eye.position + forward * panelDistance + Vector3.up * lift, Quaternion.LookRotation(forward, Vector3.up));
         }
 
         private void ChangeIntensity(float delta)

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.AI.Navigation;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.SceneManagement;
@@ -603,10 +604,75 @@ namespace Vesper.Graybox
             return columns.ToArray();
         }
 
+        private const float UnderSlabDrop = 0.25f;
+        private const float UnderSlabSlope = 0.5f;
+
         private static void BuildApproachGround(Transform parent, LevelLayout layout)
         {
             var group = GrayboxKit.Group(parent, "Ground").transform;
             var materials = new[] { GrayboxKit.Mat(GrayMat.Ground), GrayboxKit.Mat(GrayMat.Snow) };
+            ApproachGroundMeshes(layout, (index, origin, mesh) =>
+                GrayboxKit.MeshObject(group, $"Ground_{index:00}", origin, mesh, materials, true, false));
+        }
+
+        public static bool RefreshApproachGround(Scene scene, LevelLayout layout)
+        {
+            var root = FindRoot(scene);
+            var group = root != null ? root.Find("Approach/Ground") : null;
+            if (group == null)
+            {
+                Debug.LogError("[Graybox] Base: нет Approach/Ground.");
+                return false;
+            }
+
+            var ok = true;
+            var count = 0;
+            ApproachGroundMeshes(layout, (index, origin, mesh) =>
+            {
+                var child = group.Find($"Ground_{index:00}");
+                var filter = child != null ? child.GetComponent<MeshFilter>() : null;
+                if (filter == null || filter.sharedMesh == null || (child.position - origin).sqrMagnitude > 1e-4f)
+                {
+                    Debug.LogError($"[Graybox] Base: Ground_{index:00} не найден или сдвинут.");
+                    Object.DestroyImmediate(mesh);
+                    ok = false;
+                    return;
+                }
+
+                var target = filter.sharedMesh;
+                var name = target.name;
+                EditorUtility.CopySerialized(mesh, target);
+                target.name = name;
+                Object.DestroyImmediate(mesh);
+                EditorUtility.SetDirty(target);
+                var collider = child.GetComponent<MeshCollider>();
+                if (collider != null)
+                {
+                    collider.sharedMesh = null;
+                    collider.sharedMesh = target;
+                }
+
+                count++;
+            });
+            if (!ok)
+                return false;
+
+            AssetDatabase.SaveAssets();
+            BakeNavMesh(scene);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Debug.Log($"[Graybox] Base: земля подхода обновлена, кусков {count}.");
+            return true;
+        }
+
+        private static float UnderSlab(LevelLayout layout, Vector3 local)
+        {
+            var depth = Mathf.Min(Mathf.Min(local.x - YardX0, YardX1 - local.x), Mathf.Min(local.z - YardZ0(layout), YardZ1 - local.z));
+            return Mathf.Clamp(depth * UnderSlabSlope, 0f, UnderSlabDrop);
+        }
+
+        private static void ApproachGroundMeshes(LevelLayout layout, System.Action<int, Vector3, Mesh> emit)
+        {
             var from0 = layout.basePortalDistance - 1f;
             var to0 = layout.baseTrack.length + ApproachBeyond;
             var columns = ApproachColumns();
@@ -619,11 +685,17 @@ namespace Vesper.Graybox
                 var rows = Mathf.Max(2, Mathf.CeilToInt((to - from) / GroundStep) + 1);
                 var origin = layout.Evaluate(layout.baseTrack, from).position;
                 var points = new Vector3[rows, columns.Length];
+                var drops = new float[rows, columns.Length];
                 for (var i = 0; i < rows; i++)
                 {
                     var s = Mathf.Lerp(from, to, i / (rows - 1f));
                     for (var j = 0; j < columns.Length; j++)
-                        points[i, j] = ApproachGround(layout, s, columns[j]) - origin;
+                    {
+                        var world = ApproachGround(layout, s, columns[j]);
+                        drops[i, j] = UnderSlab(layout, toFrame * (world - framePosition));
+                        world.y -= drops[i, j];
+                        points[i, j] = world - origin;
+                    }
                 }
 
                 bool Dug(int i, int j)
@@ -645,13 +717,14 @@ namespace Vesper.Graybox
                 int Surface(int i, int j)
                 {
                     var center = (points[i, j] + points[i + 1, j] + points[i + 1, j + 1] + points[i, j + 1]) * 0.25f + origin;
+                    center.y += (drops[i, j] + drops[i + 1, j] + drops[i + 1, j + 1] + drops[i, j + 1]) * 0.25f;
                     var jitter = (Mathf.PerlinNoise(center.x * 0.09f + 17f, center.z * 0.09f + 5f) - 0.5f) * 4f;
                     return center.y > snowLine + jitter ? 1 : 0;
                 }
                 builder.AddGrid(0, points, Dug, Surface);
 
                 var mesh = builder.ToMesh($"Base_Ground_{index:00}", true);
-                GrayboxKit.MeshObject(group, $"Ground_{index:00}", origin, mesh, materials, true, false);
+                emit(index, origin, mesh);
                 index++;
             }
         }

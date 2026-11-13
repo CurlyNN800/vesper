@@ -65,35 +65,49 @@ namespace Vesper.Graybox
             var container = go.AddComponent<SplineContainer>();
             container.Splines = new[] { BuildSpline(layout, segment) };
 
+            var track = new Track(layout, segment);
+            var index = 0;
+            for (var from = 0f; from < segment.length - 0.01f; from += ChunkLength)
+            {
+                AddChunk(go.transform, $"Rails_{index:00}", track, from, Mathf.Min(segment.length, from + ChunkLength), sleepers);
+                index++;
+            }
+
+            return container;
+        }
+
+        public static void BuildBehind(Transform parent, LevelLayout layout, LevelLayout.TrackSegment segment, float length, bool sleepers)
+        {
+            var track = new Track(layout, segment);
+            var index = 0;
+            for (var from = -length; from < -0.01f; from += ChunkLength)
+            {
+                AddChunk(parent, $"RailsBehind_{index:00}", track, from, Mathf.Min(0f, from + ChunkLength), sleepers);
+                index++;
+            }
+        }
+
+        private static void AddChunk(Transform parent, string name, Track track, float from, float to, bool sleepers)
+        {
             var simple = new[] { GrayboxKit.Mat(GrayMat.Rails), GrayboxKit.Mat(GrayMat.Sleepers), GrayboxKit.Mat(GrayMat.Ballast) };
             var detailed = new[]
             {
                 GrayboxKit.Mat(GrayMat.Rails), GrayboxKit.Mat(GrayMat.RailHead), GrayboxKit.Mat(GrayMat.Sleepers), GrayboxKit.Mat(GrayMat.Metal), GrayboxKit.Mat(GrayMat.Ballast)
             };
-
-            var track = new Track(layout, segment);
-            var index = 0;
-            for (var from = 0f; from < segment.length - 0.01f; from += ChunkLength)
+            var origin = track.layout.Evaluate(track.segment, from).position;
+            var chunk = GrayboxKit.Group(parent, name);
+            chunk.transform.position = origin;
+            var near = GrayboxKit.MeshObject(chunk.transform, "LOD0", origin, BuildDetailed(track, from, to, origin, sleepers), detailed, false, false);
+            var far = GrayboxKit.MeshObject(chunk.transform, "LOD1", origin, BuildChunk(track, from, to, origin, sleepers), simple, false, false);
+            var lod = chunk.AddComponent<LODGroup>();
+            lod.fadeMode = LODFadeMode.None;
+            lod.SetLODs(new[]
             {
-                var to = Mathf.Min(segment.length, from + ChunkLength);
-                var origin = layout.Evaluate(segment, from).position;
-                var chunk = GrayboxKit.Group(go.transform, $"Rails_{index:00}");
-                chunk.transform.position = origin;
-                var near = GrayboxKit.MeshObject(chunk.transform, "LOD0", origin, BuildDetailed(track, from, to, origin, sleepers), detailed, false, false);
-                var far = GrayboxKit.MeshObject(chunk.transform, "LOD1", origin, BuildChunk(track, from, to, origin, sleepers), simple, false, false);
-                var lod = chunk.AddComponent<LODGroup>();
-                lod.fadeMode = LODFadeMode.None;
-                lod.SetLODs(new[]
-                {
-                    new LOD(0.22f, new Renderer[] { near.GetComponent<MeshRenderer>() }),
-                    new LOD(0.008f, new Renderer[] { far.GetComponent<MeshRenderer>() })
-                });
-                lod.RecalculateBounds();
-                GrayboxKit.MarkStatic(chunk);
-                index++;
-            }
-
-            return container;
+                new LOD(0.22f, new Renderer[] { near.GetComponent<MeshRenderer>() }),
+                new LOD(0.008f, new Renderer[] { far.GetComponent<MeshRenderer>() })
+            });
+            lod.RecalculateBounds();
+            GrayboxKit.MarkStatic(chunk);
         }
 
         public static Spline BuildSpline(LevelLayout layout, LevelLayout.TrackSegment segment)

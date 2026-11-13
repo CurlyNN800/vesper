@@ -81,6 +81,24 @@ namespace Vesper.EditorDebug
                         case "basedetail":
                             DetailLayer.Apply(GrayboxKit.OpenScene(BaseGraybox.SceneName, false), GrayboxKit.LoadLayout());
                             break;
+                        case "forestbehind":
+                        {
+                            var layout = GrayboxKit.LoadLayout();
+                            var forest = GrayboxKit.OpenScene(ForestGraybox.SceneName, false);
+                            var settings = GrayboxDetailSettings.Load();
+                            ok &= ForestGraybox.RefreshBehind(forest, layout);
+                            var details = settings.Wants(forest.name);
+                            if (details)
+                                ok &= ForestDetail.RefreshBehind(forest, layout, settings);
+                            ForestDetail.SetGrayboxTrees(forest, !details);
+                            DetailMaterials.SwapGraybox(forest, settings.buildDetails && settings.texturedMaterials);
+                            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(forest);
+                            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(forest);
+                            break;
+                        }
+                        case "baseground":
+                            ok &= BaseGraybox.RefreshApproachGround(GrayboxKit.OpenScene(BaseGraybox.SceneName, false), GrayboxKit.LoadLayout());
+                            break;
                         case "events":
                             Vesper.EditorEvents.TrackEventBuilder.Rebuild();
                             break;

@@ -76,12 +76,12 @@ namespace Vesper.Detail
             BuildWagon(c);
             BuildUnsettling(c);
             GrayboxKit.Progress(Title, "Track tunnel", 0.2f);
-            BuildOverhang(c);
+            BuildOverhang(c, 6f, c.segment.length - 30f);
             GrayboxKit.Progress(Title, "Forest", 0.3f);
             BuildReplacementTrees(c, replacements);
-            BuildForest(c);
+            BuildForest(c, -layout.forestGroundBehindStart + 2f, c.segment.length - 2f, 1f);
             GrayboxKit.Progress(Title, "Ground clutter", 0.6f);
-            BuildGroundClutter(c);
+            BuildGroundClutter(c, -layout.forestGroundBehindStart + 2f, c.segment.length - 2f, 1f);
             GrayboxKit.Progress(Title, "Hut, swamp, fork, vista", 0.68f);
             BuildSpots(c, root.transform);
 
@@ -95,11 +95,11 @@ namespace Vesper.Detail
             GrayboxKit.MarkStatic(c.colliders.gameObject);
             LastColliders = c.colliderCount;
 
+            GrayboxKit.Progress(Title, "Behind start", 0.85f);
+            BuildBehind(scene, root.transform, layout, settings);
+
             GrayboxKit.Progress(Title, "Ground fog", 0.9f);
-            var end = c.segment.length;
-            DetailFog.Build(root.transform, (s, l) => Surface(c, s, l), -layout.forestGroundBehindStart, end - 4f,
-                layout.forestGroundHalfWidth - 2f,
-                s => Mathf.Clamp01((s + layout.forestGroundBehindStart) / 15f) * Mathf.Clamp01((end - 10f - s) / 30f));
+            BuildGroundFog(c, root.transform);
             BuildSwampMist(c, root.transform);
 
             Debug.Log($"[Detail] Лес: ячеек {LastStats.cells}, рендереров {LastStats.renderers}, треугольников LOD0 {LastStats.lod0Triangles:N0}, LOD1 {LastStats.lod1Triangles:N0}; " +
@@ -110,11 +110,16 @@ namespace Vesper.Detail
         public static void SetGrayboxTrees(Scene scene, bool active)
         {
             var graybox = DetailKit.FindGraybox(scene, ForestGraybox.RootName);
-            var trees = graybox != null ? graybox.Find("Trees") : null;
-            if (trees == null || trees.gameObject.activeSelf == active)
+            if (graybox == null)
                 return;
-            Undo.RecordObject(trees.gameObject, "Toggle Graybox Trees");
-            trees.gameObject.SetActive(active);
+            foreach (var path in new[] { "Trees", $"{ForestGraybox.BehindGroup}/Trees" })
+            {
+                var trees = graybox.Find(path);
+                if (trees == null || trees.gameObject.activeSelf == active)
+                    continue;
+                Undo.RecordObject(trees.gameObject, "Toggle Graybox Trees");
+                trees.gameObject.SetActive(active);
+            }
         }
 
         private static List<(Vector3 position, float height)> CollectGrayboxTrees(Scene scene)
@@ -363,13 +368,13 @@ namespace Vesper.Detail
             return false;
         }
 
-        private static void BuildOverhang(Context c)
+        private static void BuildOverhang(Context c, float from, float to)
         {
             var layout = c.layout;
             var placed = 0;
             foreach (var side in new[] { -1f, 1f })
             {
-                for (var s = 6f + (side > 0f ? 4f : 0f); s < c.segment.length - 30f; s += DetailKit.Range(c.random, 6f, 11f) / Mathf.Max(0.3f, c.density))
+                for (var s = from + (side > 0f ? 4f : 0f); s < to; s += DetailKit.Range(c.random, 6f, 11f) / Mathf.Max(0.3f, c.density))
                 {
                     if (!DetailKit.Chance(c.random, 0.78f))
                         continue;
@@ -443,12 +448,10 @@ namespace Vesper.Detail
 
         private static float NearLateral(Context c, float min) => (c.random.NextDouble() < 0.5 ? -1f : 1f) * DetailKit.Range(c.random, min, NearBand);
 
-        private static void BuildForest(Context c)
+        private static void BuildForest(Context c, float minS, float maxS, float scale)
         {
-            var minS = -c.layout.forestGroundBehindStart + 2f;
-            var maxS = c.segment.length - 2f;
             var maxLateral = c.layout.forestGroundHalfWidth - 2f;
-            var d = c.density;
+            var d = c.density * scale;
             var kinds = new[]
             {
                 (name: "big", count: Mathf.RoundToInt(1010 * d), min: MinTrackDistance + 2.2f),
@@ -545,11 +548,9 @@ namespace Vesper.Detail
             }
         }
 
-        private static void BuildGroundClutter(Context c)
+        private static void BuildGroundClutter(Context c, float minS, float maxS, float scale)
         {
-            var minS = -c.layout.forestGroundBehindStart + 2f;
-            var maxS = c.segment.length - 2f;
-            var d = c.density;
+            var d = c.density * scale;
 
             for (int i = 0, placed = 0, target = Mathf.RoundToInt(1300 * d); i < target * 10 && placed < target; i++)
             {

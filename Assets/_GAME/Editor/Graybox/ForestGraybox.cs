@@ -10,6 +10,10 @@ namespace Vesper.Graybox
         public const string SceneName = "Forest";
         public const string RootName = "Forest_Graybox";
 
+        public const string BehindGroup = "TrackBehind";
+        public const float TrackBehind = 150f;
+        public const float GroundBehind = 172f;
+
         private const string Title = "Graybox: Forest";
         private const float GroundStep = 4f;
         private const float GroundChunk = 100f;
@@ -45,7 +49,7 @@ namespace Vesper.Graybox
 
             GrayboxKit.Progress(Title, "Clearing & portal", 0.8f);
             BuildClearing(t, layout);
-            BuildStartBuffer(t, layout);
+            BuildBehind(t, layout);
             BuildPortal(t, layout);
             BuildSun(t);
 
@@ -109,27 +113,93 @@ namespace Vesper.Graybox
 
             var index = 0;
             foreach (var range in ranges)
-            {
-                for (var from = range.x; from < range.y - 0.01f; from += GroundChunk)
-                {
-                    var to = Mathf.Min(range.y, from + GroundChunk);
-                    var rows = Mathf.Max(2, Mathf.CeilToInt((to - from) / GroundStep) + 1);
-                    var origin = layout.Evaluate(layout.forest, from).position;
-                    var points = new Vector3[rows, LateralFractions.Length];
-                    for (var i = 0; i < rows; i++)
-                    {
-                        var s = Mathf.Lerp(from, to, i / (rows - 1f));
-                        for (var j = 0; j < LateralFractions.Length; j++)
-                            points[i, j] = GroundPoint(layout, s, LateralFractions[j] * layout.forestGroundHalfWidth) - origin;
-                    }
+                index = BuildGroundRange(group, layout, range.x, range.y, material, index);
+        }
 
-                    var builder = new MeshBuilder(1);
-                    builder.AddGrid(0, points);
-                    var mesh = builder.ToMesh($"Forest_Ground_{index:00}", true);
-                    GrayboxKit.MeshObject(group, $"Ground_{index:00}", origin, mesh, material, true, false);
-                    index++;
+        private static int BuildGroundRange(Transform group, LevelLayout layout, float start, float end, Material[] material, int index)
+        {
+            for (var from = start; from < end - 0.01f; from += GroundChunk)
+            {
+                var to = Mathf.Min(end, from + GroundChunk);
+                var rows = Mathf.Max(2, Mathf.CeilToInt((to - from) / GroundStep) + 1);
+                var origin = layout.Evaluate(layout.forest, from).position;
+                var points = new Vector3[rows, LateralFractions.Length];
+                for (var i = 0; i < rows; i++)
+                {
+                    var s = Mathf.Lerp(from, to, i / (rows - 1f));
+                    for (var j = 0; j < LateralFractions.Length; j++)
+                        points[i, j] = GroundPoint(layout, s, LateralFractions[j] * layout.forestGroundHalfWidth) - origin;
                 }
+
+                var builder = new MeshBuilder(1);
+                builder.AddGrid(0, points);
+                var mesh = builder.ToMesh($"Forest_Ground_{index:00}", true);
+                GrayboxKit.MeshObject(group, $"Ground_{index:00}", origin, mesh, material, true, false);
+                index++;
             }
+
+            return index;
+        }
+
+        public static void BuildBehind(Transform root, LevelLayout layout)
+        {
+            var existing = root.Find(BehindGroup);
+            if (existing != null)
+                Object.DestroyImmediate(existing.gameObject);
+
+            var group = GrayboxKit.Group(root, BehindGroup).transform;
+            GrayboxTrack.BuildBehind(group, layout, layout.forest, TrackBehind, true);
+            BuildGroundRange(group, layout, -GroundBehind, -layout.forestGroundBehindStart, new[] { GrayboxKit.Mat(GrayMat.Ground) }, 0);
+
+            var trees = GrayboxKit.Group(group, "Trees").transform;
+            var random = new System.Random(layout.forestTreeSeed + 7919);
+            var minS = -GroundBehind + 2f;
+            var maxS = -layout.forestGroundBehindStart + 2f;
+            var target = Mathf.RoundToInt(layout.forestTreeCount * (maxS - minS) / (layout.forest.length - 2f - maxS));
+            var placed = 0;
+            for (var attempt = 0; attempt < target * 30 && placed < target; attempt++)
+            {
+                var height = Range(random, 8f, 16f);
+                var trunkRadius = Range(random, 0.18f, 0.35f);
+                var crownRadius = Range(random, 1.5f, 2.6f);
+                var s = Range(random, minS, maxS);
+                var side = random.NextDouble() < 0.5 ? -1f : 1f;
+                var minLateral = GrayboxTrack.RailHalfGauge + Mathf.Max(layout.forestTreeMinRailDistance + trunkRadius, crownRadius + 1f);
+                var lateral = side * Range(random, minLateral, layout.forestGroundHalfWidth - 3f);
+                var yaw = Range(random, 0f, 360f);
+                if (IsTreeExcluded(layout, s, lateral))
+                    continue;
+                AddTree(trees, $"Tree_{placed:000}", GroundPoint(layout, s, lateral), yaw, height, trunkRadius, crownRadius);
+                placed++;
+            }
+
+            GrayboxKit.MarkStatic(group.gameObject);
+        }
+
+        public static bool RefreshBehind(Scene scene, LevelLayout layout)
+        {
+            Transform root = null;
+            foreach (var go in scene.GetRootGameObjects())
+            {
+                if (go.name == RootName)
+                    root = go.transform;
+            }
+
+            if (root == null)
+            {
+                Debug.LogError("[Graybox] Forest: нет Forest_Graybox.");
+                return false;
+            }
+
+            ForestFeatures.Refresh(layout);
+            var buffer = root.Find("StartBuffer");
+            if (buffer != null)
+                Object.DestroyImmediate(buffer.gameObject);
+            var mainTrees = root.Find("Trees");
+            BuildBehind(root, layout);
+            if (mainTrees != null)
+                root.Find(BehindGroup).Find("Trees").gameObject.SetActive(mainTrees.gameObject.activeSelf);
+            return true;
         }
 
         private static void BuildRavineAndBridge(Transform parent, LevelLayout layout)
@@ -273,15 +343,6 @@ namespace Vesper.Graybox
                 Quaternion.Euler(-70f, -40f, 0f));
         }
 
-        private static void BuildStartBuffer(Transform parent, LevelLayout layout)
-        {
-            var pose = layout.Evaluate(layout.forest, -0.4f);
-            var frame = GrayboxKit.Frame(parent, "StartBuffer", pose.position, pose.FlatRotation).transform;
-            var bed = GrayboxTrack.BedDepth;
-            GrayboxKit.Box(frame, "Beam", new Vector3(0f, 0.55f, 0f), new Vector3(2.2f, 0.3f, 0.3f), GrayMat.Wood);
-            GrayboxKit.Box(frame, "Post_L", new Vector3(-0.9f, (0.7f - bed) * 0.5f, 0f), new Vector3(0.2f, 0.7f + bed, 0.2f), GrayMat.Wood);
-            GrayboxKit.Box(frame, "Post_R", new Vector3(0.9f, (0.7f - bed) * 0.5f, 0f), new Vector3(0.2f, 0.7f + bed, 0.2f), GrayMat.Wood);
-        }
 
         private static void BuildPortal(Transform parent, LevelLayout layout)
         {
