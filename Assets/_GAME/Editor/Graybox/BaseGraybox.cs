@@ -242,19 +242,26 @@ namespace Vesper.Graybox
             GrayboxKit.EndRoot(scene, root);
         }
 
+        public static Transform BufferStop(Transform parent, string name, Vector3 position, Quaternion rotation, bool colliders)
+        {
+            var bed = GrayboxTrack.BedDepth;
+            var stop = GrayboxKit.Frame(parent, name, position, rotation).transform;
+            for (var i = 0; i < 4; i++)
+                GrayboxKit.Box(stop, $"Sleeper_Stack_{i}", new Vector3(0f, -bed + 0.08f + i * 0.16f, 0.6f), new Vector3(2.6f, 0.15f, 0.25f), GrayMat.Sleepers, colliders);
+            GrayboxKit.Box(stop, "Beam", new Vector3(0f, 0.55f, 0.35f), new Vector3(2.2f, 0.25f, 0.25f), GrayMat.Wood, colliders);
+            foreach (var x in new[] { -0.9f, 0.9f })
+                GrayboxKit.Box(stop, x < 0f ? "Post_L" : "Post_R", new Vector3(x, (0.7f - bed) * 0.5f, 0.35f), new Vector3(0.2f, 0.7f + bed, 0.2f), GrayMat.Wood, colliders);
+            GrayboxKit.Box(stop, "Sign_Post", new Vector3(1.6f, 0.6f, 0.9f), new Vector3(0.06f, 1.8f, 0.06f), GrayMat.Metal, false);
+            GrayboxKit.Cylinder(stop, "Sign_Disc", new Vector3(1.6f, 1.45f, 0.86f), 0.25f, 0.03f, GrayMat.Metal, false, Quaternion.Euler(90f, 0f, 0f));
+            return stop;
+        }
+
         private static void BuildDeadEnd(Transform parent, LevelLayout layout)
         {
             var segment = layout.baseTrack;
             var end = layout.Evaluate(segment, segment.length);
             var bed = GrayboxTrack.BedDepth;
-            var stop = GrayboxKit.Frame(parent, "DeadEnd", end.position, end.FlatRotation).transform;
-            for (var i = 0; i < 4; i++)
-                GrayboxKit.Box(stop, $"Sleeper_Stack_{i}", new Vector3(0f, -bed + 0.08f + i * 0.16f, 0.6f), new Vector3(2.6f, 0.15f, 0.25f), GrayMat.Sleepers);
-            GrayboxKit.Box(stop, "Beam", new Vector3(0f, 0.55f, 0.35f), new Vector3(2.2f, 0.25f, 0.25f), GrayMat.Wood);
-            foreach (var x in new[] { -0.9f, 0.9f })
-                GrayboxKit.Box(stop, x < 0f ? "Post_L" : "Post_R", new Vector3(x, (0.7f - bed) * 0.5f, 0.35f), new Vector3(0.2f, 0.7f + bed, 0.2f), GrayMat.Wood);
-            GrayboxKit.Box(stop, "Sign_Post", new Vector3(1.6f, 0.6f, 0.9f), new Vector3(0.06f, 1.8f, 0.06f), GrayMat.Metal, false);
-            GrayboxKit.Cylinder(stop, "Sign_Disc", new Vector3(1.6f, 1.45f, 0.86f), 0.25f, 0.03f, GrayMat.Metal, false, Quaternion.Euler(90f, 0f, 0f));
+            BufferStop(parent, "DeadEnd", end.position, end.FlatRotation, true);
 
             var wreck = GrayboxKit.Frame(parent, "BlownTrack", end.position, end.FlatRotation).transform;
             var random = new System.Random(5150);

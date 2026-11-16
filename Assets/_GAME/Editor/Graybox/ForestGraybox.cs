@@ -149,6 +149,10 @@ namespace Vesper.Graybox
 
             var group = GrayboxKit.Group(root, BehindGroup).transform;
             GrayboxTrack.BuildBehind(group, layout, layout.forest, TrackBehind, true);
+            var end = layout.Evaluate(layout.forest, -TrackBehind);
+            var stop = BaseGraybox.BufferStop(group, "DeadEnd", end.position, end.FlatRotation * Quaternion.Euler(0f, 180f, 0f), false);
+            GrayboxKit.Box(stop, "Berm", new Vector3(0f, -GrayboxTrack.BedDepth + 0.15f, 2.1f), new Vector3(4.4f, 1.1f, 2.4f), GrayMat.Ground, false,
+                Quaternion.Euler(-14f, 0f, 0f));
             BuildGroundRange(group, layout, -GroundBehind, -layout.forestGroundBehindStart, new[] { GrayboxKit.Mat(GrayMat.Ground) }, 0);
 
             var trees = GrayboxKit.Group(group, "Trees").transform;

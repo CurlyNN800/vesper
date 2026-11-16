@@ -96,6 +96,10 @@ namespace Vesper.EditorDebug
                             UnityEditor.SceneManagement.EditorSceneManager.SaveScene(forest);
                             break;
                         }
+                        case "halos":
+                            foreach (var name in new[] { "Core", "Forest", "Metro", "Base" })
+                                GrayboxKit.RefreshHalos(GrayboxKit.OpenScene(name, false));
+                            break;
                         case "baseground":
                             ok &= BaseGraybox.RefreshApproachGround(GrayboxKit.OpenScene(BaseGraybox.SceneName, false), GrayboxKit.LoadLayout());
                             break;

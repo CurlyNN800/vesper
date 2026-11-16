@@ -56,7 +56,12 @@ Shader "Vesper/Glow"
                 float3 center = TransformObjectToWorld(float3(0, 0, 0));
                 float3 right = UNITY_MATRIX_V[0].xyz;
                 float3 up = UNITY_MATRIX_V[1].xyz;
-                float3 world = center + (right * (input.uv.x - 0.5) + up * (input.uv.y - 0.5)) * _Size;
+                float3 toCamera = GetCameraPositionWS() - center;
+                float distance = max(length(toCamera), 1e-4);
+                float pull = min(_Size * 0.5, distance * 0.5);
+                float shrink = (distance - pull) / distance;
+                float3 pivot = center + toCamera / distance * pull;
+                float3 world = pivot + (right * (input.uv.x - 0.5) + up * (input.uv.y - 0.5)) * (_Size * shrink);
                 output.positionCS = TransformWorldToHClip(world);
                 output.uv = input.uv;
                 output.fogFactor = ComputeFogFactor(output.positionCS.z);

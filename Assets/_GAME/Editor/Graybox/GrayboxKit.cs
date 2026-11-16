@@ -157,17 +157,68 @@ namespace Vesper.Graybox
 
         public static MeshRenderer Halo(Transform parent, string name, Vector3 position, Material material, float size)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            go.name = name;
+            var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = position;
             go.transform.localScale = Vector3.one * size;
-            Object.DestroyImmediate(go.GetComponent<Collider>());
-            var renderer = go.GetComponent<MeshRenderer>();
+            go.AddComponent<MeshFilter>().sharedMesh = HaloMesh();
+            var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             return renderer;
+        }
+
+        private static Mesh haloMesh;
+
+        public static Mesh HaloMesh()
+        {
+            if (haloMesh != null)
+                return haloMesh;
+
+            var path = $"{MeshFolder}/Graybox_Halo.asset";
+            haloMesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (haloMesh != null)
+                return haloMesh;
+
+            EnsureFolder(MeshFolder);
+            haloMesh = new Mesh { name = "Graybox_Halo" };
+            haloMesh.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f), new Vector3(0.5f, 0.5f, 0f) };
+            haloMesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
+            haloMesh.triangles = new[] { 0, 2, 1, 2, 3, 1 };
+            haloMesh.RecalculateNormals();
+            haloMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1.5f);
+            AssetDatabase.CreateAsset(haloMesh, path);
+            return haloMesh;
+        }
+
+        public static int RefreshHalos(Scene scene)
+        {
+            var mesh = HaloMesh();
+            var count = 0;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    var material = renderer.sharedMaterial;
+                    if (material == null || material.shader == null || material.shader.name != "Vesper/Glow")
+                        continue;
+                    var filter = renderer.GetComponent<MeshFilter>();
+                    if (filter == null || filter.sharedMesh == mesh)
+                        continue;
+                    filter.sharedMesh = mesh;
+                    count++;
+                }
+            }
+
+            if (count > 0)
+            {
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+
+            Debug.Log($"[Graybox] {scene.name}: ореолов переведено на меш с полными bounds: {count}.");
+            return count;
         }
 
         public static Mesh Cone()

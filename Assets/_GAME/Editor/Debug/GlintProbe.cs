@@ -104,6 +104,10 @@ namespace Vesper.EditorDebug
             public float groundMax;
             public int groundHot;
             public float otherMean;
+            public float haloMean;
+            public float haloP99;
+            public float haloMax;
+            public int haloHot;
             public float[] perBlock;
         }
 
@@ -115,6 +119,7 @@ namespace Vesper.EditorDebug
             private readonly string label;
             private readonly string folder;
             private bool done;
+            private bool? peaceful;
 
             public Runner(string label)
             {
@@ -175,6 +180,12 @@ namespace Vesper.EditorDebug
 
             public void Flush(string status)
             {
+                if (peaceful.HasValue)
+                {
+                    Vesper.Enemies.PeacefulMode.Enabled = peaceful.Value;
+                    peaceful = null;
+                }
+
                 var report = new StringBuilder($"# GlintProbe {label}: {status}\n\n");
                 report.Append(text);
                 report.Append($"\nОшибок в логе: {errors.Count}\n");
@@ -220,6 +231,7 @@ namespace Vesper.EditorDebug
                 var health = Vesper.Combat.PlayerHealth.Instance;
                 if (health != null)
                     health.Invulnerable = true;
+                peaceful = Vesper.Enemies.PeacefulMode.Enabled;
                 Vesper.Enemies.PeacefulMode.Enabled = true;
 
                 var layout = GrayboxKit.LoadLayout();
@@ -359,6 +371,43 @@ namespace Vesper.EditorDebug
                 return list;
             }
 
+            private static List<Renderer> Halos() => UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)
+                .Where(r => r.enabled && r.gameObject.activeInHierarchy && r.sharedMaterial != null && r.sharedMaterial.shader != null && r.sharedMaterial.shader.name == "Vesper/Glow")
+                .ToList();
+
+            private static float HaloSize(Renderer renderer) => renderer.sharedMaterial.HasProperty("_Size") ? renderer.sharedMaterial.GetFloat("_Size") : 1f;
+
+            private static bool[] HaloMask(Camera camera, Plane[] planes, out int visible, out int culled)
+            {
+                var mask = new bool[Blocks * Blocks];
+                visible = 0;
+                culled = 0;
+                foreach (var halo in Halos())
+                {
+                    var size = HaloSize(halo);
+                    var center = halo.bounds.center;
+                    if (!GeometryUtility.TestPlanesAABB(planes, new Bounds(center, Vector3.one * size)))
+                        continue;
+                    visible++;
+                    if (!GeometryUtility.TestPlanesAABB(planes, halo.bounds))
+                        culled++;
+                    var view = camera.WorldToViewportPoint(center);
+                    if (view.z <= 0f)
+                        continue;
+                    var edge = camera.WorldToViewportPoint(center + camera.transform.right * size * 0.5f);
+                    var r = Mathf.Abs(edge.x - view.x) * Blocks + 1f;
+                    var cx = view.x * Blocks;
+                    var cy = view.y * Blocks;
+                    for (var by = Mathf.Max(0, Mathf.FloorToInt(cy - r)); by <= Mathf.Min(Blocks - 1, Mathf.CeilToInt(cy + r)); by++)
+                    {
+                        for (var bx = Mathf.Max(0, Mathf.FloorToInt(cx - r)); bx <= Mathf.Min(Blocks - 1, Mathf.CeilToInt(cx + r)); bx++)
+                            mask[by * Blocks + bx] = true;
+                    }
+                }
+
+                return mask;
+            }
+
             private static bool Reaches(Light light, Vector3 point)
             {
                 var to = point - light.transform.position;
@@ -391,6 +440,20 @@ namespace Vesper.EditorDebug
                 text.Append("## Источники света (загружены Core + Base)\n\n");
                 text.Append($"- Компонентов Light всего {all.Length}, из них включённых realtime точечных/прожекторов {real.Count}, направленных включённых {all.Count(l => l.isActiveAndEnabled && l.type == LightType.Directional)}\n");
                 text.Append($"- Ореолов без света (шейдер Vesper/Glow): {glows}; огней в BaseLights: {BaseLights.Instance.Total}\n");
+                var halos = Halos();
+                var cut = 0;
+                var flat = 0;
+                foreach (var halo in halos)
+                {
+                    var radius = HaloSize(halo) * 0.5f;
+                    if (Physics.CheckSphere(halo.bounds.center, radius, ~0, QueryTriggerInteraction.Ignore))
+                        cut++;
+                    var extents = halo.bounds.extents;
+                    if (Mathf.Min(extents.x, Mathf.Min(extents.y, extents.z)) < radius * 0.99f)
+                        flat++;
+                }
+
+                text.Append($"- Ореолов, чей диск свечения пересекает коллайдеры: {cut} из {halos.Count}; ореолов с bounds тоньше диска свечения: {flat} из {halos.Count}\n");
                 text.Append($"- Лайтмапы: {LightmapSettings.lightmaps.Length}, рендереров с лайтмапой {baked}; light probes: {(LightmapSettings.lightProbes != null ? LightmapSettings.lightProbes.count : 0)}; " +
                             $"reflection probes: {UnityEngine.Object.FindObjectsByType<ReflectionProbe>(FindObjectsSortMode.None).Length}\n\n");
                 text.Append("| Свет | Тип | Дальность, м | Яркость | Тени | Высота над центром базы, м |\n|---|---|---|---|---|---|\n");
@@ -514,6 +577,8 @@ namespace Vesper.EditorDebug
                 var planes = GeometryUtility.CalculateFrustumPlanes(camera);
                 var inFrustum = real.Count(l => GeometryUtility.TestPlanesAABB(planes, new Bounds(l.transform.position, Vector3.one * (l.range * 2f))));
                 text.Append($"- Realtime-огней в кадре (сфера дальности в пирамиде видимости): {inFrustum} из {real.Count}\n");
+                var haloMask = HaloMask(camera, planes, out var halosVisible, out var halosCulled);
+                text.Append($"- Ореолов в кадре: {halosVisible}, из них отсекается по bounds при видимом свечении: {halosCulled}; блоков с ореолами {haloMask.Count(b => b)}\n");
                 if (perPoint.Count > 0)
                 {
                     perPoint.Sort();
@@ -529,24 +594,24 @@ namespace Vesper.EditorDebug
                 }
 
                 var variants = Variants(data);
-                text.Append("\n| Вариант | Поворот: земля сред. / p99 / макс. | Блоков земли > 2 ур. | Поворот: не земля сред. | Движение: земля сред. / p99 / макс. | Блоков земли > 2 ур. |\n|---|---|---|---|---|---|\n");
+                text.Append("\n| Вариант | Поворот: земля сред. / p99 / макс. | Блоков земли > 2 ур. | Поворот: не земля сред. | Движение: земля сред. / p99 / макс. | Блоков земли > 2 ур. | Поворот: ореолы сред. / p99 / макс. (> 2 ур.) | Движение: ореолы сред. / p99 / макс. (> 2 ур.) |\n|---|---|---|---|---|---|---|---|\n");
                 SweepResult baseline = default;
                 for (var v = 0; v < variants.Count; v++)
                 {
                     var restore = variants[v].apply();
                     try
                     {
-                        var still = variants[v].name == "как есть" ? Sweep(camera, rt, tex, eye, look, 0f, 0f, ground) : default;
-                        var yaw = Sweep(camera, rt, tex, eye, look, YawStep, 0f, ground);
-                        var move = Sweep(camera, rt, tex, eye, look, 0f, MoveStep, ground);
+                        var still = variants[v].name == "как есть" ? Sweep(camera, rt, tex, eye, look, 0f, 0f, ground, haloMask) : default;
+                        var yaw = Sweep(camera, rt, tex, eye, look, YawStep, 0f, ground, haloMask);
+                        var move = Sweep(camera, rt, tex, eye, look, 0f, MoveStep, ground, haloMask);
                         if (v == 0)
                         {
                             baseline = yaw;
-                            text.Append($"| камера неподвижна (шум кадра) | {still.groundMean:0.000} / {still.groundP99:0.00} / {still.groundMax:0.00} | {still.groundHot} | {still.otherMean:0.000} | — | — |\n");
+                            text.Append($"| камера неподвижна (шум кадра) | {still.groundMean:0.000} / {still.groundP99:0.00} / {still.groundMax:0.00} | {still.groundHot} | {still.otherMean:0.000} | — | — | {Halo(still)} | — |\n");
                             Save(camera, rt, tex, eye, look, Path.Combine(folder, $"frame_{name}.png"));
                         }
 
-                        text.Append($"| {variants[v].name} | {yaw.groundMean:0.000} / {yaw.groundP99:0.00} / {yaw.groundMax:0.00} | {yaw.groundHot} | {yaw.otherMean:0.000} | {move.groundMean:0.000} / {move.groundP99:0.00} / {move.groundMax:0.00} | {move.groundHot} |\n");
+                        text.Append($"| {variants[v].name} | {yaw.groundMean:0.000} / {yaw.groundP99:0.00} / {yaw.groundMax:0.00} | {yaw.groundHot} | {yaw.otherMean:0.000} | {move.groundMean:0.000} / {move.groundP99:0.00} / {move.groundMax:0.00} | {move.groundHot} | {Halo(yaw)} | {Halo(move)} |\n");
                     }
                     finally
                     {
@@ -731,7 +796,9 @@ namespace Vesper.EditorDebug
                 UnityEngine.Object.Destroy(heat);
             }
 
-            private static SweepResult Sweep(Camera camera, RenderTexture rt, Texture2D tex, Vector3 eye, Quaternion look, float yawStep, float moveStep, bool[] ground)
+            private static string Halo(SweepResult r) => $"{r.haloMean:0.000} / {r.haloP99:0.00} / {r.haloMax:0.00} ({r.haloHot})";
+
+            private static SweepResult Sweep(Camera camera, RenderTexture rt, Texture2D tex, Vector3 eye, Quaternion look, float yawStep, float moveStep, bool[] ground, bool[] halo)
             {
                 var count = Blocks * Blocks;
                 var frames = new float[SweepFrames][];
@@ -763,6 +830,7 @@ namespace Vesper.EditorDebug
 
                 var result = new SweepResult { perBlock = new float[count] };
                 var groundValues = new List<float>();
+                var haloValues = new List<float>();
                 var otherSum = 0f;
                 var otherCount = 0;
                 for (var i = 0; i < count; i++)
@@ -772,6 +840,8 @@ namespace Vesper.EditorDebug
                         s += Mathf.Abs(frames[f - 1][i] - 2f * frames[f][i] + frames[f + 1][i]);
                     s /= SweepFrames - 2;
                     result.perBlock[i] = s;
+                    if (halo[i])
+                        haloValues.Add(s);
                     if (ground[i])
                     {
                         groundValues.Add(s);
@@ -790,6 +860,15 @@ namespace Vesper.EditorDebug
                     result.groundP99 = groundValues[Mathf.Min(groundValues.Count - 1, Mathf.FloorToInt(groundValues.Count * 0.99f))];
                     result.groundMax = groundValues[groundValues.Count - 1];
                     result.groundHot = groundValues.Count(v => v > 2f);
+                }
+
+                if (haloValues.Count > 0)
+                {
+                    haloValues.Sort();
+                    result.haloMean = haloValues.Average();
+                    result.haloP99 = haloValues[Mathf.Min(haloValues.Count - 1, Mathf.FloorToInt(haloValues.Count * 0.99f))];
+                    result.haloMax = haloValues[haloValues.Count - 1];
+                    result.haloHot = haloValues.Count(v => v > 2f);
                 }
 
                 result.otherMean = otherCount > 0 ? otherSum / otherCount : 0f;
