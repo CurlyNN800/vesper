@@ -84,6 +84,7 @@ namespace Vesper.Graybox
             var leverRoot = GrayboxKit.Group(draisine, "Lever").transform;
             leverRoot.localPosition = LeverPivot;
             Emit(leverRoot, "Lever_Model", lever, true);
+            BuildColliders(draisine);
 
             foreach (var renderer in draisine.GetComponentsInChildren<MeshRenderer>(true))
             {
@@ -104,6 +105,50 @@ namespace Vesper.Graybox
                 if (changed)
                     renderer.sharedMaterials = materials;
             }
+        }
+
+        public const string CollidersName = "Colliders";
+
+        public static int BuildColliders(Transform draisine)
+        {
+            for (var i = draisine.childCount - 1; i >= 0; i--)
+            {
+                if (draisine.GetChild(i).name == CollidersName)
+                    Object.DestroyImmediate(draisine.GetChild(i).gameObject);
+            }
+
+            var root = GrayboxKit.Group(draisine, CollidersName).transform;
+            var count = 0;
+            void Box(string name, Vector3 center, Vector3 size)
+            {
+                var go = GrayboxKit.Group(root, name);
+                go.transform.localPosition = center;
+                go.AddComponent<BoxCollider>().size = size;
+                count++;
+            }
+
+            Box("Bench", new Vector3(0f, 0.905f, -0.75f), new Vector3(1.6f, 0.45f, 0.5f));
+            Box("LeverPost", new Vector3(0f, (DeckTop + LeverPivot.y - 0.08f) * 0.5f, LeverPivot.z), new Vector3(0.16f, LeverPivot.y - 0.08f - DeckTop, 0.18f));
+            Box("Frame_L", new Vector3(-0.62f, 0.5f, 0f), new Vector3(0.1f, 0.2f, 2.5f));
+            Box("Frame_R", new Vector3(0.62f, 0.5f, 0f), new Vector3(0.1f, 0.2f, 2.5f));
+            Box("TurretPost", new Vector3(0.75f, 0.95f, 0.2f), new Vector3(0.12f, 0.54f, 0.12f));
+            return count;
+        }
+
+        public static bool RebuildCollidersInCore()
+        {
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(GrayboxKit.ScenePath("Core"), UnityEditor.SceneManagement.OpenSceneMode.Single);
+            var mover = Object.FindFirstObjectByType<Vesper.Debugging.DraisineDebugMover>(FindObjectsInactive.Include);
+            if (mover == null)
+            {
+                Debug.LogError("[Draisine] В Core нет дрезины.");
+                return false;
+            }
+
+            var count = BuildColliders(mover.transform);
+            Debug.Log($"[Draisine] Коллайдеры корпуса: {count} (скамья, стойка рычага, рамы, стойка турели); рычаг — отдельный объект Lever на оси {LeverPivot}, без коллайдера");
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            return UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
         }
 
         public static bool RebuildInCore()

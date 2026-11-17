@@ -318,6 +318,8 @@ namespace Vesper.EditorDebug
                 yield return Mutants(c);
                 yield return DarkHour(c);
                 yield return Flow(c);
+                yield return SmokeWeaponVideo.Weapons(c);
+                yield return SmokeWeaponVideo.Video(c);
                 yield return Finale(c);
                 HapticsReport(c);
 
@@ -918,15 +920,19 @@ namespace Vesper.EditorDebug
                     : "  · FuturiftOutput в пробе не запущен, углы капсулы не измерены\n");
 
                 yield return c.WaitFor(() => sequence.Current == Vesper.Finale.FinaleSequence.Stage.Video || ended, 5f);
-                stageStart = Time.time;
+                stageStart = Time.realtimeSinceStartup;
                 yield return c.Wait(0.5f);
-                if (sequence.VideoIsStub)
+                var finaleVideo = Cutscenes.VideoCutscene.For(Cutscenes.VideoCutscene.FinaleId);
+                if (finaleVideo != null)
+                    c.Check(finaleVideo.Playing && GameObject.Find("VideoScreen_" + finaleVideo.Id) != null,
+                        $"Видео финала на экране в VR: {finaleVideo.Source}{(finaleVideo.IsStub ? " (заглушка)" : "")}, {finaleVideo.Duration:0.0} с");
+                else if (sequence.VideoIsStub)
                     c.Check(Cutscenes.TitleCard.Visible && Cutscenes.TitleCard.Text == Vesper.Finale.FinaleSequence.VideoStubLine,
                         $"Слот видео финала — заглушка: чёрный экран, надпись «{Cutscenes.TitleCard.Text}»");
                 else
                     c.log.Append("  · Слот видео финала: назначен клип\n");
                 yield return c.WaitFor(() => ended, 60f);
-                c.Check(ended, $"Финал завершён, слот видео занял {Time.time - stageStart:0.0} с");
+                c.Check(ended, $"Финал завершён, слот видео занял {Time.realtimeSinceStartup - stageStart:0.0} с");
                 c.Check(sequence.Heartbeats > 0 && c.heartbeats == sequence.Heartbeats,
                     $"Пульс только в слоте видео: ударов {sequence.Heartbeats}, событий пульса за весь прогон {c.heartbeats}");
                 var flow = Vesper.UI.GameFlow.Instance;

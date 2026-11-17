@@ -162,11 +162,49 @@ namespace Vesper.Detail
                 var bottom = height * (0.22f + 0.62f * k / tiers);
                 var top = Mathf.Min(height, bottom + height * (0.42f - 0.05f * k));
                 var r = crown * (1f - 0.68f * k / tiers);
-                cell.high.Cylinder(foliage, P(bottom), P(top), r, 0f, 7);
+                Whorl(cell.high, foliage, ground, rotation, bottom, top, r, k);
             }
 
             cell.low.Cylinder(foliage, P(height * 0.22f), P(height), crown * 0.95f, 0f, 5);
             SetTint(cell, White);
+        }
+
+        private static void Whorl(DetailMesh mesh, DetailMat mat, Vector3 ground, Quaternion rotation, float bottom, float top, float radius, int tier)
+        {
+            var seed = Mathf.RoundToInt(ground.x * 13f) * 31 + Mathf.RoundToInt(ground.z * 17f) + tier * 101;
+            var lobes = radius > 1.2f ? 9 : radius > 0.6f ? 7 : 5;
+            var count = lobes * 2;
+            var twist = DetailMesh.Hash(seed, 1, 2) * Mathf.PI * 2f;
+            var droop = Mathf.Min(0.55f, (top - bottom) * 0.22f);
+            var lean = rotation * new Vector3((DetailMesh.Hash(seed, 3, 4) - 0.5f) * radius * 0.12f, 0f, (DetailMesh.Hash(seed, 5, 6) - 0.5f) * radius * 0.12f);
+            var up = rotation * Vector3.up;
+            var apex = ground + rotation * new Vector3(0f, top, 0f) + lean;
+            var hub = ground + rotation * new Vector3(0f, bottom + droop * 0.6f, 0f);
+            var apexIndex = mesh.Point(apex, up, new Vector2(0.5f, 1f));
+            var hubIndex = mesh.Point(hub, -up, new Vector2(0.5f, 0f));
+            var outer = new int[count];
+            var under = new int[count];
+            var radials = new Vector3[count];
+            for (var i = 0; i < count; i++)
+            {
+                var tip = i % 2 == 0;
+                var angle = twist + i * Mathf.PI * 2f / count + (DetailMesh.Hash(seed, i, 7) - 0.5f) * 0.25f;
+                var reach = radius * (tip ? Mathf.Lerp(0.88f, 1.18f, DetailMesh.Hash(seed, i, 8)) : Mathf.Lerp(0.5f, 0.66f, DetailMesh.Hash(seed, i, 9)));
+                var y = bottom - (tip ? droop * Mathf.Lerp(0.7f, 1.2f, DetailMesh.Hash(seed, i, 10)) : -droop * 0.25f);
+                var local = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                var rim = ground + rotation * (local * reach + Vector3.up * y);
+                radials[i] = rotation * local;
+                var u = (float)i / count * 2f;
+                outer[i] = mesh.Point(rim, (radials[i] + up * 0.6f).normalized, new Vector2(u, 0f));
+                under[i] = mesh.Point(rim, (radials[i] * 0.4f - up).normalized, new Vector2(u, 0.2f));
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                var j = (i + 1) % count;
+                mesh.Face(mat, apexIndex, outer[i], outer[j], radials[i] + radials[j] + up * 0.5f);
+                mesh.Face(mat, hubIndex, under[i], under[j], -up);
+            }
         }
 
         public static void Dead(LodCells.Cell cell, System.Random random, Vector3 ground, Quaternion rotation, float height, float radius, float reach,

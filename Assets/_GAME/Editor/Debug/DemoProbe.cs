@@ -316,7 +316,7 @@ namespace Vesper.EditorDebug
                 Check(lights != null && lit > 0 && lights.Lit == 0, $"Огни базы погасли: {lit} → {(lights != null ? lights.Lit : -1)}");
                 Check(flood > 0.99f, $"Свет залил всё белым ({flood:0.00})");
                 if (sequence != null)
-                    Check(sequence.Heartbeats > 0 && (!sequence.VideoIsStub || TitleCard.Text == FinaleSequence.VideoStubLine),
+                    Check(sequence.Heartbeats > 0 && (!sequence.VideoIsStub || TitleCard.Text == FinaleSequence.VideoStubLine || Vesper.Cutscenes.VideoCutscene.For(Vesper.Cutscenes.VideoCutscene.FinaleId) != null),
                         $"Слот видео: {(sequence.VideoIsStub ? $"заглушка «{TitleCard.Text}»" : "клип")}, ударов пульса {sequence.Heartbeats}; запись: {(sequence.RecordIsStub ? "заглушка" : "клип")} {sequence.RecordSeconds:0.#} с");
                 yield return WaitFor(() => flow.Current == GameFlow.State.End, 20f);
                 Check(flow.Current == GameFlow.State.End, $"Экран «Конец» ({flow.Current})");

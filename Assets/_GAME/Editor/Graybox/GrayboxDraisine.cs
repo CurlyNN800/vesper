@@ -34,6 +34,7 @@ namespace Vesper.Graybox
 
             BuildTurret(t);
             DraisineModel.Build(t);
+            Vesper.EditorCombat.PistolBuilder.Build(t);
 
             var rigAnchor = GrayboxKit.Group(t, "RigAnchor").transform;
             rigAnchor.localPosition = RigAnchorLocal;

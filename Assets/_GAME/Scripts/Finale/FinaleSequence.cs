@@ -181,6 +181,16 @@ namespace Vesper.Finale
 
         private IEnumerator PlayVideo()
         {
+            var cutscene = VideoCutscene.For(VideoCutscene.FinaleId);
+            if (cutscene != null)
+            {
+                ClearSphere();
+                yield return cutscene.Play();
+                VideoIsStub = cutscene.IsStub;
+                Heartbeats = cutscene.Pulses;
+                yield break;
+            }
+
             VideoIsStub = finaleVideo == null;
             var shell = Overlay(Color.black, false, 4000);
             var text = Overlay(Color.white, true, 4001);

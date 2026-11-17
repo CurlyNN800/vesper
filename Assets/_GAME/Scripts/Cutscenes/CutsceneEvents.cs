@@ -20,6 +20,7 @@ namespace Vesper.Cutscenes
         public static event Action<string> MemoryEnded;
         public static event Action<string> Cue;
         public static event Action<string, float> Poison;
+        public static event Action<string, CutsceneMotionMark> Motion;
 
         internal static void RaiseStarted(string id) => Started?.Invoke(id);
         internal static void RaiseEnded(string id) => Ended?.Invoke(id);
@@ -36,6 +37,7 @@ namespace Vesper.Cutscenes
         internal static void RaiseMemoryEnded(string id) => MemoryEnded?.Invoke(id);
         internal static void RaiseCue(string cue) => Cue?.Invoke(cue);
         internal static void RaisePoison(string id, float level) => Poison?.Invoke(id, level);
+        internal static void RaiseMotion(string id, CutsceneMotionMark mark) => Motion?.Invoke(id, mark);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -55,6 +57,7 @@ namespace Vesper.Cutscenes
             MemoryEnded = null;
             Cue = null;
             Poison = null;
+            Motion = null;
         }
     }
 }

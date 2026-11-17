@@ -134,6 +134,18 @@ namespace Vesper.EditorDebug
                         case "operator":
                             ok &= Vesper.EditorSetup.CoreSceneSetup.ApplyOperatorSetup();
                             break;
+                        case "video":
+                            ok &= Vesper.EditorCutscenes.VideoCutsceneBuilder.RebuildInCore(Array.IndexOf(args, "-forceStubs") >= 0);
+                            break;
+                        case "draisinecolliders":
+                            ok &= DraisineModel.RebuildCollidersInCore();
+                            break;
+                        case "pistol":
+                            ok &= Vesper.EditorCombat.PistolBuilder.RebuildInCore();
+                            break;
+                        case "forestdetail":
+                            DetailLayer.Apply(GrayboxKit.OpenScene(ForestGraybox.SceneName, false), GrayboxKit.LoadLayout());
+                            break;
                         case "draisine":
                             ok &= DraisineModel.RebuildInCore();
                             break;

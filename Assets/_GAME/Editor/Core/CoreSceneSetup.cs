@@ -83,6 +83,7 @@ namespace Vesper.EditorSetup
                 gameplay.AddComponent<StartOnFoot>();
                 gameplay.AddComponent<Vesper.Combat.WeaponMount>();
                 gameplay.AddComponent<Vesper.Finale.FinaleSequence>();
+                Vesper.EditorCutscenes.VideoCutsceneBuilder.Build(t);
                 var mutants = GrayboxKit.Group(t, "Mutants");
                 var spawner = mutants.AddComponent<Vesper.Enemies.MutantSpawner>();
                 spawner.Setup(Vesper.EditorEnemies.MutantPrefabBuilder.Build(), layout, mover);

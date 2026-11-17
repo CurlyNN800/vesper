@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e68e514b76622f6468f32b7229e86d7b, type: 3}
+  m_Name: Voice_Finale
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Cutscenes.CutsceneVoiceTrack
+  lines:
+  - time: 6
+    clip: {fileID: 0}
+    resourceId: voice_companion_grave
+    subtitle: "[\u0422\u0415\u041A\u0421\u0422: \u0440\u0435\u043F\u043B\u0438\u043A\u0430
+      \u0442\u043E\u0432\u0430\u0440\u0438\u0449\u0430 \u0443 \u043C\u043E\u0433\u0438\u043B\u044B]"
+    stubSeconds: 3
+    volume: 1
