@@ -25,6 +25,7 @@ namespace Vesper.Audio
         public const string Poison = "poison";
         public const string Glitch = "glitch";
         public const string Shovel = "shovel";
+        public const string MutantDie = "mutant_die";
 
         private const int Rate = 44100;
 
@@ -42,6 +43,8 @@ namespace Vesper.Audio
         [SerializeField, Min(1)] private int voices = 12;
 
         private readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
+        private readonly Dictionary<string, List<AudioClip>> variants = new Dictionary<string, List<AudioClip>>();
+        private readonly Dictionary<string, AudioClip> lastVariant = new Dictionary<string, AudioClip>();
         private readonly List<AudioSource> pool = new List<AudioSource>();
         private AudioSource source2D;
         private int next;
@@ -65,6 +68,8 @@ namespace Vesper.Audio
         public static void PlayAt(string id, Vector3 position, float volume = 1f, float pitch = 1f) => Ensure().Play3D(id, position, volume, pitch);
 
         public static AudioClip ClipFor(string id) => Ensure().Clip(id);
+
+        public static bool Has(string id) => !string.IsNullOrEmpty(id) && (Ensure().clips.ContainsKey(id) || Ensure().variants.ContainsKey(id));
 
         private static AudioManager Ensure()
         {
@@ -110,6 +115,26 @@ namespace Vesper.Audio
                 if (!clips.ContainsKey(clip.name))
                     clips[clip.name] = clip;
             }
+
+            foreach (var pair in clips)
+            {
+                var cut = pair.Key.LastIndexOf('_');
+                if (cut <= 0 || !int.TryParse(pair.Key.Substring(cut + 1), out _))
+                    continue;
+                var id = pair.Key.Substring(0, cut);
+                if (!variants.TryGetValue(id, out var list))
+                    variants[id] = list = new List<AudioClip>();
+                list.Add(pair.Value);
+            }
+
+            foreach (var pair in variants)
+            {
+                if (clips.TryGetValue(pair.Key, out var main))
+                    pair.Value.Add(main);
+            }
+
+            if (GetComponent<Soundscape>() == null)
+                gameObject.AddComponent<Soundscape>();
         }
 
         private void OnEnable()
@@ -152,7 +177,7 @@ namespace Vesper.Audio
 
         private void OnMutantSpawned(Mutant mutant) => Play3D(Growl, mutant.transform.position, 0.8f, Random.Range(0.8f, 1.15f));
 
-        private void OnMutantDied(Mutant mutant) => Play3D(Growl, mutant.transform.position, 0.6f, 0.6f);
+        private void OnMutantDied(Mutant mutant) => Play3D(MutantDie, mutant.transform.position, 0.8f, Random.Range(0.9f, 1.05f));
 
         private void OnNoteRead(NoteData note) => Play2D(Paper, 0.6f, 1f);
 
@@ -189,8 +214,7 @@ namespace Vesper.Audio
             var clip = Clip(id);
             if (clip == null || pool.Count == 0)
                 return;
-            var s = pool[next];
-            next = (next + 1) % pool.Count;
+            var s = NextVoice();
             s.transform.position = position;
             s.pitch = pitch;
             s.clip = clip;
@@ -198,10 +222,37 @@ namespace Vesper.Audio
             s.Play();
         }
 
+        private AudioSource NextVoice()
+        {
+            for (var i = 0; i < pool.Count; i++)
+            {
+                var s = pool[(next + i) % pool.Count];
+                if (s.isPlaying)
+                    continue;
+                next = (next + i + 1) % pool.Count;
+                return s;
+            }
+
+            var oldest = pool[next];
+            next = (next + 1) % pool.Count;
+            return oldest;
+        }
+
+        private AudioClip Pick(string id, List<AudioClip> list)
+        {
+            var index = Random.Range(0, list.Count);
+            if (list.Count > 1 && lastVariant.TryGetValue(id, out var last) && list[index] == last)
+                index = (index + 1) % list.Count;
+            lastVariant[id] = list[index];
+            return list[index];
+        }
+
         private AudioClip Clip(string id)
         {
             if (string.IsNullOrEmpty(id))
                 return null;
+            if (variants.TryGetValue(id, out var list))
+                return Pick(id, list);
             if (clips.TryGetValue(id, out var clip))
                 return clip;
             clip = Synthesize(id);
