@@ -2,9 +2,11 @@ using System.Collections.Generic;
 using UnityEngine;
 using Vesper.Combat;
 using Vesper.Cutscenes;
+using Vesper.Enemies;
 using Vesper.Events;
 using Vesper.Finale;
 using Vesper.Level;
+using Vesper.Turret;
 using Vesper.UI;
 
 namespace Vesper.Platform
@@ -39,7 +41,16 @@ namespace Vesper.Platform
         [SerializeField, Min(0.02f)] private float videoAttack = 0.25f;
         [SerializeField, Min(0.02f)] private float videoRelease = 0.8f;
 
+        [Header("Motion cueing")]
+        [SerializeField] private MotionCueing cueing = new MotionCueing();
+        [Tooltip("Нужен для кривизны пути. Пусто — берётся у BaseArrival")]
+        [SerializeField] private LevelLayout layout;
+
         private const float MaxTremor = 3f;
+        private const float CurvatureSpan = 1.5f;
+        private const float GamePitchMin = -FuturiftOutput.OfficialPitchMax;
+        private const float GamePitchMax = -FuturiftOutput.OfficialPitchMin;
+        private const float GameRollLimit = FuturiftOutput.OfficialRollLimit;
 
         private IPlatformOutput output;
         private Vector2 track;
@@ -58,6 +69,14 @@ namespace Vesper.Platform
             public CutsceneMotionMark mark;
             public float age;
         }
+
+        public MotionCueing Cueing => cueing;
+
+        public Vector2 TrackTiltOutput => track;
+
+        public Vector2 Output { get; private set; }
+
+        public float Curvature { get; private set; }
 
         public bool Idle => finished || Failing || OnFoot;
 
@@ -96,6 +115,9 @@ namespace Vesper.Platform
             CutsceneEvents.PlatformTilt += OnCue;
             CutsceneEvents.Motion += OnMotion;
             CutsceneEvents.Ended += OnCutsceneEnded;
+            Mutant.HitDraisine += OnMutantHit;
+            DraisineTurret.TurretFired += OnTurretFired;
+            PlayerHealth.PlayerHit += OnPlayerHit;
         }
 
         private void OnDisable()
@@ -105,6 +127,9 @@ namespace Vesper.Platform
             CutsceneEvents.PlatformTilt -= OnCue;
             CutsceneEvents.Motion -= OnMotion;
             CutsceneEvents.Ended -= OnCutsceneEnded;
+            Mutant.HitDraisine -= OnMutantHit;
+            DraisineTurret.TurretFired -= OnTurretFired;
+            PlayerHealth.PlayerHit -= OnPlayerHit;
             if (keyboard != null)
                 keyboard.DriveOutput = true;
             output?.SetTargetTilt(0f, 0f);
@@ -268,6 +293,64 @@ namespace Vesper.Platform
             return result;
         }
 
+        private static Transform Draisine => EventDirector.Instance != null ? (EventDirector.Instance.Progress as Component)?.transform : null;
+
+        private static Vector2 TiltToward(Vector3 localPush) => new Vector2(-localPush.z, localPush.x);
+
+        private void OnMutantHit(DraisineHitInfo hit)
+        {
+            var draisine = Draisine;
+            if (draisine == null || OnFoot)
+                return;
+            var push = draisine.InverseTransformDirection(hit.direction);
+            if (Mathf.Abs(push.x) + Mathf.Abs(push.z) < 0.01f)
+                push = Vector3.left * hit.side;
+            cueing.Kick(MotionCueing.Term.MutantHit, TiltToward(push), cueing.mutantHitDegrees);
+        }
+
+        private void OnTurretFired(TurretShot shot)
+        {
+            var draisine = Draisine;
+            if (draisine == null || OnFoot)
+                return;
+            cueing.Kick(MotionCueing.Term.Turret, TiltToward(draisine.InverseTransformDirection(-shot.direction)), cueing.turretDegrees);
+        }
+
+        private void OnPlayerHit(PlayerHitInfo hit)
+        {
+            if (OnFoot)
+                return;
+            cueing.Kick(MotionCueing.Term.PlayerHit, TiltToward(hit.localDirection), cueing.playerHitDegrees * Mathf.Lerp(0.5f, 1f, hit.strength));
+        }
+
+        private float SampleCurvature(float distance)
+        {
+            if (layout == null)
+            {
+                var arrival = FindFirstObjectByType<BaseArrival>();
+                layout = arrival != null ? arrival.Layout : null;
+                if (layout == null)
+                    return 0f;
+            }
+
+            var from = Mathf.Max(0f, distance - CurvatureSpan);
+            var to = Mathf.Min(layout.TotalLength, distance + CurvatureSpan);
+            if (to - from < 0.1f)
+                return 0f;
+            return Mathf.DeltaAngle(layout.EvaluateGlobal(from).yaw, layout.EvaluateGlobal(to).yaw) * Mathf.Deg2Rad / (to - from);
+        }
+
+        private Vector2 StepCueing(bool active)
+        {
+            var progress = EventDirector.Instance != null ? EventDirector.Instance.Progress : null;
+            var surface = TrackSurface.Active;
+            if (progress == null)
+                return cueing.Step(Time.unscaledDeltaTime, false, 0f, 0f, 0f, 0f, 0f);
+            Curvature = SampleCurvature(progress.GlobalDistance);
+            return cueing.Step(Time.unscaledDeltaTime, active, progress.GlobalDistance, progress.Speed, Curvature,
+                surface != null ? surface.Tilt.roughness : 0f, PlatformSettings.Intensity);
+        }
+
         private void Update()
         {
             var target = Vector2.zero;
@@ -291,8 +374,12 @@ namespace Vesper.Platform
             var video = Video();
             VideoOffset = Failing ? Vector2.zero : video;
 
+            var cues = StepCueing(playing && !Idle);
+
             var manual = keyboard != null ? keyboard.Offset : Vector2.zero;
-            output.SetTargetTilt(track.x + VideoOffset.x + manual.x, track.y + VideoOffset.y + manual.y);
+            var sum = track + VideoOffset + cues + manual;
+            Output = new Vector2(Mathf.Clamp(sum.x, GamePitchMin, GamePitchMax), Mathf.Clamp(sum.y, -GameRollLimit, GameRollLimit));
+            output.SetTargetTilt(Output.x, Output.y);
         }
     }
 }

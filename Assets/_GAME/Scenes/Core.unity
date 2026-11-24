@@ -1618,6 +1618,38 @@ MonoBehaviour:
   videoMaxTilt: 12
   videoAttack: 0.25
   videoRelease: 0.8
+  cueing:
+    master: 1
+    totalLimit: 6
+    fadeSeconds: 0.5
+    surge: 1
+    surgeGain: 1.6
+    surgeLimit: 4
+    surgeSmooth: 0.35
+    surgeWashout: 3
+    surgeFloor: 0.35
+    curve: 1
+    curveGain: 10
+    curveLimit: 4
+    curveSmooth: 0.6
+    track: 1
+    jointSpacing: 12.5
+    jointPitch: 0.55
+    roughAmplitude: 0.35
+    roughLength: 2.2
+    switches:
+    - 960
+    - 1060
+    switchRoll: 0.9
+    mutantHit: 1
+    mutantHitDegrees: 1.8
+    turret: 1
+    turretDegrees: 0.3
+    playerHit: 1
+    playerHitDegrees: 1.5
+    joltAttack: 0.05
+    joltDecay: 0.18
+  layout: {fileID: 0}
 --- !u!114 &596592079
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4949,6 +4981,12 @@ GameObject:
   - component: {fileID: 1936402124}
   - component: {fileID: 1936402123}
   - component: {fileID: 1936402122}
+  - component: {fileID: 1936402130}
+  - component: {fileID: 1936402129}
+  - component: {fileID: 1936402128}
+  - component: {fileID: 1936402127}
+  - component: {fileID: 1936402126}
+  - component: {fileID: 1936402125}
   m_Layer: 0
   m_Name: Gameplay
   m_TagString: Untagged
@@ -5289,6 +5327,165 @@ MonoBehaviour:
   maxStartDistance: 5
   sceneWait: 20
   fadeIn: 1.2
+--- !u!114 &1936402125
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1936402109}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a62cb267df99bc74594c5d9fb7a0479b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Visuals.BaseBounce
+  gain: 0.3
+  rangeScale: 1.5
+  drop: 1.8
+  groundTint: {r: 1, g: 0.86, b: 0.7, a: 1}
+  maxLights: 24
+  viewDistance: 130
+  minSpacing: 3
+--- !u!114 &1936402126
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1936402109}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f17e2eb1325fb3c40a5521803a86fbd7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Visuals.PuddleReflections
+  resolution: 128
+  refreshDistance: 8
+  refreshSeconds: 3
+  framesPerFace: 3
+  farPlane: 55
+  ahead: 5
+  blendSeconds: 0.6
+--- !u!114 &1936402127
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1936402109}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c4729c98469592e40b0a05093676ca54, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Visuals.AirParticles
+  box: {x: 16, y: 7, z: 16}
+  airs:
+  - scene: Forest
+    count: 260
+    size: {x: 0.012, y: 0.035}
+    color: {r: 0.55, g: 0.52, b: 0.5, a: 0.55}
+    drift: {x: 0.25, y: -0.28, z: 0.1}
+    turbulence: 0.35
+  - scene: Metro
+    count: 340
+    size: {x: 0.006, y: 0.016}
+    color: {r: 0.8, g: 0.76, b: 0.68, a: 0.5}
+    drift: {x: 0.04, y: -0.03, z: 0.05}
+    turbulence: 0.12
+  - scene: Base
+    count: 240
+    size: {x: 0.01, y: 0.028}
+    color: {r: 0.6, g: 0.56, b: 0.52, a: 0.5}
+    drift: {x: 0.5, y: -0.16, z: 0.2}
+    turbulence: 0.3
+--- !u!114 &1936402128
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1936402109}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5c74ada5d8f09347be90f516b1c9d11, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Visuals.LocationGrade
+  blendSeconds: 4
+  weight: 1
+  grades:
+  - scene: Forest
+    shadows: {r: 0.97, g: 1, b: 1.04, a: 1}
+    midtones: {r: 1, g: 0.99, b: 0.97, a: 1}
+    highlights: {r: 1.03, g: 1, b: 0.95, a: 1}
+    splitShadows: {r: 0.44, g: 0.5, b: 0.56, a: 1}
+    splitHighlights: {r: 0.55, g: 0.5, b: 0.44, a: 1}
+    vignetteAdd: 0
+    vignetteColor: {r: 0, g: 0, b: 0, a: 1}
+    grainAdd: 0.02
+  - scene: Metro
+    shadows: {r: 0.96, g: 1.02, b: 1, a: 1}
+    midtones: {r: 0.99, g: 1.01, b: 0.98, a: 1}
+    highlights: {r: 1.05, g: 1, b: 0.9, a: 1}
+    splitShadows: {r: 0.42, g: 0.53, b: 0.5, a: 1}
+    splitHighlights: {r: 0.58, g: 0.52, b: 0.4, a: 1}
+    vignetteAdd: 0.04
+    vignetteColor: {r: 0.01, g: 0.015, b: 0.01, a: 1}
+    grainAdd: 0.06
+  - scene: Base
+    shadows: {r: 0.97, g: 0.99, b: 1.05, a: 1}
+    midtones: {r: 1.02, g: 1, b: 0.97, a: 1}
+    highlights: {r: 1.07, g: 1.01, b: 0.9, a: 1}
+    splitShadows: {r: 0.42, g: 0.48, b: 0.58, a: 1}
+    splitHighlights: {r: 0.6, g: 0.52, b: 0.4, a: 1}
+    vignetteAdd: -0.04
+    vignetteColor: {r: 0.01, g: 0.01, b: 0.02, a: 1}
+    grainAdd: -0.02
+--- !u!114 &1936402129
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1936402109}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 05a784bba9ea03b429f9428b19646d05, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Visuals.MetroVolumetrics
+  fogWeight: 1
+  fadeSeconds: 2.5
+  boxSize: 60
+  lampDistance: 19
+  lampGain: 0.35
+  headlightOffset: {x: 0, y: 0.95, z: 1.25}
+  headlightPitch: 4
+  headlightColor: {r: 1, g: 0.83, b: 0.6, a: 1}
+  headlightIntensity: 60
+  headlightRange: 32
+  headlightAngle: 52
+  beamGain: 0.5
+--- !u!114 &1936402130
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1936402109}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 14c8a9bf299a60048953b953850e2227, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Combat.HapticsOutput
+  appId: 
+  apiKey: 
+  turretShot: 0.55
+  pistolShot: 0.9
+  mutantHit: 0.8
+  playerHit: 1
+  grab: 0.35
+  heartbeat: 0.4
+  darkHour: 0.6
+  leverStroke: 0.6
+  darkHourInterval: 0.45
 --- !u!1 &1996234923
 GameObject:
   m_ObjectHideFlags: 0

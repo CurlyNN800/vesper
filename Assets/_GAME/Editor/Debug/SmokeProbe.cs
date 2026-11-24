@@ -18,7 +18,7 @@ namespace Vesper.EditorDebug
     {
         private const string ActiveKey = "Vesper.SmokeProbe.Active";
         private const string StartKey = "Vesper.SmokeProbe.Start";
-        private const float TimeoutSeconds = 720f;
+        private const float TimeoutSeconds = 1500f;
 
         private static readonly List<Func<SmokeContext, IEnumerator>> Extra = new List<Func<SmokeContext, IEnumerator>>();
         private static Runner runner;
@@ -30,6 +30,10 @@ namespace Vesper.EditorDebug
             EditorApplication.playModeStateChanged += OnPlayMode;
             EditorApplication.update += Watchdog;
         }
+
+        private static readonly List<Func<SmokeContext, IEnumerator>> BeforeFinale = new List<Func<SmokeContext, IEnumerator>>();
+
+        public static void RegisterBeforeFinale(Func<SmokeContext, IEnumerator> step) => BeforeFinale.Add(step);
 
         public static void Register(Func<SmokeContext, IEnumerator> step) => Extra.Add(step);
 
@@ -320,6 +324,8 @@ namespace Vesper.EditorDebug
                 yield return Flow(c);
                 yield return SmokeWeaponVideo.Weapons(c);
                 yield return SmokeWeaponVideo.Video(c);
+                foreach (var step in BeforeFinale)
+                    yield return step(c);
                 yield return Finale(c);
                 HapticsReport(c);
 

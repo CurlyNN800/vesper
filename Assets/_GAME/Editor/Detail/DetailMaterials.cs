@@ -43,6 +43,7 @@ namespace Vesper.Detail
     {
         public const string Folder = "Assets/_GAME/Materials/Detail";
         public const string TriplanarShader = "Vesper/TriplanarSimpleLit";
+        public const string PuddleShader = "Vesper/Puddle";
         public const string RimShader = "Vesper/MoonRimSimpleLit";
         public const string SignTexturePath = ProceduralTextures.Folder + "/T_StationSign.png";
 
@@ -61,6 +62,7 @@ namespace Vesper.Detail
             public Color emission;
             public bool lit;
             public bool rim;
+            public bool puddle;
         }
 
         private static readonly Dictionary<DetailMat, Material> Cache = new Dictionary<DetailMat, Material>();
@@ -85,7 +87,7 @@ namespace Vesper.Detail
             DetailMat.Paper => new Spec { tint = new Color(0.55f, 0.53f, 0.47f), tiling = 1f, specular = 0.02f, smoothness = 0.1f },
             DetailMat.Cable => new Spec { tint = new Color(0.035f, 0.035f, 0.035f), tiling = 1f, specular = 0.3f, smoothness = 0.5f },
             DetailMat.DarkPaint => new Spec { tex = DetailTex.Metal, tint = new Color(0.3f, 0.3f, 0.3f), tiling = 1f, specular = 0.2f, smoothness = 0.35f },
-            DetailMat.Puddle => new Spec { tint = new Color(0.02f, 0.024f, 0.03f), tiling = 1f, smoothness = 0.93f, lit = true },
+            DetailMat.Puddle => new Spec { tint = new Color(0.02f, 0.024f, 0.03f), tiling = 1f, smoothness = 0.93f, lit = true, puddle = true },
             DetailMat.LampGlow => new Spec { tint = new Color(1f, 0.92f, 0.75f), tiling = 1f, emission = LampGlowColor },
             DetailMat.Ash => new Spec { tex = DetailTex.Concrete, tint = new Color(0.16f, 0.15f, 0.14f), tiling = 1f, specular = 0.02f, smoothness = 0.05f },
             DetailMat.Cloth => new Spec { tex = DetailTex.Fabric, tint = new Color(1.6f, 1.5f, 1.35f), tiling = 2f, specular = 0.02f, smoothness = 0.1f },
@@ -153,6 +155,14 @@ namespace Vesper.Detail
 
         private static Shader ShaderFor(Spec spec)
         {
+            if (spec.puddle)
+            {
+                var puddle = Shader.Find(PuddleShader);
+                if (puddle != null)
+                    return puddle;
+                Debug.LogError($"[Detail] Не найден шейдер {PuddleShader}.");
+            }
+
             if (spec.rim)
             {
                 var rim = Shader.Find(RimShader);
@@ -195,6 +205,12 @@ namespace Vesper.Detail
         {
             material.enableInstancing = true;
             material.SetColor("_BaseColor", spec.tint);
+            if (spec.puddle)
+            {
+                material.SetFloat("_Smoothness", spec.smoothness);
+                return;
+            }
+
             var albedo = spec.tex.HasValue ? ProceduralTextures.Albedo(spec.tex.Value) : null;
             var normal = spec.tex.HasValue ? ProceduralTextures.Normal(spec.tex.Value) : null;
             if (mat == DetailMat.Sign)

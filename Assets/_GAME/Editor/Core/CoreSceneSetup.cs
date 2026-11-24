@@ -83,6 +83,7 @@ namespace Vesper.EditorSetup
                 gameplay.AddComponent<StartOnFoot>();
                 gameplay.AddComponent<Vesper.Combat.WeaponMount>();
                 gameplay.AddComponent<Vesper.Finale.FinaleSequence>();
+                AddImmersion(gameplay);
                 Vesper.EditorCutscenes.VideoCutsceneBuilder.Build(t);
                 var mutants = GrayboxKit.Group(t, "Mutants");
                 var spawner = mutants.AddComponent<Vesper.Enemies.MutantSpawner>();
@@ -103,6 +104,22 @@ namespace Vesper.EditorSetup
                 Undo.CollapseUndoOperations(group);
                 EditorUtility.ClearProgressBar();
             }
+        }
+
+        private static void AddImmersion(GameObject target)
+        {
+            Require<Vesper.Combat.HapticsOutput>(target);
+            Require<Vesper.Visuals.MetroVolumetrics>(target);
+            Require<Vesper.Visuals.LocationGrade>(target);
+            Require<Vesper.Visuals.AirParticles>(target);
+            Require<Vesper.Visuals.PuddleReflections>(target);
+            Require<Vesper.Visuals.BaseBounce>(target);
+        }
+
+        private static void Require<T>(GameObject target) where T : Component
+        {
+            if (target.GetComponent<T>() == null)
+                target.AddComponent<T>();
         }
 
         public static bool ApplyOperatorSetup()
@@ -129,6 +146,7 @@ namespace Vesper.EditorSetup
                 flow.gameObject.AddComponent<Vesper.Combat.WeaponMount>();
             if (flow.GetComponent<Vesper.Finale.FinaleSequence>() == null)
                 flow.gameObject.AddComponent<Vesper.Finale.FinaleSequence>();
+            AddImmersion(flow.gameObject);
 
             foreach (var simulator in Object.FindObjectsByType<UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation.XRDeviceSimulator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {

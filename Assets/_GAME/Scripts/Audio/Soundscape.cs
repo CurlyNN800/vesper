@@ -305,7 +305,10 @@ namespace Vesper.Audio
             if (ready == null)
                 return;
             growlAt[ready] = Time.time + Random.Range(growlInterval.x, growlInterval.y);
-            AudioManager.PlayAt(AudioManager.Growl, ready.transform.position + Vector3.up, 0.55f, Random.Range(0.8f, 1.1f));
+            if (ready.Sounds != null)
+                ready.Sounds.Growl();
+            else
+                AudioManager.PlayAt(AudioManager.Growl, ready.transform.position + Vector3.up, 0.55f, Random.Range(0.8f, 1.1f));
         }
 
         private void UpdateDetails()

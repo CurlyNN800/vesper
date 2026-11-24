@@ -12,7 +12,16 @@ namespace Vesper.Enemies
             Idle,
             Chase,
             Attack,
-            Dead
+            Dead,
+            Leap,
+            Cling
+        }
+
+        public enum Behaviour
+        {
+            Ambush,
+            Chaser,
+            Leaper
         }
 
         [Header("Здоровье")]
@@ -42,12 +51,35 @@ namespace Vesper.Enemies
         [SerializeField, Min(0.1f)] private float attackInterval = 1.1f;
         [SerializeField, Min(0f)] private float attackDamage = 10f;
 
+        [Header("Погоня")]
+        [Tooltip("Множитель скорости преследователя")]
+        [SerializeField, Range(1f, 1.6f)] private float chaserSpeed = 1.15f;
+
+        [Header("Прыжок на дрезину")]
+        [SerializeField] private Vector2 leapRange = new Vector2(1f, 5f);
+        [SerializeField, Min(0.1f)] private float leapSeconds = 0.55f;
+        [SerializeField, Min(0f)] private float leapHeight = 0.9f;
+        [SerializeField, Min(0.5f)] private float leapCooldown = 6f;
+        [Tooltip("Сколько ударов, вися на борту, прежде чем спрыгнуть")]
+        [SerializeField, Min(1)] private int clingHits = 2;
+
+        [Header("Реакция на попадание")]
+        [SerializeField, Min(0f)] private float staggerSeconds = 0.3f;
+        [SerializeField, Range(0.1f, 1f)] private float staggerSpeed = 0.45f;
+
         [Header("Вид")]
         [SerializeField] private Renderer body;
         [SerializeField] private Transform visual;
 
         private static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
+        private static readonly Vector3[] ClingAnchors =
+        {
+            new Vector3(-1.25f, 0.1f, 0.35f), new Vector3(1.25f, 0.1f, 0.35f), new Vector3(-1.25f, 0.1f, -0.7f), new Vector3(1.25f, 0.1f, -0.7f)
+        };
+
+        private static readonly Mutant[] ClingOwners = new Mutant[4];
 
         private readonly RaycastHit[] hits = new RaycastHit[8];
         private MaterialPropertyBlock block;
@@ -70,6 +102,17 @@ namespace Vesper.Enemies
         private DraisineDismount dismount;
         private float strength = 1f;
         private float damageScale = 1f;
+        private MutantRig rig;
+        private MutantAudio sounds;
+        private Renderer[] skins = Array.Empty<Renderer>();
+        private Color skinColor;
+        private Behaviour behaviour;
+        private int clingSlot = -1;
+        private Vector3 leapFrom;
+        private float nextLeap;
+        private int clingCount;
+        private float stagger;
+        private float fallSpeed;
 
         public static event Action<DraisineHitInfo> HitDraisine;
         public static event Action<Mutant> Died;
@@ -82,6 +125,11 @@ namespace Vesper.Enemies
         public float MaxHealth => maxHealth;
         public int Hits { get; private set; }
         public float Strength => strength;
+        public Behaviour Kind => behaviour;
+        public int Leaps { get; private set; }
+        public float Stagger => stagger;
+        public MutantRig Rig => rig;
+        public MutantAudio Sounds => sounds;
         public bool HuntingOnFoot => FootTarget() != null;
 
         private void Awake()
@@ -90,13 +138,18 @@ namespace Vesper.Enemies
             colliders = GetComponentsInChildren<Collider>(true);
             if (visual == null)
                 visual = transform;
+            rig = GetComponent<MutantRig>();
+            sounds = GetComponent<MutantAudio>();
+            if (body != null)
+                skins = Array.FindAll(GetComponentsInChildren<Renderer>(true), r => r.sharedMaterial == body.sharedMaterial);
         }
 
         public void Spawn(Vector3 position, Quaternion rotation, LevelLayout trackLayout, ITrackProgress draisine, Action<Mutant> onRelease) =>
-            Spawn(position, rotation, trackLayout, draisine, onRelease, 1f);
+            Spawn(position, rotation, trackLayout, draisine, onRelease, 1f, Behaviour.Ambush);
 
-        public void Spawn(Vector3 position, Quaternion rotation, LevelLayout trackLayout, ITrackProgress draisine, Action<Mutant> onRelease, float power)
+        public void Spawn(Vector3 position, Quaternion rotation, LevelLayout trackLayout, ITrackProgress draisine, Action<Mutant> onRelease, float power, Behaviour kind)
         {
+            behaviour = kind;
             layout = trackLayout;
             target = draisine;
             targetTransform = (draisine as Component)?.transform;
@@ -113,10 +166,18 @@ namespace Vesper.Enemies
             trackS = float.NaN;
             Hits = 0;
             flash = 0f;
+            skinColor = Color.clear;
+            stagger = 0f;
+            fallSpeed = 0f;
+            clingCount = 0;
+            Leaps = 0;
+            nextLeap = Time.time + 0.5f;
             idleFor = UnityEngine.Random.Range(idleTime.x, Mathf.Max(idleTime.x, idleTime.y));
             foreach (var c in colliders)
                 c.enabled = true;
             gameObject.SetActive(true);
+            rig?.ResetPose();
+            sounds?.ResetCounters();
             SetState(State.Idle);
             Snap();
             Spawned?.Invoke(this);
@@ -126,6 +187,7 @@ namespace Vesper.Enemies
         {
             if (state == State.Inactive)
                 return;
+            ReleaseSlot();
             state = State.Inactive;
             gameObject.SetActive(false);
             release?.Invoke(this);
@@ -137,6 +199,12 @@ namespace Vesper.Enemies
                 return;
             health -= amount;
             flash = 1f;
+            stagger = staggerSeconds;
+            var force = Mathf.Clamp01(amount / maxHealth);
+            rig?.Hit(direction, force);
+            MutantFx.Hit(point, -direction, force);
+            if (health > 0f)
+                sounds?.Growl("growl", 1.2f);
             Damaged?.Invoke(this, amount);
             if (state == State.Idle)
                 SetState(State.Chase);
@@ -150,13 +218,147 @@ namespace Vesper.Enemies
             var away = Vector3.ProjectOnPlane(direction, Vector3.up);
             if (away.sqrMagnitude > 1e-4f)
                 transform.rotation = Quaternion.LookRotation(-away.normalized, Vector3.up);
+            MutantFx.Death(transform.position + Vector3.up, direction);
             Died?.Invoke(this);
         }
 
         private void SetState(State next)
         {
+            if (next != State.Leap && next != State.Cling)
+                ReleaseSlot();
+            if (next == State.Chase && state == State.Idle)
+                sounds?.Growl("growl", 0.95f);
             state = next;
             stateTime = 0f;
+        }
+
+        private bool TakeSlot()
+        {
+            var local = targetTransform.InverseTransformPoint(transform.position);
+            var best = -1;
+            var bestDistance = float.MaxValue;
+            for (var i = 0; i < ClingAnchors.Length; i++)
+            {
+                if (ClingOwners[i] != null || ClingAnchors[i].x * local.x < 0f)
+                    continue;
+                var d = (ClingAnchors[i] - local).sqrMagnitude;
+                if (d >= bestDistance)
+                    continue;
+                bestDistance = d;
+                best = i;
+            }
+
+            if (best < 0)
+                return false;
+            clingSlot = best;
+            ClingOwners[best] = this;
+            return true;
+        }
+
+        private void ReleaseSlot()
+        {
+            if (clingSlot < 0)
+                return;
+            if (ClingOwners[clingSlot] == this)
+                ClingOwners[clingSlot] = null;
+            clingSlot = -1;
+        }
+
+        private bool TryLeap(float distance, float behind)
+        {
+            if (behaviour != Behaviour.Leaper || Time.time < nextLeap || stagger > 0f || Mathf.Abs(behind) > 4.5f)
+                return false;
+            if (distance < leapRange.x || distance > leapRange.y || !TakeSlot())
+                return false;
+            leapFrom = transform.position;
+            Leaps++;
+            SetState(State.Leap);
+            sounds?.Growl("mutant_attack", 1f);
+            return true;
+        }
+
+        private void UpdateLeap(float dt)
+        {
+            if (targetTransform == null || clingSlot < 0 || FootTarget() != null)
+            {
+                Drop();
+                return;
+            }
+
+            var anchor = targetTransform.TransformPoint(ClingAnchors[clingSlot]);
+            var look = Vector3.ProjectOnPlane(targetTransform.position - transform.position, Vector3.up);
+            if (look.sqrMagnitude > 1e-4f)
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(look.normalized, Vector3.up), turnSpeed * dt);
+            visual.localRotation = Quaternion.identity;
+            velocity = targetVelocity;
+
+            if (state == State.Leap)
+            {
+                var t = Mathf.Clamp01(stateTime / leapSeconds);
+                transform.position = Vector3.Lerp(leapFrom, anchor, t) + Vector3.up * (leapHeight * 4f * t * (1f - t));
+                if (t < 1f)
+                    return;
+                SetState(State.Cling);
+                clingCount = 0;
+                nextAttack = Time.time;
+            }
+
+            transform.position = anchor;
+            if (Time.time < nextAttack)
+                return;
+            if (clingCount >= clingHits)
+            {
+                Drop();
+                return;
+            }
+
+            clingCount++;
+            side = Mathf.Sign(ClingAnchors[clingSlot].x);
+            Strike((targetTransform.position - transform.position).normalized, side);
+        }
+
+        private void Drop()
+        {
+            nextLeap = Time.time + leapCooldown;
+            speed = targetVelocity.magnitude;
+            SetState(State.Chase);
+        }
+
+        private void Strike(Vector3 direction, float hitSide)
+        {
+            nextAttack = Time.time + attackInterval;
+            Hits++;
+            HitDraisine?.Invoke(new DraisineHitInfo
+            {
+                mutant = this,
+                position = transform.position,
+                direction = direction,
+                damage = attackDamage * damageScale,
+                side = hitSide
+            });
+        }
+
+        private float AttackPhase => Mathf.Clamp01(1f - (nextAttack - Time.time) / attackInterval);
+
+        private bool Hiding => state == State.Idle && FootTarget() == null && IsAhead();
+
+        private void LateUpdate()
+        {
+            if (rig != null)
+                rig.Animate(state, state == State.Dead || state == State.Idle ? 0f : velocity.magnitude, AttackPhase, Hiding, Time.deltaTime);
+        }
+
+        private void Fall(float dt)
+        {
+            var before = transform.position.y;
+            Snap();
+            var ground = transform.position.y;
+            if (before - ground < 0.05f)
+                return;
+            fallSpeed += 9.81f * dt;
+            var p = transform.position;
+            p.y = Mathf.Max(ground, before - fallSpeed * dt);
+            transform.position = p;
         }
 
         private void Update()
@@ -171,10 +373,11 @@ namespace Vesper.Enemies
             }
 
             stateTime += dt;
+            stagger = Mathf.Max(0f, stagger - dt);
             TrackTarget(dt);
             UpdateFlash(dt);
 
-            if (MonsterGrace.Active && (state == State.Idle || state == State.Chase || state == State.Attack))
+            if (MonsterGrace.Active && (state == State.Idle || state == State.Chase || state == State.Attack || state == State.Leap || state == State.Cling))
             {
                 HoldOff(dt);
                 return;
@@ -191,10 +394,10 @@ namespace Vesper.Enemies
                     }
 
                     var gap = DistanceToTarget();
-                    var waiting = waitAhead && IsAhead() && gap > aggroDistance;
+                    var waiting = waitAhead && IsAhead() && (behaviour == Behaviour.Chaser || gap > aggroDistance);
                     if (waiting && stateTime > maxWait)
                         Despawn();
-                    else if ((!waiting && stateTime >= idleFor) || gap < aggroDistance * 0.5f)
+                    else if ((!waiting && stateTime >= idleFor) || (gap < aggroDistance * 0.5f && behaviour != Behaviour.Chaser))
                         SetState(State.Chase);
                     else if (waiting)
                         FaceTarget(dt);
@@ -206,7 +409,12 @@ namespace Vesper.Enemies
                     else
                         Move(dt);
                     break;
+                case State.Leap:
+                case State.Cling:
+                    UpdateLeap(dt);
+                    break;
                 case State.Dead:
+                    Fall(dt);
                     var fall = Mathf.Clamp01(stateTime / 0.45f);
                     visual.localRotation = Quaternion.Euler(-90f * fall * fall, 0f, 0f);
                     visual.localPosition = Vector3.down * Mathf.Clamp01((stateTime - 1.5f) / 1.5f) * 1.2f;
@@ -218,7 +426,7 @@ namespace Vesper.Enemies
 
         private void HoldOff(float dt)
         {
-            if (state == State.Attack)
+            if (state != State.Idle && state != State.Chase)
                 SetState(State.Chase);
             var foot = FootTarget();
             var anchor = foot != null ? foot : targetTransform;
@@ -300,6 +508,8 @@ namespace Vesper.Enemies
             }
 
             var distance = DistanceToTarget();
+            if (state == State.Chase && TryLeap(distance, behind))
+                return;
             if (state == State.Chase && distance <= attackRange)
                 SetState(State.Attack);
             else if (state == State.Attack && distance > attackRange * 2.5f)
@@ -322,9 +532,14 @@ namespace Vesper.Enemies
                 goal = ahead.position + ahead.Right * (side * sideOffset);
             }
 
-            var wanted = behind > sprintDistance ? sprintSpeed : runSpeed;
+            var chasing = behaviour == Behaviour.Chaser;
+            var wanted = behind > (chasing ? 4f : sprintDistance) ? sprintSpeed : runSpeed;
+            if (chasing)
+                wanted *= chaserSpeed;
             if (state == State.Attack)
                 wanted = Mathf.Min(sprintSpeed, targetVelocity.magnitude + 2f);
+            if (stagger > 0f && state == State.Chase)
+                wanted *= staggerSpeed;
             speed = Mathf.MoveTowards(speed, wanted, acceleration * dt);
 
             var to = goal - transform.position;
@@ -348,16 +563,7 @@ namespace Vesper.Enemies
                 visual.localRotation = Quaternion.Euler(Mathf.Sin(lunge * Mathf.PI) * 25f, 0f, 0f);
                 if (Time.time >= nextAttack && distance <= attackRange)
                 {
-                    nextAttack = Time.time + attackInterval;
-                    Hits++;
-                    HitDraisine?.Invoke(new DraisineHitInfo
-                    {
-                        mutant = this,
-                        position = transform.position,
-                        direction = (targetTransform.position - transform.position).normalized,
-                        damage = attackDamage * damageScale,
-                        side = side
-                    });
+                    Strike((targetTransform.position - transform.position).normalized, side);
                 }
             }
             else
@@ -402,6 +608,8 @@ namespace Vesper.Enemies
                 SetState(State.Chase);
 
             var wanted = state == State.Attack ? 0f : runSpeed * Mathf.Lerp(0.6f, 1f, strength);
+            if (stagger > 0f)
+                wanted *= staggerSpeed;
             speed = Mathf.MoveTowards(speed, wanted, acceleration * dt);
             var dir = to.sqrMagnitude > 1e-4f ? to.normalized : transform.forward;
             if (state != State.Attack && distance > 2.5f)
@@ -419,16 +627,7 @@ namespace Vesper.Enemies
                 visual.localRotation = Quaternion.Euler(Mathf.Sin(lunge * Mathf.PI) * 25f, 0f, 0f);
                 if (Time.time >= nextAttack && distance <= attackRange)
                 {
-                    nextAttack = Time.time + attackInterval;
-                    Hits++;
-                    HitDraisine?.Invoke(new DraisineHitInfo
-                    {
-                        mutant = this,
-                        position = transform.position,
-                        direction = to.normalized,
-                        damage = attackDamage * damageScale,
-                        side = Mathf.Sign(Vector3.Dot(foot.right, transform.position - foot.position))
-                    });
+                    Strike(to.normalized, Mathf.Sign(Vector3.Dot(foot.right, transform.position - foot.position)));
                 }
             }
             else
@@ -493,10 +692,19 @@ namespace Vesper.Enemies
             if (body == null)
                 return;
             flash = Mathf.MoveTowards(flash, 0f, dt * 4f);
-            body.GetPropertyBlock(block);
-            block.SetColor(EmissionId, new Color(3f, 0.2f, 0.1f) * flash);
-            block.SetColor(BaseColorId, state == State.Dead ? new Color(0.12f, 0.08f, 0.07f) : new Color(0.32f, 0.16f, 0.13f));
-            body.SetPropertyBlock(block);
+            var color = state == State.Dead
+                ? Color.Lerp(new Color(0.32f, 0.16f, 0.13f), new Color(0.05f, 0.04f, 0.04f), Mathf.Clamp01(stateTime * 0.8f))
+                : new Color(0.32f, 0.16f, 0.13f);
+            if (flash <= 0f && color == skinColor)
+                return;
+            skinColor = flash > 0f ? Color.clear : color;
+            foreach (var skin in skins)
+            {
+                skin.GetPropertyBlock(block);
+                block.SetColor(EmissionId, new Color(3f, 0.2f, 0.1f) * flash);
+                block.SetColor(BaseColorId, color);
+                skin.SetPropertyBlock(block);
+            }
         }
 
         public void Setup(Renderer bodyRenderer, Transform visualRoot)

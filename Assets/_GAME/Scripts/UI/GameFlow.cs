@@ -55,11 +55,18 @@ namespace Vesper.UI
         private GameObject menuPage;
         private GameObject chapterPage;
         private GameObject pausePage;
+        private GameObject settingsPage;
+        private bool settingsOpen;
         private GameObject endPage;
         private Coroutine ending;
         private Text intensityLabel;
         private Text hapticsLabel;
         private Text peacefulLabel;
+        private Text settingsIntensityLabel;
+        private Text settingsHapticsLabel;
+        private Text settingsPeacefulLabel;
+        private Text glovesLabel;
+        private Text glovesStrengthLabel;
         private readonly List<Text> qualityLabels = new List<Text>();
         private Font font;
         private State state = State.Playing;
@@ -70,6 +77,18 @@ namespace Vesper.UI
         public static event Action Restarting;
 
         public State Current => state;
+        public bool SettingsOpen => settingsOpen;
+
+        public void ShowSettings(bool open)
+        {
+            if (open && state != State.Menu && state != State.Paused)
+                return;
+            settingsOpen = open;
+            menuPage.SetActive(state == State.Menu && !settingsOpen);
+            pausePage.SetActive(state == State.Paused && !settingsOpen);
+            settingsPage.SetActive(settingsOpen);
+            RefreshIntensity();
+        }
 
         private void Awake()
         {
@@ -212,6 +231,8 @@ namespace Vesper.UI
             if (next == State.Playing && state != State.Paused)
                 MonsterGrace.Arm();
             state = next;
+            settingsOpen = false;
+            settingsPage.SetActive(false);
             var paused = next != State.Playing;
             Time.timeScale = paused ? 0f : 1f;
             AudioListener.pause = next == State.Paused;
@@ -288,6 +309,12 @@ namespace Vesper.UI
             RefreshIntensity();
         }
 
+        private void ChangeGloves(float delta)
+        {
+            GloveSettings.Strength += delta;
+            RefreshIntensity();
+        }
+
         private void RefreshIntensity()
         {
             if (intensityLabel != null)
@@ -296,6 +323,16 @@ namespace Vesper.UI
                 hapticsLabel.text = HapticsSettings.Label;
             if (peacefulLabel != null)
                 peacefulLabel.text = PeacefulMode.Label;
+            if (settingsIntensityLabel != null)
+                settingsIntensityLabel.text = $"Интенсивность платформы: {PlatformSettings.Intensity * 100f:0}%";
+            if (settingsHapticsLabel != null)
+                settingsHapticsLabel.text = HapticsSettings.Label;
+            if (settingsPeacefulLabel != null)
+                settingsPeacefulLabel.text = PeacefulMode.Label;
+            if (glovesLabel != null)
+                glovesLabel.text = GloveSettings.EnabledLabel;
+            if (glovesStrengthLabel != null)
+                glovesStrengthLabel.text = GloveSettings.StrengthLabel;
             foreach (var label in qualityLabels)
                 label.text = GraphicsQuality.Label;
         }
@@ -343,9 +380,10 @@ namespace Vesper.UI
 
             menuPage = Page(go.transform, "Menu");
             Label(menuPage.transform, "VESPER", new Vector2(0f, 200f), 96, FontStyle.Bold, new Color(0.6f, 0.05f, 0.05f));
-            Button(menuPage.transform, "Начать", new Vector2(0f, 60f), new Vector2(420f, 100f), StartGame);
-            Button(menuPage.transform, "Выбор главы", new Vector2(0f, -55f), new Vector2(420f, 100f), ShowChapters);
-            Button(menuPage.transform, "Выход", new Vector2(0f, -170f), new Vector2(420f, 100f), Quit);
+            Button(menuPage.transform, "Начать", new Vector2(0f, 75f), new Vector2(420f, 84f), StartGame);
+            Button(menuPage.transform, "Выбор главы", new Vector2(0f, -22f), new Vector2(420f, 84f), ShowChapters);
+            Button(menuPage.transform, "Настройки", new Vector2(0f, -119f), new Vector2(420f, 84f), () => ShowSettings(true));
+            Button(menuPage.transform, "Выход", new Vector2(0f, -216f), new Vector2(420f, 84f), Quit);
 
             chapterPage = Page(go.transform, "Chapters");
             Label(chapterPage.transform, "Выбор главы", new Vector2(0f, 255f), 56, FontStyle.Bold, Color.white);
@@ -358,10 +396,38 @@ namespace Vesper.UI
 
             pausePage = Page(go.transform, "Pause");
             Label(pausePage.transform, "Пауза", new Vector2(0f, 220f), 64, FontStyle.Bold, Color.white);
-            Button(pausePage.transform, "Продолжить", new Vector2(0f, 110f), new Vector2(420f, 85f), Resume);
-            Button(pausePage.transform, "Перезапуск", new Vector2(0f, 10f), new Vector2(420f, 85f), Restart);
-            QualityButton(pausePage.transform, new Vector2(0f, -90f));
-            Button(pausePage.transform, "Выход", new Vector2(0f, -190f), new Vector2(420f, 85f), Quit);
+            Button(pausePage.transform, "Продолжить", new Vector2(0f, 125f), new Vector2(420f, 78f), Resume);
+            Button(pausePage.transform, "Перезапуск", new Vector2(0f, 37f), new Vector2(420f, 78f), Restart);
+            Button(pausePage.transform, "Настройки", new Vector2(0f, -51f), new Vector2(420f, 78f), () => ShowSettings(true));
+            QualityButton(pausePage.transform, new Vector2(0f, -139f));
+            Button(pausePage.transform, "Выход", new Vector2(0f, -227f), new Vector2(420f, 78f), Quit);
+
+            settingsPage = Page(go.transform, "Settings");
+            Label(settingsPage.transform, "Настройки", new Vector2(0f, 262f), 52, FontStyle.Bold, Color.white);
+            settingsIntensityLabel = Label(settingsPage.transform, "", new Vector2(0f, 185f), 30, FontStyle.Normal, new Color(0.85f, 0.85f, 0.8f));
+            Button(settingsPage.transform, "−", new Vector2(-365f, 185f), new Vector2(110f, 62f), () => ChangeIntensity(-PlatformSettings.Step));
+            Button(settingsPage.transform, "+", new Vector2(365f, 185f), new Vector2(110f, 62f), () => ChangeIntensity(PlatformSettings.Step));
+            settingsHapticsLabel = Button(settingsPage.transform, HapticsSettings.Label, new Vector2(0f, 113f), new Vector2(560f, 62f), () =>
+            {
+                HapticsSettings.Next();
+                RefreshIntensity();
+            });
+            glovesLabel = Button(settingsPage.transform, GloveSettings.EnabledLabel, new Vector2(0f, 41f), new Vector2(560f, 62f), () =>
+            {
+                GloveSettings.Enabled = !GloveSettings.Enabled;
+                RefreshIntensity();
+            });
+            glovesStrengthLabel = Label(settingsPage.transform, "", new Vector2(0f, -31f), 30, FontStyle.Normal, new Color(0.85f, 0.85f, 0.8f));
+            Button(settingsPage.transform, "−", new Vector2(-365f, -31f), new Vector2(110f, 62f), () => ChangeGloves(-GloveSettings.Step));
+            Button(settingsPage.transform, "+", new Vector2(365f, -31f), new Vector2(110f, 62f), () => ChangeGloves(GloveSettings.Step));
+            QualityButton(settingsPage.transform, new Vector2(0f, -103f));
+            settingsPeacefulLabel = Button(settingsPage.transform, PeacefulMode.Label, new Vector2(0f, -175f), new Vector2(560f, 62f), () =>
+            {
+                PeacefulMode.Toggle();
+                RefreshIntensity();
+            });
+            Button(settingsPage.transform, "Назад", new Vector2(0f, -258f), new Vector2(300f, 66f), () => ShowSettings(false));
+            settingsPage.SetActive(false);
 
             endPage = Page(go.transform, "End");
             var backdrop = Element<Image>(endPage.transform, "Backdrop", Vector2.zero, new Vector2(900f, 640f));

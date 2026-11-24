@@ -111,7 +111,7 @@ namespace Vesper.Enemies
             {
                 var point = candidates[UnityEngine.Random.Range(0, candidates.Count)];
                 var jitter = new Vector3(UnityEngine.Random.Range(-0.8f, 0.8f), 0f, UnityEngine.Random.Range(-0.8f, 0.8f));
-                if (spawner.Spawn(point.position + jitter, point.rotation, strength) != null)
+                if (spawner.Spawn(point.position + jitter, point.rotation, strength, i % 2 == 0 ? Mutant.Behaviour.Ambush : Mutant.Behaviour.Leaper) != null)
                     spawned++;
             }
 
@@ -121,7 +121,7 @@ namespace Vesper.Enemies
             {
                 var pose = layout.EvaluateGlobal(d - UnityEngine.Random.Range(behindRange.x, behindRange.y));
                 var lateral = UnityEngine.Random.Range(-1.6f, 1.6f);
-                if (spawner.Spawn(pose.position + pose.Right * lateral, Quaternion.LookRotation(pose.FlatForward), strength) != null)
+                if (spawner.Spawn(pose.position + pose.Right * lateral, Quaternion.LookRotation(pose.FlatForward), strength, Mutant.Behaviour.Chaser) != null)
                     spawned++;
             }
 

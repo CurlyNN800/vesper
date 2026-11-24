@@ -91,7 +91,7 @@ namespace Vesper.Enemies
             var strength = System.Array.IndexOf(lightOn, e.kind) >= 0 ? lightStrength : 1f;
             foreach (var point in e.spawns)
             {
-                if (Spawn(point.position, point.rotation, strength) != null)
+                if (Spawn(point.position, point.rotation, strength, Mix(spawned)) != null)
                     spawned++;
             }
 
@@ -106,7 +106,11 @@ namespace Vesper.Enemies
 
         public Mutant Spawn(Vector3 position, Quaternion rotation) => Spawn(position, rotation, 1f);
 
-        public Mutant Spawn(Vector3 position, Quaternion rotation, float strength)
+        public static Mutant.Behaviour Mix(int index) => (Mutant.Behaviour)(index % 3);
+
+        public Mutant Spawn(Vector3 position, Quaternion rotation, float strength) => Spawn(position, rotation, strength, Mutant.Behaviour.Ambush);
+
+        public Mutant Spawn(Vector3 position, Quaternion rotation, float strength, Mutant.Behaviour behaviour)
         {
             if (PeacefulMode.Enabled || active.Count >= maxActive)
                 return null;
@@ -119,7 +123,7 @@ namespace Vesper.Enemies
             }
 
             active.Add(mutant);
-            mutant.Spawn(position, rotation, layout, progress, Release, strength);
+            mutant.Spawn(position, rotation, layout, progress, Release, strength, behaviour);
             return mutant;
         }
 

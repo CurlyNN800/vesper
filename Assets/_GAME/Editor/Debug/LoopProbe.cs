@@ -145,6 +145,8 @@ namespace Vesper.EditorDebug
                             return;
                         }
 
+                        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-plain") >= 0)
+                            Plain();
                         layout = AssetDatabase.LoadAssetAtPath<LevelLayout>(GrayboxKit.LayoutPath);
                         loopEvent = director.List.Find(TrackEventKind.Loop);
                         if (loopEvent == null)
@@ -286,6 +288,15 @@ namespace Vesper.EditorDebug
                 report.Append($"  шов в момент переноса {iteration}: средняя разница {mean:0.0000}, худший блок {block:0.000} в {worstAt} {(ok ? "✓" : "✗")}\n");
             }
 
+            private static void Plain()
+            {
+                foreach (var type in new[] { typeof(Vesper.Visuals.MetroVolumetrics), typeof(Vesper.Visuals.PuddleReflections), typeof(Vesper.Visuals.AirParticles), typeof(Vesper.Visuals.LocationGrade) })
+                {
+                    if (UnityEngine.Object.FindFirstObjectByType(type) is Behaviour behaviour)
+                        UnityEngine.Object.Destroy(behaviour);
+                }
+            }
+
             private void SeamTest()
             {
                 report.Append("Шов петли (кадр в точке переноса d и в точке d − длина модуля):\n");
@@ -364,9 +375,20 @@ namespace Vesper.EditorDebug
             private (float mean, float block) Compare(Vector3 pa, Quaternion ra, Vector3 pb, Quaternion rb, string name)
             {
                 var hidden = HideDraisine();
+                var fog = Vesper.Visuals.MetroVolumetrics.Instance;
+                var air = UnityEngine.Object.FindFirstObjectByType<Vesper.Visuals.AirParticles>();
+                var dust = air != null ? air.GetComponentInChildren<ParticleSystemRenderer>() : null;
+                if (dust != null)
+                    dust.enabled = false;
+                fog?.Preview(pa, ra, Vector3.zero);
+                report.Append($"    лампы а:{fog?.DescribeLamps(pa)}\n");
                 var a = Render(pa, ra, false);
                 File.WriteAllBytes(Path.Combine(output, name + "_a.png"), readback.EncodeToPNG());
+                fog?.Preview(pb, rb, pb - pa);
+                report.Append($"    лампы б:{fog?.DescribeLamps(pb)}\n");
                 var b = Render(pb, rb, false);
+                if (dust != null)
+                    dust.enabled = true;
                 File.WriteAllBytes(Path.Combine(output, name + "_b.png"), readback.EncodeToPNG());
                 foreach (var renderer in hidden)
                     renderer.enabled = true;
