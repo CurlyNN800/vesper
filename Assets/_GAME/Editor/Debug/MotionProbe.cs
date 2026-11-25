@@ -141,6 +141,8 @@ namespace Vesper.EditorDebug
                 motion = UnityEngine.Object.FindFirstObjectByType<PlatformMotion>();
                 emulator = UnityEngine.Object.FindFirstObjectByType<PlatformEmulator>();
                 futurift = UnityEngine.Object.FindFirstObjectByType<FuturiftOutput>();
+                if (futurift != null)
+                    futurift.SetUnfocused(false);
                 yield return Wait(2f);
 
                 var layout = GrayboxKit.LoadLayout();

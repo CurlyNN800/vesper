@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace Vesper.Visuals
 {
@@ -31,6 +30,7 @@ namespace Vesper.Visuals
         private ParticleSystem system;
         private ParticleSystem.Particle[] particles = Array.Empty<ParticleSystem.Particle>();
         private Vector3[] velocities = Array.Empty<Vector3>();
+        private byte[] alphas = Array.Empty<byte>();
         private Air current;
         private string scene;
         private bool failed;
@@ -38,6 +38,7 @@ namespace Vesper.Visuals
         private bool hasEye;
 
         private const float TeleportDistance = 12f;
+        private const float EdgeFade = 0.2f;
 
         public static AirParticles Instance { get; private set; }
 
@@ -47,6 +48,8 @@ namespace Vesper.Visuals
         public Vector3 RelativeOf(int index) => particles[index].position - lastEye;
 
         private void Awake() => Instance = this;
+
+        private void OnDisable() => Clear();
 
         private void OnDestroy()
         {
@@ -60,8 +63,8 @@ namespace Vesper.Visuals
             if (eye == null || failed)
                 return;
 
-            var active = SceneManager.GetActiveScene().name;
-            if (!GraphicsQuality.Effects)
+            var active = ActiveLocation.Name;
+            if (!GraphicsQuality.On(GraphicsQuality.Feature.Particles))
             {
                 Clear();
                 return;
@@ -76,7 +79,7 @@ namespace Vesper.Visuals
 
         private void Clear()
         {
-            if (Alive > 0)
+            if (Alive > 0 && system != null)
                 system.Clear();
             Alive = 0;
             scene = null;
@@ -111,6 +114,8 @@ namespace Vesper.Visuals
             shape.enabled = false;
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = material;
+            renderer.alignment = ParticleSystemRenderSpace.Facing;
+            renderer.allowRoll = false;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
         }
@@ -140,6 +145,7 @@ namespace Vesper.Visuals
             Alive = current.count;
             particles = new ParticleSystem.Particle[Alive];
             velocities = new Vector3[Alive];
+            alphas = new byte[Alive];
             var random = new System.Random(7);
             float Next(float a, float b) => Mathf.Lerp(a, b, (float)random.NextDouble());
             for (var i = 0; i < Alive; i++)
@@ -152,6 +158,7 @@ namespace Vesper.Visuals
                     startLifetime = 1e6f,
                     remainingLifetime = 1e6f
                 };
+                alphas[i] = particles[i].startColor.a;
                 velocities[i] = new Vector3(Next(-1f, 1f), Next(-0.6f, 0.6f), Next(-1f, 1f));
             }
 
@@ -177,6 +184,9 @@ namespace Vesper.Visuals
                 local.y = Wrap(local.y, box.y);
                 local.z = Wrap(local.z, box.z);
                 particles[i].position = eye + local;
+                var color = particles[i].startColor;
+                color.a = (byte)(alphas[i] * Mathf.Clamp01((0.5f - Mathf.Abs(local.y) / box.y) / EdgeFade));
+                particles[i].startColor = color;
                 particles[i].remainingLifetime = 1e6f;
             }
 

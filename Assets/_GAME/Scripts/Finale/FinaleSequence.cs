@@ -234,6 +234,8 @@ namespace Vesper.Finale
             video.Prepare();
             for (var waited = 0f; !video.isPrepared && waited < 10f; waited += Time.deltaTime)
                 yield return null;
+            for (ushort i = 0; i < video.audioTrackCount; i++)
+                video.SetDirectAudioVolume(i, Vesper.Audio.VolumeSettings.Value);
             video.Play();
             var limit = (float)finaleVideo.length + 2f;
             yield return null;

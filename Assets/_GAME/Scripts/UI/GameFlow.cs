@@ -7,8 +7,10 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.UI;
+using Vesper.Audio;
 using Vesper.Combat;
 using Vesper.Cutscenes;
+using Vesper.Debugging;
 using Vesper.Desktop;
 using Vesper.Enemies;
 using Vesper.Finale;
@@ -47,6 +49,9 @@ namespace Vesper.UI
         [SerializeField, Min(0f)] private float endLevelTimeout = 8f;
         [SerializeField, Range(0.05f, 2f)] private float endLevelTolerance = 0.3f;
 
+        private static readonly Color ButtonColor = new Color(0.18f, 0.17f, 0.16f, 1f);
+        private static readonly Color TabColor = new Color(0.36f, 0.16f, 0.12f, 1f);
+
         private static bool skipIntro;
 
         private readonly List<GameObject> pages = new List<GameObject>();
@@ -62,12 +67,9 @@ namespace Vesper.UI
         private Text intensityLabel;
         private Text hapticsLabel;
         private Text peacefulLabel;
-        private Text settingsIntensityLabel;
-        private Text settingsHapticsLabel;
-        private Text settingsPeacefulLabel;
-        private Text glovesLabel;
-        private Text glovesStrengthLabel;
-        private readonly List<Text> qualityLabels = new List<Text>();
+        private readonly List<GameObject> tabs = new List<GameObject>();
+        private readonly List<Image> tabButtons = new List<Image>();
+        private readonly List<(Text text, Func<string> value)> labels = new List<(Text text, Func<string> value)>();
         private Font font;
         private State state = State.Playing;
 
@@ -78,6 +80,18 @@ namespace Vesper.UI
 
         public State Current => state;
         public bool SettingsOpen => settingsOpen;
+        public int SettingsTab { get; private set; }
+        public int SettingsTabs => tabs.Count;
+
+        public void ShowTab(int index)
+        {
+            SettingsTab = Mathf.Clamp(index, 0, tabs.Count - 1);
+            for (var i = 0; i < tabs.Count; i++)
+            {
+                tabs[i].SetActive(i == SettingsTab);
+                tabButtons[i].color = i == SettingsTab ? TabColor : ButtonColor;
+            }
+        }
 
         public void ShowSettings(bool open)
         {
@@ -309,10 +323,19 @@ namespace Vesper.UI
             RefreshIntensity();
         }
 
-        private void ChangeGloves(float delta)
+        private static FuturiftOutput Capsule => FindFirstObjectByType<FuturiftOutput>();
+
+        private static string CapsuleLabel()
         {
-            GloveSettings.Strength += delta;
-            RefreshIntensity();
+            var capsule = Capsule;
+            return $"Капсула в ноль: {(capsule != null && capsule.IsLeveling ? "вкл" : "выкл")}";
+        }
+
+        private static void ToggleCapsule()
+        {
+            var capsule = Capsule;
+            if (capsule != null)
+                capsule.ReturnToLevel(!capsule.IsLeveling);
         }
 
         private void RefreshIntensity()
@@ -323,18 +346,8 @@ namespace Vesper.UI
                 hapticsLabel.text = HapticsSettings.Label;
             if (peacefulLabel != null)
                 peacefulLabel.text = PeacefulMode.Label;
-            if (settingsIntensityLabel != null)
-                settingsIntensityLabel.text = $"Интенсивность платформы: {PlatformSettings.Intensity * 100f:0}%";
-            if (settingsHapticsLabel != null)
-                settingsHapticsLabel.text = HapticsSettings.Label;
-            if (settingsPeacefulLabel != null)
-                settingsPeacefulLabel.text = PeacefulMode.Label;
-            if (glovesLabel != null)
-                glovesLabel.text = GloveSettings.EnabledLabel;
-            if (glovesStrengthLabel != null)
-                glovesStrengthLabel.text = GloveSettings.StrengthLabel;
-            foreach (var label in qualityLabels)
-                label.text = GraphicsQuality.Label;
+            foreach (var label in labels)
+                label.text.text = label.value();
         }
 
         private void BuildUi()
@@ -403,30 +416,31 @@ namespace Vesper.UI
             Button(pausePage.transform, "Выход", new Vector2(0f, -227f), new Vector2(420f, 78f), Quit);
 
             settingsPage = Page(go.transform, "Settings");
-            Label(settingsPage.transform, "Настройки", new Vector2(0f, 262f), 52, FontStyle.Bold, Color.white);
-            settingsIntensityLabel = Label(settingsPage.transform, "", new Vector2(0f, 185f), 30, FontStyle.Normal, new Color(0.85f, 0.85f, 0.8f));
-            Button(settingsPage.transform, "−", new Vector2(-365f, 185f), new Vector2(110f, 62f), () => ChangeIntensity(-PlatformSettings.Step));
-            Button(settingsPage.transform, "+", new Vector2(365f, 185f), new Vector2(110f, 62f), () => ChangeIntensity(PlatformSettings.Step));
-            settingsHapticsLabel = Button(settingsPage.transform, HapticsSettings.Label, new Vector2(0f, 113f), new Vector2(560f, 62f), () =>
+            Label(settingsPage.transform, "Настройки", new Vector2(0f, 276f), 44, FontStyle.Bold, Color.white);
+            var capsuleTab = Tab("Капсула");
+            Stepper(capsuleTab, 0, () => PlatformSettings.IntensityLabel, () => PlatformSettings.Intensity -= PlatformSettings.Step, () => PlatformSettings.Intensity += PlatformSettings.Step);
+            Toggle(capsuleTab, 1, () => PlatformSettings.InvertPitchLabel, () => PlatformSettings.InvertPitch = !PlatformSettings.InvertPitch);
+            Toggle(capsuleTab, 2, () => PlatformSettings.InvertRollLabel, () => PlatformSettings.InvertRoll = !PlatformSettings.InvertRoll);
+            Toggle(capsuleTab, 3, CapsuleLabel, ToggleCapsule);
+            var gameTab = Tab("Игра");
+            Stepper(gameTab, 0, () => VolumeSettings.Label, () => VolumeSettings.Value -= VolumeSettings.Step, () => VolumeSettings.Value += VolumeSettings.Step);
+            Toggle(gameTab, 1, () => PeacefulMode.Label, PeacefulMode.Toggle);
+            Toggle(gameTab, 2, () => FpsSettings.Label, () => FpsSettings.Visible = !FpsSettings.Visible);
+            Toggle(gameTab, 3, () => TelemetrySettings.Label, () => TelemetrySettings.Enabled = !TelemetrySettings.Enabled);
+            var hapticsTab = Tab("Вибрация");
+            Toggle(hapticsTab, 0, () => HapticsSettings.Label, HapticsSettings.Next);
+            Toggle(hapticsTab, 1, () => GloveSettings.EnabledLabel, () => GloveSettings.Enabled = !GloveSettings.Enabled);
+            Stepper(hapticsTab, 2, () => GloveSettings.StrengthLabel, () => GloveSettings.Strength -= GloveSettings.Step, () => GloveSettings.Strength += GloveSettings.Step);
+            var graphicsTab = Tab("Графика");
+            Toggle(graphicsTab, 0, () => GraphicsQuality.Label, () => GraphicsQuality.Low = !GraphicsQuality.Low);
+            for (var i = 0; i < GraphicsQuality.FeatureCount; i++)
             {
-                HapticsSettings.Next();
-                RefreshIntensity();
-            });
-            glovesLabel = Button(settingsPage.transform, GloveSettings.EnabledLabel, new Vector2(0f, 41f), new Vector2(560f, 62f), () =>
-            {
-                GloveSettings.Enabled = !GloveSettings.Enabled;
-                RefreshIntensity();
-            });
-            glovesStrengthLabel = Label(settingsPage.transform, "", new Vector2(0f, -31f), 30, FontStyle.Normal, new Color(0.85f, 0.85f, 0.8f));
-            Button(settingsPage.transform, "−", new Vector2(-365f, -31f), new Vector2(110f, 62f), () => ChangeGloves(-GloveSettings.Step));
-            Button(settingsPage.transform, "+", new Vector2(365f, -31f), new Vector2(110f, 62f), () => ChangeGloves(GloveSettings.Step));
-            QualityButton(settingsPage.transform, new Vector2(0f, -103f));
-            settingsPeacefulLabel = Button(settingsPage.transform, PeacefulMode.Label, new Vector2(0f, -175f), new Vector2(560f, 62f), () =>
-            {
-                PeacefulMode.Toggle();
-                RefreshIntensity();
-            });
-            Button(settingsPage.transform, "Назад", new Vector2(0f, -258f), new Vector2(300f, 66f), () => ShowSettings(false));
+                var feature = (GraphicsQuality.Feature)i;
+                Toggle(graphicsTab, i + 1, () => GraphicsQuality.LabelOf(feature), () => GraphicsQuality.Set(feature, !GraphicsQuality.Get(feature)));
+            }
+
+            ShowTab(0);
+            Button(settingsPage.transform, "Назад", new Vector2(0f, -270f), new Vector2(300f, 60f), () => ShowSettings(false));
             settingsPage.SetActive(false);
 
             endPage = Page(go.transform, "End");
@@ -460,12 +474,54 @@ namespace Vesper.UI
 
         private void QualityButton(Transform parent, Vector2 position)
         {
-            Button(parent, GraphicsQuality.Label, position, new Vector2(560f, 70f), () =>
+            var label = Button(parent, GraphicsQuality.Label, position, new Vector2(560f, 70f), () =>
             {
                 GraphicsQuality.Low = !GraphicsQuality.Low;
                 RefreshIntensity();
             });
-            qualityLabels.Add(parent.Find("Button_" + GraphicsQuality.Label).GetComponentInChildren<Text>());
+            labels.Add((label, () => GraphicsQuality.Label));
+        }
+
+        private Transform Tab(string title)
+        {
+            var index = tabs.Count;
+            var page = new GameObject("Tab_" + title, typeof(RectTransform));
+            page.transform.SetParent(settingsPage.transform, false);
+            ((RectTransform)page.transform).sizeDelta = new Vector2(900f, 640f);
+            tabs.Add(page);
+            var label = Button(settingsPage.transform, title, new Vector2(-315f + index * 210f, 205f), new Vector2(200f, 60f), () => ShowTab(index));
+            label.fontSize = 30;
+            tabButtons.Add(label.transform.parent.GetComponent<Image>());
+            return page.transform;
+        }
+
+        private static Vector2 Row(int index) => new Vector2(0f, 128f - index * 66f);
+
+        private void Toggle(Transform tab, int row, Func<string> value, Action change)
+        {
+            var label = Button(tab, value(), Row(row), new Vector2(680f, 58f), () =>
+            {
+                change();
+                RefreshIntensity();
+            });
+            label.fontSize = 30;
+            labels.Add((label, value));
+        }
+
+        private void Stepper(Transform tab, int row, Func<string> value, Action less, Action more)
+        {
+            var label = Label(tab, value(), Row(row), 30, FontStyle.Normal, new Color(0.85f, 0.85f, 0.8f), 58f);
+            Button(tab, "−", Row(row) + new Vector2(-365f, 0f), new Vector2(110f, 58f), () =>
+            {
+                less();
+                RefreshIntensity();
+            });
+            Button(tab, "+", Row(row) + new Vector2(365f, 0f), new Vector2(110f, 58f), () =>
+            {
+                more();
+                RefreshIntensity();
+            });
+            labels.Add((label, value));
         }
 
         private GameObject Page(Transform parent, string name)
@@ -503,7 +559,7 @@ namespace Vesper.UI
         private Text Button(Transform parent, string text, Vector2 position, Vector2 size, Action onClick)
         {
             var image = Element<Image>(parent, "Button_" + text, position, size);
-            image.color = new Color(0.18f, 0.17f, 0.16f, 1f);
+            image.color = ButtonColor;
             var button = image.gameObject.AddComponent<Button>();
             var colors = button.colors;
             colors.highlightedColor = new Color(0.45f, 0.2f, 0.15f);

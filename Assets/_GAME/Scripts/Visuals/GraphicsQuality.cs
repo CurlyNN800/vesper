@@ -9,7 +9,20 @@ namespace Vesper.Visuals
 {
     public static class GraphicsQuality
     {
+        public enum Feature
+        {
+            Fog,
+            Grade,
+            Particles,
+            Reflections,
+            BaseLight
+        }
+
         private const string Key = "Vesper.GraphicsLow";
+        private const string FeatureKey = "Vesper.Gfx.";
+
+        private static readonly string[] Names = { "Туман и луч фары", "Цветокоррекция", "Частицы", "Отражения в лужах", "Свет базы" };
+        private static readonly bool?[] States = new bool?[Names.Length];
 
         private static bool? low;
         private static UniversalRenderPipelineAsset pipeline;
@@ -18,6 +31,8 @@ namespace Vesper.Visuals
         private static float highShadowDistance;
 
         public static event Action<bool> Changed;
+
+        public static event Action<Feature, bool> FeatureChanged;
 
         public static bool Low
         {
@@ -30,6 +45,7 @@ namespace Vesper.Visuals
             {
                 low = value;
                 PlayerPrefs.SetInt(Key, value ? 1 : 0);
+                PlayerPrefs.Save();
                 Apply();
                 Changed?.Invoke(value);
             }
@@ -38,6 +54,33 @@ namespace Vesper.Visuals
         public static bool Effects => !Low;
 
         public static string Label => Low ? "Качество графики: низкое" : "Качество графики: высокое";
+
+        public static int FeatureCount => Names.Length;
+
+        public static bool Get(Feature feature)
+        {
+            ref var state = ref States[(int)feature];
+            state ??= PlayerPrefs.GetInt(FeatureKey + feature, 1) == 1;
+            return state.Value;
+        }
+
+        public static void Set(Feature feature, bool value)
+        {
+            if (Get(feature) == value)
+                return;
+            States[(int)feature] = value;
+            PlayerPrefs.SetInt(FeatureKey + feature, value ? 1 : 0);
+            PlayerPrefs.Save();
+            FeatureChanged?.Invoke(feature, value);
+        }
+
+        public static bool On(Feature feature) => !Low && Get(feature);
+
+        public static string LabelOf(Feature feature)
+        {
+            var state = Low ? "выкл (низкое качество)" : Get(feature) ? "вкл" : "выкл";
+            return $"{Names[(int)feature]}: {state}";
+        }
 
         public static void Apply()
         {
@@ -115,7 +158,9 @@ namespace Vesper.Visuals
         private static void ResetStatics()
         {
             low = null;
+            Array.Clear(States, 0, States.Length);
             Changed = null;
+            FeatureChanged = null;
             pipeline = null;
         }
     }

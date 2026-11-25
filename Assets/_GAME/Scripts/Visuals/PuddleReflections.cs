@@ -64,7 +64,7 @@ namespace Vesper.Visuals
             if (eye == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 return;
 
-            if (!GraphicsQuality.Effects)
+            if (!GraphicsQuality.On(GraphicsQuality.Feature.Reflections))
             {
                 SetWeight(0f);
                 captures = 0;
@@ -168,7 +168,7 @@ namespace Vesper.Visuals
             data.renderPostProcessing = false;
             data.renderShadows = false;
             data.requiresColorOption = CameraOverrideOption.Off;
-            data.requiresDepthOption = CameraOverrideOption.Off;
+            data.requiresDepthOption = CameraOverrideOption.On;
             data.allowXRRendering = false;
         }
     }

@@ -99,6 +99,12 @@ namespace Vesper.Visuals
             volume.sharedProfile = profile;
         }
 
+        private void OnDisable()
+        {
+            if (volume != null)
+                volume.weight = 0f;
+        }
+
         private void OnDestroy()
         {
             if (Instance == this)
@@ -122,7 +128,7 @@ namespace Vesper.Visuals
 
         private void Update()
         {
-            var active = SceneManager.GetActiveScene().name;
+            var active = ActiveLocation.Name;
             if ((!has || target.scene != active) && Find(active, out var next))
             {
                 from = has ? current : next;
@@ -131,9 +137,15 @@ namespace Vesper.Visuals
                 has = true;
             }
 
-            volume.weight = has && GraphicsQuality.Effects ? weight : 0f;
-            if (!has || volume.weight <= 0f)
+            volume.weight = has && GraphicsQuality.On(GraphicsQuality.Feature.Grade) ? weight : 0f;
+            if (!has)
                 return;
+            if (volume.weight <= 0f)
+            {
+                current = target;
+                time = blendSeconds;
+                return;
+            }
 
             time += Time.unscaledDeltaTime;
             current = Grade.Lerp(from, target, Mathf.SmoothStep(0f, 1f, time / blendSeconds));

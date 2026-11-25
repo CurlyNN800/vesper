@@ -91,6 +91,7 @@ namespace Vesper.Audio
             source2D = gameObject.AddComponent<AudioSource>();
             source2D.playOnAwake = false;
             source2D.spatialBlend = 0f;
+            source2D.reverbZoneMix = 0f;
             for (var i = 0; i < voices; i++)
             {
                 var go = new GameObject($"Voice_{i}");

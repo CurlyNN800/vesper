@@ -54,6 +54,8 @@ namespace Vesper.Platform
 
         private IPlatformOutput output;
         private Vector2 track;
+        private Vector2 cueTilt;
+        private Vector2 tremorTilt;
         private DraisineDismount dismount;
         private bool finished;
         private float cueTime = float.PositiveInfinity;
@@ -72,7 +74,15 @@ namespace Vesper.Platform
 
         public MotionCueing Cueing => cueing;
 
-        public Vector2 TrackTiltOutput => track;
+        public Vector2 TrackTiltOutput => track + cueTilt + tremorTilt;
+
+        public Vector2 SlopeTilt => track;
+
+        public Vector2 CueTilt => cueTilt;
+
+        public Vector2 TremorTilt => tremorTilt;
+
+        public Vector2 ManualOffset { get; private set; }
 
         public Vector2 Output { get; private set; }
 
@@ -364,20 +374,24 @@ namespace Vesper.Platform
             }
 
             var cue = Cue();
+            var tremor = Vector2.zero;
             if (playing && !finished && !Failing)
-                target += cue + Tremor();
+                tremor = Tremor();
+            else
+                cue = Vector2.zero;
 
-            track = smoothing > 0f
-                ? Vector2.Lerp(track, target, 1f - Mathf.Exp(-smoothing * Time.unscaledDeltaTime))
-                : target;
+            var follow = smoothing > 0f ? 1f - Mathf.Exp(-smoothing * Time.unscaledDeltaTime) : 1f;
+            track = Vector2.Lerp(track, target, follow);
+            cueTilt = Vector2.Lerp(cueTilt, cue, follow);
+            tremorTilt = Vector2.Lerp(tremorTilt, tremor, follow);
 
             var video = Video();
             VideoOffset = Failing ? Vector2.zero : video;
 
             var cues = StepCueing(playing && !Idle);
 
-            var manual = keyboard != null ? keyboard.Offset : Vector2.zero;
-            var sum = track + VideoOffset + cues + manual;
+            ManualOffset = keyboard != null ? keyboard.Offset : Vector2.zero;
+            var sum = TrackTiltOutput + VideoOffset + cues + ManualOffset;
             Output = new Vector2(Mathf.Clamp(sum.x, GamePitchMin, GamePitchMax), Mathf.Clamp(sum.y, -GameRollLimit, GameRollLimit));
             output.SetTargetTilt(Output.x, Output.y);
         }

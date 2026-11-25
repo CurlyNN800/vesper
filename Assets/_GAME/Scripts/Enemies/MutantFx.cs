@@ -13,11 +13,12 @@ namespace Vesper.Enemies
 
         public static int HitBursts { get; private set; }
         public static int DeathBursts { get; private set; }
+        public static int Alive => instance != null ? instance.blood.particleCount + instance.ash.particleCount : 0;
 
         public static void Hit(Vector3 point, Vector3 direction, float strength)
         {
             HitBursts++;
-            if (!GraphicsQuality.Effects)
+            if (!GraphicsQuality.On(GraphicsQuality.Feature.Particles))
                 return;
             Ensure().Burst(instance.blood, point, direction, Mathf.RoundToInt(Mathf.Lerp(6f, 16f, strength)));
         }
@@ -25,7 +26,7 @@ namespace Vesper.Enemies
         public static void Death(Vector3 point, Vector3 direction)
         {
             DeathBursts++;
-            if (!GraphicsQuality.Effects)
+            if (!GraphicsQuality.On(GraphicsQuality.Feature.Particles))
                 return;
             Ensure().Burst(instance.blood, point, direction, 26);
             instance.Burst(instance.ash, point, Vector3.up, 34);
@@ -79,6 +80,8 @@ namespace Vesper.Enemies
             fade.color = gradient;
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = material;
+            renderer.alignment = ParticleSystemRenderSpace.Facing;
+            renderer.allowRoll = false;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             return ps;
@@ -89,6 +92,14 @@ namespace Vesper.Enemies
             ps.transform.position = point;
             ps.transform.rotation = direction.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(direction) : Quaternion.LookRotation(Vector3.up);
             ps.Emit(count);
+        }
+
+        private void LateUpdate()
+        {
+            if (GraphicsQuality.On(GraphicsQuality.Feature.Particles) || Alive == 0)
+                return;
+            blood.Clear();
+            ash.Clear();
         }
 
         private void OnDestroy()

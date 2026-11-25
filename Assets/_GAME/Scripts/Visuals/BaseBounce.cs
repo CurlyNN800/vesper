@@ -8,6 +8,7 @@ namespace Vesper.Visuals
     public class BaseBounce : MonoBehaviour
     {
         private const string BaseScene = "Base";
+        private const float RebuildSeconds = 1f;
 
         private struct Pair
         {
@@ -26,6 +27,7 @@ namespace Vesper.Visuals
 
         private readonly List<Pair> pairs = new List<Pair>();
         private Scene scene;
+        private float nextBuild;
 
         public static BaseBounce Instance { get; private set; }
 
@@ -38,7 +40,7 @@ namespace Vesper.Visuals
                 var n = 0;
                 foreach (var pair in pairs)
                 {
-                    if (pair.bounce.enabled)
+                    if (pair.bounce != null && pair.bounce.enabled)
                         n++;
                 }
 
@@ -48,7 +50,9 @@ namespace Vesper.Visuals
 
         private void Awake() => Instance = this;
 
-        private void OnDisable()
+        private void OnDisable() => Darken();
+
+        private void Darken()
         {
             foreach (var pair in pairs)
             {
@@ -73,12 +77,21 @@ namespace Vesper.Visuals
                 return;
             }
 
-            if (pairs.Count == 0 || scene != lights.gameObject.scene)
+            if (!GraphicsQuality.On(GraphicsQuality.Feature.BaseLight))
+            {
+                Darken();
+                return;
+            }
+
+            if (scene != lights.gameObject.scene || pairs.Count == 0 && Time.unscaledTime >= nextBuild)
+            {
+                nextBuild = Time.unscaledTime + RebuildSeconds;
                 Build(lights);
+            }
+
             var eye = Camera.main;
             if (eye == null)
                 return;
-            var on = GraphicsQuality.Effects;
             foreach (var pair in pairs)
             {
                 if (pair.source == null)
@@ -89,7 +102,7 @@ namespace Vesper.Visuals
 
                 var distance = (pair.source.transform.position - eye.transform.position).magnitude;
                 var fade = Mathf.Clamp01((viewDistance - distance) / 15f);
-                pair.bounce.enabled = on && pair.source.isActiveAndEnabled && fade > 0f;
+                pair.bounce.enabled = pair.source.isActiveAndEnabled && fade > 0f;
                 pair.bounce.intensity = pair.source.intensity * gain * fade;
             }
         }

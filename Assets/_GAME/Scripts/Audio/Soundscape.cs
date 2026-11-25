@@ -36,6 +36,7 @@ namespace Vesper.Audio
         private readonly Dictionary<Mutant, float> growlAt = new Dictionary<Mutant, float>();
         private readonly List<Mutant> gone = new List<Mutant>();
         private LevelStreamer streamer;
+        private LevelLayout layout;
         private DraisineDismount dismount;
         private Component draisine;
         private DraisineTurret turret;
@@ -55,6 +56,19 @@ namespace Vesper.Audio
         public string CurrentBed { get; private set; }
         public int Steps { get; private set; }
         public int Joints { get; private set; }
+        public bool Audible { get; private set; }
+        public Component Draisine => draisine;
+        public ITrackProgress Progress => draisine != null ? draisine as ITrackProgress : null;
+        public LevelLayout Layout => layout;
+        public bool OnFoot => dismount != null && dismount.OnFoot;
+
+        private void Awake()
+        {
+            if (GetComponent<TunnelReverb>() == null)
+                gameObject.AddComponent<TunnelReverb>();
+            if (GetComponent<DraisineSounds>() == null)
+                gameObject.AddComponent<DraisineSounds>();
+        }
 
         private void OnEnable()
         {
@@ -129,6 +143,7 @@ namespace Vesper.Audio
             var mute = silenced || flooded || cutscene || (flow != null && flow.Current == GameFlow.State.End);
             UpdateBeds(mute ? 0f : playing ? 1f : 0.35f);
             var active = playing && !mute;
+            Audible = active;
             UpdateDraisine(active);
             UpdateSteps(active);
             if (!active)
@@ -141,6 +156,12 @@ namespace Vesper.Audio
         {
             if (streamer == null)
                 streamer = FindFirstObjectByType<LevelStreamer>();
+            if (layout == null)
+            {
+                var arrival = FindFirstObjectByType<BaseArrival>();
+                layout = arrival != null ? arrival.Layout : null;
+            }
+
             if (draisine == null)
             {
                 draisine = EventDirector.Instance != null ? EventDirector.Instance.Progress as Component : null;
@@ -164,7 +185,7 @@ namespace Vesper.Audio
             CurrentBed = bed;
             if (bed != null && level > 0f && !beds.ContainsKey(bed))
             {
-                var source = MakeLoop(bed, transform, 0f);
+                var source = MakeLoop(bed, transform, 0f, 0f);
                 if (source != null)
                     beds[bed] = source;
             }
@@ -187,7 +208,7 @@ namespace Vesper.Audio
                 s.Pause();
         }
 
-        private static AudioSource MakeLoop(string id, Transform parent, float spatial)
+        internal static AudioSource MakeLoop(string id, Transform parent, float spatial, float reverbMix)
         {
             if (!AudioManager.Has(id))
                 return null;
@@ -202,6 +223,7 @@ namespace Vesper.Audio
             s.minDistance = 2f;
             s.maxDistance = 30f;
             s.dopplerLevel = 0f;
+            s.reverbZoneMix = reverbMix;
             s.volume = 0f;
             return s;
         }
@@ -212,7 +234,7 @@ namespace Vesper.Audio
                 return;
             var speed = Mathf.Abs(progress.Speed);
             if (roll == null)
-                roll = MakeLoop("draisine_roll", draisine.transform, 0.5f);
+                roll = MakeLoop("draisine_roll", draisine.transform, 0.5f, 0.5f);
             if (roll != null)
             {
                 var k = Mathf.Clamp01(speed / FullRollSpeed);

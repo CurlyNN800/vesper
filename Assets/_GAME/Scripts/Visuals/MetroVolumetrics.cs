@@ -54,6 +54,7 @@ namespace Vesper.Visuals
         private Scene lampScene;
         private float lanternBase;
         private float nextLookup;
+        private bool failed;
 
         public static MetroVolumetrics Instance { get; private set; }
 
@@ -69,14 +70,26 @@ namespace Vesper.Visuals
             SceneManager.activeSceneChanged += OnScene;
         }
 
+        private void OnDisable()
+        {
+            Weight = 0f;
+            LampCount = 0;
+            if (box != null)
+                box.enabled = false;
+            if (headlight != null)
+                headlight.enabled = false;
+            if (lens != null)
+                lens.enabled = false;
+            Shader.SetGlobalFloat(WeightId, 0f);
+            Shader.SetGlobalFloat(LampCountId, 0f);
+            Shader.SetGlobalVector(BeamColorId, Vector4.zero);
+        }
+
         private void OnDestroy()
         {
             SceneManager.activeSceneChanged -= OnScene;
             if (Instance == this)
                 Instance = null;
-            Shader.SetGlobalFloat(WeightId, 0f);
-            Shader.SetGlobalFloat(LampCountId, 0f);
-            Shader.SetGlobalVector(BeamColorId, Vector4.zero);
         }
 
         private void OnScene(Scene previous, Scene next) => nextLookup = 0f;
@@ -87,9 +100,9 @@ namespace Vesper.Visuals
             if (eyeCamera == null)
                 return;
 
-            var metro = SceneManager.GetActiveScene().name == MetroScene;
-            var wanted = metro && GraphicsQuality.Effects ? fogWeight : 0f;
-            Weight = GraphicsQuality.Low ? 0f : Mathf.MoveTowards(Weight, wanted, Time.unscaledDeltaTime / fadeSeconds);
+            var metro = ActiveLocation.Name == MetroScene;
+            var wanted = metro ? fogWeight : 0f;
+            Weight = GraphicsQuality.On(GraphicsQuality.Feature.Fog) ? Mathf.MoveTowards(Weight, wanted, Time.unscaledDeltaTime / fadeSeconds) : 0f;
             TrackJumps(eyeCamera.transform.position);
             if (Time.unscaledTime >= nextLookup)
             {
@@ -210,11 +223,15 @@ namespace Vesper.Visuals
             if (headlight == null)
             {
                 if (draisine == null)
+                {
+                    Shader.SetGlobalVector(BeamColorId, Vector4.zero);
                     return;
+                }
+
                 BuildHeadlight();
             }
 
-            var level = GraphicsQuality.Effects && SceneManager.GetActiveScene().name == MetroScene ? LanternLevel() : 0f;
+            var level = GraphicsQuality.On(GraphicsQuality.Feature.Fog) && ActiveLocation.Name == MetroScene ? LanternLevel() : 0f;
             headlight.enabled = level > 0.001f;
             headlight.color = headlightColor;
             headlight.intensity = headlightIntensity * level;
@@ -241,7 +258,7 @@ namespace Vesper.Visuals
         private void UpdateLamps(Vector3 eye)
         {
             LampCount = 0;
-            if (Weight > 0f)
+            if (Weight > 0f || GraphicsQuality.On(GraphicsQuality.Feature.Particles))
             {
                 foreach (var lamp in lamps)
                 {
@@ -288,7 +305,7 @@ namespace Vesper.Visuals
         private void UpdateBox(Transform eye)
         {
             var visible = Weight > 0.001f;
-            if (visible && box == null)
+            if (visible && box == null && !failed)
                 BuildBox();
             if (box == null)
                 return;
@@ -304,7 +321,7 @@ namespace Vesper.Visuals
             if (material == null)
             {
                 Debug.LogWarning($"[Visuals] Нет материала Resources/{FogMaterialPath}: тумана в метро не будет.", this);
-                enabled = false;
+                failed = true;
                 return;
             }
 
