@@ -1036,6 +1036,12 @@ namespace Vesper.EditorDebug
                         continue;
                     }
 
+                    if (kind == Vesper.Combat.ControllerHaptics.Kind.Brake)
+                    {
+                        c.log.Append($"  · Вибрация {kind}: импульсов {haptics.CountOf(kind)} — только когда рычаг тормоза держат рукой\n");
+                        continue;
+                    }
+
                     c.Check(haptics.CountOf(kind) > 0, $"Вибрация {kind}: импульсов {haptics.CountOf(kind)}");
                 }
             }

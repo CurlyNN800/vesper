@@ -16,6 +16,8 @@ namespace Vesper.Graybox
         private const string LeverPath = "Assets/_GAME/Models/Draisine/Draisine_Lever.obj";
         private const float SmoothingAngle = 50f;
         private static readonly Vector3 LeverPivot = new Vector3(0f, 1.42f, 0.62f);
+        private static readonly Vector3 BrakeLeverPivot = new Vector3(-0.62f, 0.7f, -0.35f);
+        public const string BrakeLeverName = "BrakeLever";
 
         private static readonly Dictionary<string, DetailMat> ImportedMaterials = new Dictionary<string, DetailMat>
         {
@@ -84,6 +86,8 @@ namespace Vesper.Graybox
             var leverRoot = GrayboxKit.Group(draisine, "Lever").transform;
             leverRoot.localPosition = LeverPivot;
             Emit(leverRoot, "Lever_Model", lever, true);
+            SetupLever(leverRoot);
+            BuildBrakeLever(draisine);
             BuildColliders(draisine);
 
             foreach (var renderer in draisine.GetComponentsInChildren<MeshRenderer>(true))
@@ -108,6 +112,36 @@ namespace Vesper.Graybox
         }
 
         public const string CollidersName = "Colliders";
+
+        private static void SetupLever(Transform lever)
+        {
+            var box = lever.gameObject.AddComponent<BoxCollider>();
+            box.center = Vector3.zero;
+            box.size = new Vector3(1.1f, 0.12f, 1.7f);
+            var interactable = lever.gameObject.AddComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable>();
+            interactable.selectMode = UnityEngine.XR.Interaction.Toolkit.Interactables.InteractableSelectMode.Single;
+            var pump = lever.gameObject.AddComponent<Vesper.Level.LeverPump>();
+            var serialized = new SerializedObject(pump);
+            serialized.FindProperty("pivot").objectReferenceValue = lever;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void BuildBrakeLever(Transform draisine)
+        {
+            var root = GrayboxKit.Group(draisine, BrakeLeverName).transform;
+            root.localPosition = BrakeLeverPivot;
+            GrayboxKit.Cylinder(root, "Shaft", new Vector3(0f, 0.3f, 0f), 0.018f, 0.6f, GrayMat.Metal, false);
+            GrayboxKit.Cylinder(root, "Handle", new Vector3(0f, 0.64f, 0f), 0.025f, 0.14f, GrayMat.Wood, false, Quaternion.Euler(0f, 0f, 90f));
+            var box = root.gameObject.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, 0.62f, 0f);
+            box.size = new Vector3(0.16f, 0.14f, 0.1f);
+            var interactable = root.gameObject.AddComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable>();
+            interactable.selectMode = UnityEngine.XR.Interaction.Toolkit.Interactables.InteractableSelectMode.Single;
+            var brake = root.gameObject.AddComponent<Vesper.Level.BrakeLever>();
+            var serialized = new SerializedObject(brake);
+            serialized.FindProperty("pivot").objectReferenceValue = root;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
 
         public static int BuildColliders(Transform draisine)
         {
@@ -162,7 +196,7 @@ namespace Vesper.Graybox
             }
 
             var draisine = mover.transform;
-            foreach (var name in new[] { "Model", "LanternBracket", "LanternMount", "Lever" })
+            foreach (var name in new[] { "Model", "LanternBracket", "LanternMount", "Lever", BrakeLeverName })
             {
                 for (var i = draisine.childCount - 1; i >= 0; i--)
                 {

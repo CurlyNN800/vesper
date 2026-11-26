@@ -19,7 +19,7 @@ namespace Vesper.Platform
         {
             get
             {
-                intensity ??= Mathf.Clamp(PlayerPrefs.GetFloat(Key, 1f), Min, Max);
+                intensity ??= Mathf.Clamp(PlayerPrefs.GetFloat(Key, 0.5f), Min, Max);
                 return intensity.Value;
             }
             set

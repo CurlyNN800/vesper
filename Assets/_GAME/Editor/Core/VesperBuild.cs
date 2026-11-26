@@ -85,7 +85,7 @@ namespace Vesper.EditorSetup
                 locationPathName = path,
                 target = BuildTarget.StandaloneWindows64,
                 targetGroup = BuildTargetGroup.Standalone,
-                options = BuildOptions.None
+                options = BuildOptions.CompressWithLz4HC
             });
 
             var summary = report.summary;

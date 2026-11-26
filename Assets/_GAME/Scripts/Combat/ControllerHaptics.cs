@@ -18,7 +18,8 @@ namespace Vesper.Combat
             LeverPush,
             FinaleShot,
             Heartbeat,
-            DarkHour
+            DarkHour,
+            Brake
         }
 
         [Serializable]
@@ -35,6 +36,7 @@ namespace Vesper.Combat
         [SerializeField] private Pulse finaleShot = new Pulse { amplitude = 1f, duration = 0.5f };
         [SerializeField] private Pulse heartbeat = new Pulse { amplitude = 0.12f, duration = 0.09f };
         [SerializeField] private Pulse darkHour = new Pulse { amplitude = 0.8f, duration = 0.5f };
+        [SerializeField] private Pulse brake = new Pulse { amplitude = 0.15f, duration = 0.06f };
 
         [Tooltip("Дальше этого расстояния смерть мутанта не ощущается, м")]
         [SerializeField, Min(0.5f)] private float mutantRadius = 6f;
@@ -96,6 +98,8 @@ namespace Vesper.Combat
         private void OnHeartbeat(string id) => Send(Kind.Heartbeat, heartbeat, 1f);
 
         public void Rumble(float strength) => Send(Kind.DarkHour, darkHour, strength);
+
+        public void Brake(float strength) => Send(Kind.Brake, brake, strength);
 
         private void Send(Kind kind, Pulse pulse, float scale)
         {
