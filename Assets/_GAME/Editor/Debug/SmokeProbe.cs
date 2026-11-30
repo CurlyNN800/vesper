@@ -863,12 +863,9 @@ namespace Vesper.EditorDebug
                 var flooding = false;
                 Vesper.Finale.FinaleEvents.Flooding += () => flooding = true;
                 yield return c.WaitFor(() => sequence.RecordSeconds > 0f, 4f);
-                yield return c.Wait(0.3f);
-                if (sequence.RecordIsStub)
-                    c.Check(Cutscenes.SubtitleCard.Current == Vesper.Finale.FinaleSequence.RecordStubLine,
-                        $"Запись ночи разгрома — заглушка: шум рации {sequence.RecordSeconds:0.#} с, субтитр «{Cutscenes.SubtitleCard.Current}»");
-                else
-                    c.log.Append($"  · Запись ночи разгрома: клип {sequence.RecordSeconds:0.#} с\n");
+                yield return c.Wait(1f);
+                c.Check(System.Array.Exists(Vesper.Finale.FinaleSequence.RecordLines, l => l.line == Cutscenes.SubtitleCard.Current),
+                    $"Запись ночи разгрома ({(sequence.RecordIsStub ? "заглушка" : "клип")} {sequence.RecordSeconds:0.#} с): субтитр из записки 8 «{Cutscenes.SubtitleCard.Current}»");
 
                 var lights = Vesper.Finale.BaseLights.Instance;
                 var total = lights != null ? lights.Lit : 0;

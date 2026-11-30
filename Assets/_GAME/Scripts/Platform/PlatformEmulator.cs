@@ -57,6 +57,10 @@ namespace Vesper.Platform
                 return;
             }
 
+            if (PlatformSettings.InvertPitch)
+                pitchDegrees = -pitchDegrees;
+            if (PlatformSettings.InvertRoll)
+                rollDegrees = -rollDegrees;
             requestedPitch = pitchDegrees;
             requestedRoll = rollDegrees;
 
@@ -75,8 +79,12 @@ namespace Vesper.Platform
         {
             float dt = Time.unscaledDeltaTime;
 
-            pitch.Target = Mathf.Clamp(requestedPitch, pitchMin, pitchMax);
-            roll.Target = Mathf.Clamp(requestedRoll, -rollLimit, rollLimit);
+            FuturiftOutput futurift = FuturiftOutput.Instance;
+            Vector2 request = futurift != null && futurift.isActiveAndEnabled && futurift.IsRunning
+                ? futurift.GameTarget
+                : new Vector2(requestedPitch, requestedRoll);
+            pitch.Target = Mathf.Clamp(request.x, pitchMin, pitchMax);
+            roll.Target = Mathf.Clamp(request.y, -rollLimit, rollLimit);
 
             pitch.Step(dt, maxSpeed, maxAcceleration);
             roll.Step(dt, maxSpeed, maxAcceleration);

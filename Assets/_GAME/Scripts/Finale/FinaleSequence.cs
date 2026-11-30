@@ -11,8 +11,16 @@ namespace Vesper.Finale
     public class FinaleSequence : MonoBehaviour
     {
         public const string RecordId = "transmitter_record";
-        public const string RecordStubLine = "[ТЕКСТ ЗАПИСИ]";
         public const string VideoStubLine = "[ВИДЕО ФИНАЛА]";
+
+        public static readonly (float time, string line)[] RecordLines =
+        {
+            (0.55f, "Журнал. 23:40 — периметр прорван."),
+            (5.89f, "23:52 — восточный блок не отвечает."),
+            (11.37f, "00:10 — ставлю запись на автомат."),
+            (16.0f, "Кто уцелел — уходите к лесу."),
+            (18.85f, "Огни оставляю.")
+        };
 
         public enum Stage
         {
@@ -165,17 +173,27 @@ namespace Vesper.Finale
             voice.volume = recordVolume * AudioManager.MasterVolume * (RecordIsStub ? AudioManager.Trim(AudioManager.Static) : 1f);
             voice.clip = RecordIsStub ? AudioManager.ClipFor(AudioManager.Static) : clip;
             voice.loop = RecordIsStub;
-            RecordSeconds = RecordIsStub ? recordStubSeconds : clip.length;
+            RecordSeconds = RecordIsStub ? Mathf.Max(recordStubSeconds, RecordLines[RecordLines.Length - 1].time + 1.3f) : clip.length;
             Debug.Log(RecordIsStub
-                ? $"[Finale] Запись ночи разгрома: заглушка {RecordSeconds:0.#} с (шум рации, субтитр «{RecordStubLine}»), слот {RecordId} пуст"
-                : $"[Finale] Запись ночи разгрома: {clip.name}, {RecordSeconds:0.#} с", this);
+                ? $"[Finale] Запись ночи разгрома: заглушка {RecordSeconds:0.#} с (шум рации, субтитры записи ×{RecordLines.Length}), слот {RecordId} пуст"
+                : $"[Finale] Запись ночи разгрома: {clip.name}, {RecordSeconds:0.#} с, субтитры ×{RecordLines.Length}", this);
             if (voice.clip != null)
                 voice.Play();
-            if (RecordIsStub)
-                SubtitleCard.Show(RecordStubLine, RecordSeconds);
-            yield return new WaitForSeconds(RecordSeconds);
-            if (RecordIsStub)
-                SubtitleCard.Hide();
+            var start = Time.time;
+            for (var i = 0; i < RecordLines.Length; i++)
+            {
+                var (time, line) = RecordLines[i];
+                if (time >= RecordSeconds)
+                    break;
+                while (Time.time - start < time)
+                    yield return null;
+                var until = i + 1 < RecordLines.Length ? Mathf.Min(RecordLines[i + 1].time, RecordSeconds) : RecordSeconds;
+                SubtitleCard.Show(line, Mathf.Max(0.1f, until - (Time.time - start)));
+            }
+
+            while (Time.time - start < RecordSeconds)
+                yield return null;
+            SubtitleCard.Hide();
             voice.Stop();
         }
 

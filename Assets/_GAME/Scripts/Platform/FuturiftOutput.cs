@@ -6,8 +6,11 @@ using Futurift;
 using Futurift.DataSenders;
 using Futurift.Options;
 using UnityEngine;
+using Vesper.Cutscenes;
 using Vesper.Debugging;
+using Vesper.UI;
 using UnityEngine.InputSystem;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Vesper.Platform
 {
@@ -45,6 +48,20 @@ namespace Vesper.Platform
         [Header("Аварийное выравнивание")]
         [Tooltip("Нажатие — плавно в 0/0 и игнорировать игру. Повторное нажатие — вернуть управление")]
         [SerializeField] private Key levelKey = Key.Home;
+        [Tooltip("То же с контроллеров: оба грипа + меню на левом + B на правом, держать")]
+        [SerializeField] private InputAction leftGrip = new InputAction("LevelLeftGrip", InputActionType.Button, "<XRController>{LeftHand}/gripPressed");
+        [SerializeField] private InputAction rightGrip = new InputAction("LevelRightGrip", InputActionType.Button, "<XRController>{RightHand}/gripPressed");
+        [SerializeField] private InputAction leftMenu = new InputAction("LevelLeftMenu", InputActionType.Button, "<XRController>{LeftHand}/menu");
+        [SerializeField] private InputAction rightButton = new InputAction("LevelRightB", InputActionType.Button, "<XRController>{RightHand}/secondaryButton");
+        [SerializeField, Min(0.2f)] private float comboHold = 1f;
+
+        [Header("Безопасность")]
+        [Tooltip("Выравнивать при потере фокуса окна игры")]
+        [SerializeField] private bool levelOnFocusLoss = true;
+        [Tooltip("Если кадров нет дольше, капсула выравнивается из потока отправки, с")]
+        [SerializeField, Range(0.2f, 2f)] private float hitchSeconds = 0.5f;
+        [Tooltip("Плавный вход наклонов после старта, катсцен и выравнивания, с")]
+        [SerializeField, Min(0.1f)] private float rampSeconds = 2f;
 
         [Header("Тестовый свип")]
         [SerializeField, Range(0.5f, 6f)] private float sweepAmplitude = 3f;
@@ -80,17 +97,51 @@ namespace Vesper.Platform
         private string status = "выключен";
         private GUIStyle style;
 
+        private readonly object gate = new object();
+        private bool watching;
+        private long lastFrameTicks;
+        private long stallStartTicks;
+        private volatile bool stalled;
+        private float stallPitch;
+        private float stallRoll;
+
+        private bool paused;
+        private bool appPaused;
+        private bool unfocused;
+        private string lastHold;
+        private GameFlow.State lastState;
+        private float fade;
+        private Vector2 rampFrom;
+        private Vector2 gameTarget;
+        private float comboTime;
+        private bool comboArmed = true;
+
+        public static FuturiftOutput Instance { get; private set; }
+
         public bool IsRunning => controller != null;
         public bool IsLeveling => leveling;
         public float SentPitch => sentPitch;
         public float SentRoll => sentRoll;
+        public bool Leveling => leveling || stalled || HoldReason != null;
+        public Vector2 GameTarget => gameTarget;
+
+        public Vector2 LastSent
+        {
+            get
+            {
+                var current = controller;
+                return current != null ? new Vector2(current.Pitch, current.Roll) : new Vector2(sentPitch, sentRoll);
+            }
+        }
+
+        private string HoldReason => paused ? "пауза" : appPaused ? "приложение свёрнуто" : levelOnFocusLoss && unfocused ? "окно без фокуса" : null;
 
         public void SetTargetTilt(float pitchDegrees, float rollDegrees)
         {
             if (!float.IsFinite(pitchDegrees) || !float.IsFinite(rollDegrees))
                 return;
-            requestedPitch = pitchDegrees;
-            requestedRoll = rollDegrees;
+            requestedPitch = PlatformSettings.InvertPitch ? -pitchDegrees : pitchDegrees;
+            requestedRoll = PlatformSettings.InvertRoll ? -rollDegrees : rollDegrees;
         }
 
         public void ReturnToLevel(bool level)
@@ -129,6 +180,14 @@ namespace Vesper.Platform
             sweepStep = null;
         }
 
+        private void Awake() => Instance = this;
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+                Instance = null;
+        }
+
         private void OnEnable()
         {
             quitting = false;
@@ -136,6 +195,19 @@ namespace Vesper.Platform
             if (leveling)
                 Debug.Log($"[Futurift] Аварийное выравнивание сохранено после перезапуска — {levelKey}, чтобы вернуть управление игре.", this);
             Application.quitting += OnQuitting;
+            CutsceneEvents.Ended += OnCutsceneEnded;
+            PlatformSettings.InvertChanged += OnInvertChanged;
+            leftGrip.Enable();
+            rightGrip.Enable();
+            leftMenu.Enable();
+            rightButton.Enable();
+            comboTime = 0f;
+            comboArmed = true;
+            fade = 0f;
+            rampFrom = Vector2.zero;
+            gameTarget = Vector2.zero;
+            unfocused = !Application.isFocused;
+            lastState = GameFlow.Instance != null ? GameFlow.Instance.Current : GameFlow.State.Playing;
             try
             {
                 var sender = new UdpPortSender(new UdpOptions { ip = ip, port = port });
@@ -146,8 +218,9 @@ namespace Vesper.Platform
                 sentPitch = start.x;
                 sentRoll = start.y;
                 controller.Start();
+                StartWatchdog();
                 status = $"UDP {ip}:{port}, {intervalMs} мс";
-                Debug.Log($"[Futurift] Отправка запущена: {status}, старт с {start.x:0.0}°/{start.y:0.0}°. Аварийное выравнивание — {levelKey}.", this);
+                Debug.Log($"[Futurift] Отправка запущена: {status}, старт с {start.x:0.0}°/{start.y:0.0}°. Аварийное выравнивание — {levelKey} или с контроллеров.", this);
             }
             catch (Exception e)
             {
@@ -161,7 +234,14 @@ namespace Vesper.Platform
         private void OnDisable()
         {
             Application.quitting -= OnQuitting;
+            CutsceneEvents.Ended -= OnCutsceneEnded;
+            PlatformSettings.InvertChanged -= OnInvertChanged;
+            leftGrip.Disable();
+            rightGrip.Disable();
+            leftMenu.Disable();
+            rightButton.Disable();
             StopSweep();
+            StopWatchdog();
             if (controller == null)
                 return;
 
@@ -175,21 +255,81 @@ namespace Vesper.Platform
 
         private void OnQuitting() => quitting = true;
 
+        private void OnApplicationFocus(bool focus) => unfocused = !focus;
+
+        private void OnApplicationPause(bool pause) => appPaused = pause;
+
+        private void OnCutsceneEnded(string id) => StartRamp(gameTarget);
+
+        private void OnInvertChanged() => StartRamp(gameTarget);
+
+        private void StartRamp(Vector2 from)
+        {
+            rampFrom = from;
+            fade = 0f;
+        }
+
+        private void PollCombo()
+        {
+            var held = leftGrip.IsPressed() && rightGrip.IsPressed() && leftMenu.IsPressed() && rightButton.IsPressed();
+            if (!held)
+            {
+                comboTime = 0f;
+                comboArmed = true;
+                return;
+            }
+
+            if (!comboArmed)
+                return;
+            comboTime += Time.unscaledDeltaTime;
+            if (comboTime < comboHold)
+                return;
+            comboArmed = false;
+            ReturnToLevel(!leveling);
+        }
+
+        private void PollGameState()
+        {
+            var flow = GameFlow.Instance;
+            var state = flow != null ? flow.Current : GameFlow.State.Playing;
+            paused = state == GameFlow.State.Paused;
+            if (state == GameFlow.State.Playing && lastState != GameFlow.State.Playing && lastState != GameFlow.State.Paused)
+                StartRamp(gameTarget);
+            lastState = state;
+
+            var hold = HoldReason;
+            if (hold != lastHold)
+                Debug.Log(hold != null ? $"[Futurift] Выравнивание: {hold}." : $"[Futurift] Выравнивание снято ({lastHold}), плавный вход {rampSeconds:0.#} с.", this);
+            lastHold = hold;
+        }
+
         private void Update()
         {
             CountFrame();
             var keyboard = Keyboard.current;
             if (keyboard != null && levelKey != Key.None && keyboard[levelKey].wasPressedThisFrame)
                 ReturnToLevel(!leveling);
+            PollCombo();
+            PollGameState();
 
             if (controller == null)
                 return;
 
+            var stall = TouchFrame();
+            if (stall > 0f)
+            {
+                Debug.LogWarning($"[Futurift] Кадров не было {stall:0.00} с — капсула выравнивалась из потока отправки. Плавный вход {rampSeconds:0.#} с.", this);
+                StartRamp(FromPlatform(sentPitch, sentRoll));
+            }
+
+            var dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             float targetPitch;
             float targetRoll;
             float rate;
-            if (leveling)
+            if (leveling || HoldReason != null)
             {
+                fade = 0f;
+                rampFrom = Vector2.zero;
                 targetPitch = 0f;
                 targetRoll = 0f;
                 rate = returnRate;
@@ -202,18 +342,102 @@ namespace Vesper.Platform
             }
             else
             {
-                targetPitch = requestedPitch;
-                targetRoll = requestedRoll;
+                fade = Mathf.MoveTowards(fade, 1f, dt / rampSeconds);
+                var blended = Vector2.Lerp(rampFrom, new Vector2(requestedPitch, requestedRoll), Mathf.SmoothStep(0f, 1f, fade));
+                targetPitch = blended.x;
+                targetRoll = blended.y;
                 rate = maxRate;
             }
 
+            gameTarget = new Vector2(targetPitch, targetRoll);
             var platform = ToPlatform(targetPitch, targetRoll);
-            var step = rate * Mathf.Min(Time.unscaledDeltaTime, 0.1f);
-            sentPitch = Mathf.MoveTowards(sentPitch, platform.x, step);
-            sentRoll = Mathf.MoveTowards(sentRoll, platform.y, step);
-            controller.Pitch = sentPitch;
-            controller.Roll = sentRoll;
+            var step = rate * dt;
+            lock (gate)
+            {
+                if (stalled)
+                    return;
+                sentPitch = Mathf.MoveTowards(sentPitch, platform.x, step);
+                sentRoll = Mathf.MoveTowards(sentRoll, platform.y, step);
+                controller.Pitch = sentPitch;
+                controller.Roll = sentRoll;
+            }
         }
+
+        private float TouchFrame()
+        {
+            lock (gate)
+            {
+                lastFrameTicks = Stopwatch.GetTimestamp();
+                if (!stalled)
+                    return 0f;
+                stalled = false;
+                sentPitch = stallPitch;
+                sentRoll = stallRoll;
+                return (float)(lastFrameTicks - stallStartTicks) / Stopwatch.Frequency;
+            }
+        }
+
+        private void StartWatchdog()
+        {
+            lock (gate)
+            {
+                watching = true;
+                stalled = false;
+                lastFrameTicks = Stopwatch.GetTimestamp();
+            }
+
+            var target = controller;
+            var rate = returnRate;
+            var limit = (long)(hitchSeconds * Stopwatch.Frequency);
+            new Thread(() => Watch(target, rate, limit)) { IsBackground = true, Name = "Futurift watchdog" }.Start();
+        }
+
+        private void StopWatchdog()
+        {
+            lock (gate)
+            {
+                watching = false;
+                if (stalled)
+                {
+                    stalled = false;
+                    sentPitch = stallPitch;
+                    sentRoll = stallRoll;
+                }
+            }
+        }
+
+        private void Watch(FutuRiftController target, float rate, long limit)
+        {
+            const int stepMs = 20;
+            var step = rate * stepMs / 1000f;
+            while (true)
+            {
+                lock (gate)
+                {
+                    if (!watching)
+                        return;
+                    if (Stopwatch.GetTimestamp() - lastFrameTicks > limit)
+                    {
+                        if (!stalled)
+                        {
+                            stalled = true;
+                            stallStartTicks = lastFrameTicks;
+                            stallPitch = sentPitch;
+                            stallRoll = sentRoll;
+                        }
+
+                        stallPitch = Mathf.MoveTowards(stallPitch, 0f, step);
+                        stallRoll = Mathf.MoveTowards(stallRoll, 0f, step);
+                        target.Pitch = stallPitch;
+                        target.Roll = stallRoll;
+                    }
+                }
+
+                Thread.Sleep(stepMs);
+            }
+        }
+
+        private Vector2 FromPlatform(float platformPitch, float platformRoll) => new Vector2(invertPitch ? -platformPitch : platformPitch, invertRoll ? -platformRoll : platformRoll);
 
         private Vector2 ToPlatform(float gamePitch, float gameRoll)
         {
@@ -353,7 +577,11 @@ namespace Vesper.Platform
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => latched = false;
+        private static void ResetStatics()
+        {
+            latched = false;
+            Instance = null;
+        }
 
         private const float FpsWindow = 0.5f;
         private float fpsTime;
@@ -388,10 +616,11 @@ namespace Vesper.Platform
                 return;
 
             style ??= new GUIStyle(GUI.skin.box) { alignment = TextAnchor.UpperLeft, fontSize = 12, wordWrap = false };
-            var mode = leveling ? "ВЫРАВНИВАНИЕ" : sweepStep != null ? $"свип: {sweepStep}" : "игра";
+            var hold = HoldReason;
+            var mode = leveling ? "ВЫРАВНИВАНИЕ" : stalled ? "ЗАВИСАНИЕ: выравнивание" : hold != null ? $"выравнивание: {hold}" : sweepStep != null ? $"свип: {sweepStep}" : fade < 1f ? $"плавный вход {fade * 100f:0}%" : "игра";
             var angles = $"pitch {sentPitch:+0.0;-0.0;0.0}°  roll {sentRoll:+0.0;-0.0;0.0}°";
             var text = OperatorOverlay.Visible
-                ? $"FutuRift: {status}\nрежим: {mode}\nна платформу: {angles}\n{fpsText}\n{levelKey} — выровнять / вернуть"
+                ? $"FutuRift: {status}\nрежим: {mode}\nна платформу: {angles}\n{fpsText}\n{levelKey} или грипы + меню + B ({comboHold:0.#} с) — выровнять / вернуть"
                 : $"FutuRift: {status} · {mode} · {angles} · {fpsText}";
             var size = style.CalcSize(new GUIContent(text));
             GUI.Box(new Rect(Screen.width - size.x - 10f, Screen.height - size.y - 10f, size.x, size.y), text, style);

@@ -14,7 +14,7 @@ namespace Vesper.EditorCombat
     {
         public const string HolsterName = "Holster";
         public const string PistolName = "Pistol";
-        public const string MuzzleName = "Muzzle";
+        public const string MuzzleName = Pistol.MuzzleName;
         private const string ShotClipPath = "Assets/_GAME/Resources/Audio/gunshot.wav";
 
         public static readonly Vector3 HolsterLocal = new Vector3(-0.62f, 1.02f, -0.32f);
@@ -67,6 +67,14 @@ namespace Vesper.EditorCombat
 
             var muzzle = GrayboxKit.Group(pistolRoot, MuzzleName).transform;
             muzzle.localPosition = MuzzleLocal;
+            var flash = GrayboxKit.PointLight(muzzle, "Flash", muzzle.position, 4f, 3f, new Color(1f, 0.75f, 0.45f));
+            flash.transform.localPosition = new Vector3(0f, 0f, 0.03f);
+            flash.enabled = false;
+            var flashGlow = GrayboxKit.Halo(muzzle, "Flash_Glow", muzzle.position, GrayboxKit.GlowMat("PistolFlash", new Color(3f, 1.7f, 0.7f), 0.14f, 0.9f), 0.14f);
+            flashGlow.transform.localPosition = new Vector3(0f, 0f, 0.02f);
+            flashGlow.enabled = false;
+            var impactGlow = GrayboxKit.Halo(pistolRoot, "Impact", muzzle.position, GrayboxKit.GlowMat("PistolImpact", new Color(2.2f, 1.3f, 0.6f), 0.16f, 0.85f), 0.16f);
+            impactGlow.enabled = false;
             var attach = GrayboxKit.Group(pistolRoot, "Attach").transform;
             attach.localPosition = new Vector3(0f, -0.045f, -0.055f);
             attach.localRotation = Quaternion.Euler(-15f, 0f, 0f);
@@ -102,13 +110,14 @@ namespace Vesper.EditorCombat
                 Debug.LogWarning($"[Pistol] Нет звука выстрела {ShotClipPath}");
 
             var pistol = pistolGo.AddComponent<Pistol>();
+            pistol.Setup(muzzle, flash, flashGlow, impactGlow);
             pistolRoot.localPosition = Vector3.zero;
             pistolRoot.localRotation = Quaternion.identity;
 
             var selector = draisine.gameObject.AddComponent<WeaponSelector>();
             selector.Setup(draisine.GetComponentInChildren<DraisineTurret>(true), pistol, grab, slot);
 
-            var ok = source.clip != null && selector != null && muzzle.parent == pistolRoot;
+            var ok = source.clip != null && selector != null && muzzle.parent == pistolRoot && pistol.Muzzle == muzzle;
             Debug.Log($"[Pistol] Пистолет в кобуре {holster.localPosition:F2}, ствол {MuzzleName} {muzzle.localPosition:F3}, звук {(source.clip != null ? source.clip.name : "нет")}, " +
                       $"переключатель турель/пистолет на {draisine.name}: {(ok ? "готово" : "с ошибками")}");
             return ok;

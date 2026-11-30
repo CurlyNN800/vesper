@@ -19,7 +19,8 @@ namespace Vesper.Combat
             FinaleShot,
             Heartbeat,
             DarkHour,
-            Brake
+            Brake,
+            PistolShot
         }
 
         [Serializable]
@@ -37,6 +38,7 @@ namespace Vesper.Combat
         [SerializeField] private Pulse heartbeat = new Pulse { amplitude = 0.12f, duration = 0.09f };
         [SerializeField] private Pulse darkHour = new Pulse { amplitude = 0.8f, duration = 0.5f };
         [SerializeField] private Pulse brake = new Pulse { amplitude = 0.15f, duration = 0.06f };
+        [SerializeField] private Pulse pistolShot = new Pulse { amplitude = 0.7f, duration = 0.07f };
 
         [Tooltip("Дальше этого расстояния смерть мутанта не ощущается, м")]
         [SerializeField, Min(0.5f)] private float mutantRadius = 6f;
@@ -65,6 +67,7 @@ namespace Vesper.Combat
             DrivingEvents.LeverPushed += OnLeverPushed;
             CutsceneEvents.FinaleShot += OnFinaleShot;
             CutsceneEvents.Heartbeat += OnHeartbeat;
+            Pistol.PistolFired += OnPistolFired;
         }
 
         private void OnDisable()
@@ -75,6 +78,7 @@ namespace Vesper.Combat
             DrivingEvents.LeverPushed -= OnLeverPushed;
             CutsceneEvents.FinaleShot -= OnFinaleShot;
             CutsceneEvents.Heartbeat -= OnHeartbeat;
+            Pistol.PistolFired -= OnPistolFired;
         }
 
         private void OnTurretFired(TurretShot shot) => Send(Kind.TurretShot, turretShot, 1f);
@@ -91,6 +95,12 @@ namespace Vesper.Combat
                 Send(Kind.MutantDeath, mutantDeath, Mathf.Lerp(1f, 0.3f, distance / mutantRadius));
         }
 
+        private void OnPistolFired(PistolShot shot)
+        {
+            var hand = shot.hand == GloveHand.Left ? HapticsUtility.Controller.Left : shot.hand == GloveHand.Right ? HapticsUtility.Controller.Right : HapticsUtility.Controller.Both;
+            Send(Kind.PistolShot, pistolShot, 1f, hand);
+        }
+
         private void OnLeverPushed(float impulse) => Send(Kind.LeverPush, leverPush, Mathf.Clamp(impulse, 0.5f, 1f));
 
         private void OnFinaleShot(string id) => Send(Kind.FinaleShot, finaleShot, 1f);
@@ -101,14 +111,14 @@ namespace Vesper.Combat
 
         public void Brake(float strength) => Send(Kind.Brake, brake, strength);
 
-        private void Send(Kind kind, Pulse pulse, float scale)
+        private void Send(Kind kind, Pulse pulse, float scale, HapticsUtility.Controller hand = HapticsUtility.Controller.Both)
         {
             var amplitude = Mathf.Clamp01(pulse.amplitude * scale * HapticsSettings.Strength);
             if (amplitude <= 0f)
                 return;
             counts[(int)kind]++;
             LastAmplitude = amplitude;
-            HapticsUtility.SendHapticImpulse(amplitude, pulse.duration, HapticsUtility.Controller.Both);
+            HapticsUtility.SendHapticImpulse(amplitude, pulse.duration, hand);
         }
     }
 }

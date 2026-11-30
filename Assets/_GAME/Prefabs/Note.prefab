@@ -1368,6 +1368,7 @@ MonoBehaviour:
   panel: {fileID: 6907685867708963322}
   titleText: {fileID: 3733340123574898202}
   bodyText: {fileID: 3982995951040344827}
+  untitledTop: 22
   readDistance: 0.5
   readAngle: 50
   sideOffset: {x: 0.24, y: 0.03, z: 0}

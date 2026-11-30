@@ -18,8 +18,6 @@ namespace Vesper.EditorNotes
         public const string PrefabPath = MutantPrefabBuilder.PrefabFolder + "/Note.prefab";
         public const string RootName = "Notes";
 
-        public const string NoTitle = "[ТЕКСТ]";
-
         private enum Mount
         {
             Flat,
@@ -29,6 +27,7 @@ namespace Vesper.EditorNotes
         private struct Entry
         {
             public string id;
+            public string title;
             public string scene;
             public string marker;
             public int index;
@@ -50,32 +49,32 @@ namespace Vesper.EditorNotes
         {
             new Entry
             {
-                id = "Note_Forest_HutDoor", scene = ForestGraybox.SceneName, marker = "Marker_HutDoorNote", mount = Mount.Wall,
+                id = "Note_Forest_HutDoor", title = "На север", scene = ForestGraybox.SceneName, marker = "Marker_HutDoorNote", mount = Mount.Wall,
                 body = "До VESPER по путям на север. Огни увидишь за метро. Там примут. Ночью с рельсов не сходи."
             },
             new Entry
             {
-                id = "Note_Forest_HutInside", scene = ForestGraybox.SceneName, marker = "Marker_HutNote",
+                id = "Note_Forest_HutInside", title = "Три дня", scene = ForestGraybox.SceneName, marker = "Marker_HutNote",
                 body = "Три дня прожил на VESPER. Койка, суп, патроны. Огни горят всю ночь, чтобы идущие не заблудились. Впервые за год спал. Иду за вами."
             },
             new Entry
             {
-                id = "Note_Forest_House2", scene = ForestGraybox.SceneName, marker = "Marker_House2Note", blood = 0.5f,
+                id = "Note_Forest_House2", title = "…те туда", scene = ForestGraybox.SceneName, marker = "Marker_House2Note", blood = 0.5f,
                 body = "…ночью. Втроём. Если кто читает — не …те туда. Огни ещё горят, но…"
             },
             new Entry
             {
-                id = "Note_Forest_Swamp", scene = ForestGraybox.SceneName, marker = "Marker_SwampNote",
+                id = "Note_Forest_Swamp", title = "Шпалы", scene = ForestGraybox.SceneName, marker = "Marker_SwampNote",
                 body = "Рюкзак утопили. Одного из нас царапнуло, говорит, пустяки. Идём по шпалам, вниз не смотрим."
             },
             new Entry
             {
-                id = "Note_Metro_Order", scene = MetroGraybox.SceneName, marker = "Marker_Note", mount = Mount.Wall, pose = StationEdge, post = true,
+                id = "Note_Metro_Order", title = "Распоряжение по базе", scene = MetroGraybox.SceneName, marker = "Marker_Note", mount = Mount.Wall, pose = StationEdge, post = true,
                 body = "Распоряжение. При прорыве уходить через метро к лесу. Огни не гасить: пусть думают, что база жива."
             },
             new Entry
             {
-                id = "Note_Metro_Third", scene = MetroGraybox.SceneName, marker = "Marker_Body", pose = NearBody,
+                id = "Note_Metro_Third", title = "Ребятам", scene = MetroGraybox.SceneName, marker = "Marker_Body", pose = NearBody,
                 body = "Дошёл до сюда. Они быстрые. Ребята ушли дальше, так и надо. Скажите им, что я не испугался."
             },
             new Entry
@@ -85,7 +84,7 @@ namespace Vesper.EditorNotes
             },
             new Entry
             {
-                id = "Note_Base_Journal", scene = BaseGraybox.SceneName, marker = "Marker_Note", index = 1,
+                id = "Note_Base_Journal", title = "Журнал. Ночь прорыва", scene = BaseGraybox.SceneName, marker = "Marker_Note", index = 1,
                 body = "Журнал. 23:40 — периметр прорван. 23:52 — восточный блок не отвечает. 00:10 — ставлю запись на автомат. Кто уцелел — уходите к лесу. Огни оставляю."
             }
         };
@@ -115,16 +114,16 @@ namespace Vesper.EditorNotes
             return new Pose(position, Quaternion.LookRotation(marker.right));
         }
 
-        private static IEnumerable<(string id, string body)> Assets(Entry entry)
+        private static IEnumerable<(string id, string title, string body)> Assets(Entry entry)
         {
             if (entry.laps == null)
             {
-                yield return (entry.id, entry.body);
+                yield return (entry.id, entry.title ?? string.Empty, entry.body);
                 yield break;
             }
 
             for (var i = 0; i < entry.laps.Length; i++)
-                yield return ($"{entry.id}_{i + 1}", entry.laps[i]);
+                yield return ($"{entry.id}_{i + 1}", entry.title ?? string.Empty, entry.laps[i]);
         }
 
         [MenuItem("Vesper/Notes/Rebuild Notes", priority = 75)]
@@ -149,7 +148,7 @@ namespace Vesper.EditorNotes
             GrayboxKit.EnsureFolder(DataFolder);
             var result = new Dictionary<string, NoteData>();
             foreach (var entry in Entries)
-            foreach (var (id, body) in Assets(entry))
+            foreach (var (id, title, body) in Assets(entry))
             {
                 var path = $"{DataFolder}/{id}.asset";
                 var note = AssetDatabase.LoadAssetAtPath<NoteData>(path);
@@ -159,7 +158,7 @@ namespace Vesper.EditorNotes
                     AssetDatabase.CreateAsset(note, path);
                 }
 
-                note.title = NoTitle;
+                note.title = title;
                 note.body = body;
                 EditorUtility.SetDirty(note);
                 result[id] = note;

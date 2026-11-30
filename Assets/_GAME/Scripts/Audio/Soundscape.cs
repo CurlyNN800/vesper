@@ -216,7 +216,7 @@ namespace Vesper.Audio
             if (roll != null)
             {
                 var k = Mathf.Clamp01(speed / FullRollSpeed);
-                var target = active && speed > 0.05f ? Mathf.Lerp(0.15f, 1f, k) * rollVolume * AudioManager.MasterVolume : 0f;
+                var target = active && speed > 0.05f ? Mathf.Lerp(0.15f, 1f, k) * rollVolume * AudioManager.EffectsMaster : 0f;
                 roll.pitch = Mathf.Lerp(0.75f, 1.15f, k);
                 Fade(roll, target, Time.unscaledDeltaTime * 1.2f);
             }

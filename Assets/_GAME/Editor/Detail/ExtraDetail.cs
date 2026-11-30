@@ -429,6 +429,8 @@ namespace Vesper.Detail
             material.SetColor("_BaseColor", Color.white);
             material.SetFloat("_Surface", 1f);
             material.SetFloat("_Blend", 0f);
+            material.SetFloat("_BlendModePreserveSpecular", 0f);
+            material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
             material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
             material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
             material.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);

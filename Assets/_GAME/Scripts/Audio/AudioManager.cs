@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Vesper.Combat;
 using Vesper.Cutscenes;
 using Vesper.Enemies;
@@ -28,6 +29,10 @@ namespace Vesper.Audio
         public const string MutantDie = "mutant_die";
 
         private const int Rate = 44100;
+        private const string ListenerKey = "Vesper.VolumeMaster";
+        private const string EffectsKey = "Vesper.VolumeEffects";
+
+        public const float VolumeStep = 0.1f;
 
         private static readonly Dictionary<string, float> Trims = new Dictionary<string, float>
         {
@@ -49,7 +54,96 @@ namespace Vesper.Audio
         private AudioSource source2D;
         private int next;
 
+        private static float? listenerVolume;
+        private static float? effectsVolume;
+
         public static AudioManager Instance { get; private set; }
+
+        public static event System.Action VolumeChanged;
+
+        public static float ListenerVolume
+        {
+            get
+            {
+                listenerVolume ??= SnapVolume(PlayerPrefs.GetFloat(ListenerKey, 1f));
+                return listenerVolume.Value;
+            }
+            set
+            {
+                var snapped = SnapVolume(value);
+                if (Mathf.Approximately(ListenerVolume, snapped))
+                    return;
+                listenerVolume = snapped;
+                PlayerPrefs.SetFloat(ListenerKey, snapped);
+                PlayerPrefs.Save();
+                ApplyListener();
+                VolumeChanged?.Invoke();
+            }
+        }
+
+        public static float EffectsVolume
+        {
+            get
+            {
+                effectsVolume ??= SnapVolume(PlayerPrefs.GetFloat(EffectsKey, 1f));
+                return effectsVolume.Value;
+            }
+            set
+            {
+                var snapped = SnapVolume(value);
+                if (Mathf.Approximately(EffectsVolume, snapped))
+                    return;
+                effectsVolume = snapped;
+                PlayerPrefs.SetFloat(EffectsKey, snapped);
+                PlayerPrefs.Save();
+                VolumeChanged?.Invoke();
+            }
+        }
+
+        public static string ListenerLabel => $"Громкость: {ListenerVolume * 100f:0}%";
+
+        public static string EffectsLabel => $"Звуки эффектов: {EffectsVolume * 100f:0}%";
+
+        private static float SnapVolume(float value) => Mathf.Clamp01(Mathf.Round(value / VolumeStep) * VolumeStep);
+
+        public static bool Muted { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void ReadMute()
+        {
+            Muted = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-mute") >= 0;
+            if (Muted)
+                AudioListener.volume = 0f;
+        }
+
+        private static void ApplyListener()
+        {
+            if (Application.isBatchMode)
+                return;
+            AudioListener.volume = Muted ? 0f : ListenerVolume;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void HookVolume()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            ApplyListener();
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (mode == LoadSceneMode.Single)
+                ApplyListener();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetVolumeStatics()
+        {
+            listenerVolume = null;
+            effectsVolume = null;
+            VolumeChanged = null;
+        }
 
         public static float MasterVolume
         {
@@ -60,6 +154,8 @@ namespace Vesper.Audio
                     Instance.masterVolume = Mathf.Clamp01(value);
             }
         }
+
+        public static float EffectsMaster => MasterVolume * EffectsVolume;
 
         public static float Trim(string id) => id != null && Trims.TryGetValue(id, out var trim) ? trim : 1f;
 
@@ -206,7 +302,7 @@ namespace Vesper.Audio
             if (clip == null)
                 return;
             source2D.pitch = pitch;
-            source2D.PlayOneShot(clip, volume * Trim(id) * masterVolume);
+            source2D.PlayOneShot(clip, volume * Trim(id) * masterVolume * EffectsVolume);
         }
 
         public void Play3D(string id, Vector3 position, float volume, float pitch)
@@ -218,7 +314,7 @@ namespace Vesper.Audio
             s.transform.position = position;
             s.pitch = pitch;
             s.clip = clip;
-            s.volume = volume * Trim(id) * masterVolume;
+            s.volume = volume * Trim(id) * masterVolume * EffectsVolume;
             s.Play();
         }
 

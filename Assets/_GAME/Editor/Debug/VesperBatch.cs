@@ -155,6 +155,9 @@ namespace Vesper.EditorDebug
                         case "core":
                             ok &= Vesper.EditorSetup.CoreSceneSetup.Setup();
                             break;
+                        case "resavecore":
+                            ok &= ResaveCore();
+                            break;
                         default:
                             Debug.LogError($"[Batch] Неизвестный шаг {step}");
                             ok = false;
@@ -176,6 +179,25 @@ namespace Vesper.EditorDebug
             }
 
             EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        public static bool ResaveCore()
+        {
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/_GAME/Scenes/Core.unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
+            var missing = 0;
+            foreach (var root in scene.GetRootGameObjects())
+                foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                {
+                    var count = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject);
+                    if (count == 0)
+                        continue;
+                    missing += count;
+                    Debug.LogError($"[Batch] Missing script: {AnimationUtility.CalculateTransformPath(t, null)} ({count})");
+                }
+            Debug.Log($"[Batch] Core.unity: missing scripts {missing}");
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+            return missing == 0;
         }
 
         [MenuItem("Vesper/Debug/Track Roughness Report", priority = 202)]

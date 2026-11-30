@@ -2,6 +2,7 @@
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using Vesper.Combat;
 
 
 namespace Vesper.Level
@@ -66,6 +67,7 @@ namespace Vesper.Level
                 if (wasDown && wasUp)
                 {
                     drive.Push(power);
+                    HapticsOutput.LeverStroke(hand);
                     wasDown = false;
                     wasUp = false;
                 }

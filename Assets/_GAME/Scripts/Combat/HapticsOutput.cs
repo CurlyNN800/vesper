@@ -103,8 +103,6 @@ namespace Vesper.Combat
         private readonly List<XRBaseInteractor> hooked = new List<XRBaseInteractor>();
         private readonly Dictionary<XRBaseInteractor, IXRSelectInteractable> held = new Dictionary<XRBaseInteractor, IXRSelectInteractable>();
         private DraisineDismount dismount;
-        private WeaponSelector selector;
-        private int fireRequests;
         private float nextDark;
         private float nextLookup;
 
@@ -169,6 +167,7 @@ namespace Vesper.Combat
             Mutant.HitDraisine += OnMutantHit;
             PlayerHealth.PlayerHit += OnPlayerHit;
             CutsceneEvents.Heartbeat += OnHeartbeat;
+            Pistol.PistolFired += OnPistolFired;
             GloveSettings.Changed += OnSettings;
         }
 
@@ -178,6 +177,7 @@ namespace Vesper.Combat
             Mutant.HitDraisine -= OnMutantHit;
             PlayerHealth.PlayerHit -= OnPlayerHit;
             CutsceneEvents.Heartbeat -= OnHeartbeat;
+            Pistol.PistolFired -= OnPistolFired;
             GloveSettings.Changed -= OnSettings;
             foreach (var interactor in hooked)
             {
@@ -209,7 +209,6 @@ namespace Vesper.Combat
                 HookHands();
             }
 
-            UpdatePistol();
             UpdateDarkHour();
             Flush();
         }
@@ -268,26 +267,7 @@ namespace Vesper.Combat
             Play(Kind.TurretShot, hand, 1f);
         }
 
-        private void UpdatePistol()
-        {
-            var current = WeaponSelector.Instance;
-            if (current != selector)
-            {
-                selector = current;
-                fireRequests = selector != null ? selector.FireRequests : 0;
-                return;
-            }
-
-            if (selector == null || selector.FireRequests == fireRequests)
-                return;
-            var fired = selector.FireRequests > fireRequests;
-            fireRequests = selector.FireRequests;
-            if (!fired)
-                return;
-            if (!Holding<Pistol>(out var hand))
-                hand = GloveHand.Right;
-            Play(Kind.PistolShot, hand, 1f);
-        }
+        private void OnPistolFired(PistolShot shot) => Play(Kind.PistolShot, shot.hand, 1f);
 
         private void OnMutantHit(DraisineHitInfo hit)
         {

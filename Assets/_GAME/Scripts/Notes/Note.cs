@@ -17,6 +17,8 @@ namespace Vesper.Notes
         [SerializeField] private GameObject panel;
         [SerializeField] private Text titleText;
         [SerializeField] private Text bodyText;
+        [Tooltip("Без заголовка текст поднимается: отступ сверху, px панели")]
+        [SerializeField, Min(0f)] private float untitledTop = 22f;
 
         [Header("Чтение")]
         [Tooltip("Ближе этого к глазам — текст появляется, м")]
@@ -33,6 +35,8 @@ namespace Vesper.Notes
         private bool toggled;
         private bool forced;
         private bool showing;
+        private bool bodyTopCached;
+        private float bodyTop;
 
         public static IReadOnlyList<Note> Active => All;
 
@@ -110,10 +114,26 @@ namespace Vesper.Notes
         {
             if (data == null)
                 return;
+            var titled = !string.IsNullOrWhiteSpace(data.title);
             if (titleText != null)
-                titleText.text = data.title;
-            if (bodyText != null)
-                bodyText.text = data.body;
+            {
+                titleText.text = titled ? data.title : string.Empty;
+                titleText.enabled = titled;
+            }
+
+            if (bodyText == null)
+                return;
+            bodyText.text = data.body;
+            if (!Application.isPlaying)
+                return;
+            var rect = bodyText.rectTransform;
+            if (!bodyTopCached)
+            {
+                bodyTop = rect.offsetMax.y;
+                bodyTopCached = true;
+            }
+
+            rect.offsetMax = new Vector2(rect.offsetMax.x, titled ? bodyTop : -untitledTop);
         }
 
         private void OnSelect(SelectEnterEventArgs args) => held = true;

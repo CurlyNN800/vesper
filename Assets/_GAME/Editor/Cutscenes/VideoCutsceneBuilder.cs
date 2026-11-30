@@ -45,41 +45,41 @@ namespace Vesper.EditorCutscenes
             {
                 id = VideoCutscene.PrologueId,
                 path = "Video/Prologue.mp4",
-                seconds = 12f,
+                seconds = 14f,
                 pulse = false,
                 onStart = true,
                 line = "[ВИДЕО ПРОЛОГА]",
-                voices = new[] { V(9f, "voice_companion_prologue", "[ТЕКСТ: реплика товарища над раненым героем]", 2.5f) },
+                voices = new[] { V(8.9f, "voice_companion_prologue", "Зажми. Сильнее зажми. Сейчас… сейчас что-нибудь придумаем.", 4.5f) },
                 marks = new[]
                 {
                     M(0f, CutsceneMotionKind.Level, 0f, 0f, 0.5f, 1f, "старт, капсула в 0"),
                     M(2f, CutsceneMotionKind.Shake, 3f, 3f, 3f, 0.6f, "нападение монстра у путей"),
-                    M(5f, CutsceneMotionKind.Jolt, 6f, -4f, 0.6f, 1f, "удар: герой смертельно ранен"),
-                    M(5.6f, CutsceneMotionKind.Fall, 8f, -6f, 0.5f, 1f, "герой падает"),
-                    M(8f, CutsceneMotionKind.Gunshot, -3f, 0f, 0.4f, 1f, "товарищ стреляет в монстра"),
-                    M(11f, CutsceneMotionKind.Level, 0f, 0f, 2f, 1f, "выравнивание перед игрой")
+                    M(3.3f, CutsceneMotionKind.Jolt, 6f, -4f, 0.6f, 1f, "удар: герой смертельно ранен"),
+                    M(3.6f, CutsceneMotionKind.Fall, 8f, -6f, 0.5f, 1f, "герой падает"),
+                    M(6f, CutsceneMotionKind.Gunshot, -3f, 0f, 0.4f, 1f, "товарищ стреляет в монстра"),
+                    M(12f, CutsceneMotionKind.Level, 0f, 0f, 2f, 1f, "выравнивание перед игрой")
                 }
             },
             new Spec
             {
                 id = VideoCutscene.FinaleId,
                 path = "Video/Finale.mp4",
-                seconds = 25f,
+                seconds = 22f,
                 pulse = true,
                 onStart = false,
                 line = "[ВИДЕО ФИНАЛА]",
-                voices = new[] { V(6f, "voice_companion_grave", "[ТЕКСТ: реплика товарища у могилы]", 3f) },
+                voices = new[] { V(7.8f, "voice_companion_grave", "Меня тоже зацепило. Я ненадолго.", 3.5f) },
                 marks = new[]
                 {
                     M(0f, CutsceneMotionKind.Level, 0f, 0f, 0.5f, 1f, "старт, капсула в 0"),
-                    M(12f, CutsceneMotionKind.Gunshot, -4f, 0f, 0.5f, 1f, "выстрел товарища"),
-                    M(12.3f, CutsceneMotionKind.Fall, 12f, 8f, 0.6f, 1f, "падение (рывок капсулы)"),
-                    M(14f, CutsceneMotionKind.Pulse, -1.5f, 0f, 0.3f, 1f, "пульс товарища, громкий"),
-                    M(15.3f, CutsceneMotionKind.Pulse, -1.2f, 0f, 0.3f, 0.8f, "пульс"),
-                    M(16.8f, CutsceneMotionKind.Pulse, -1f, 0f, 0.3f, 0.6f, "пульс угасает"),
-                    M(18.6f, CutsceneMotionKind.Pulse, -0.8f, 0f, 0.3f, 0.4f, "пульс угасает"),
-                    M(20.8f, CutsceneMotionKind.Pulse, -0.6f, 0f, 0.3f, 0.25f, "последний удар"),
-                    M(23f, CutsceneMotionKind.Level, 0f, 0f, 2.5f, 1f, "надпись VESPER, выравнивание")
+                    M(12.6f, CutsceneMotionKind.Gunshot, -4f, 0f, 0.5f, 1f, "выстрел товарища"),
+                    M(12.85f, CutsceneMotionKind.Fall, 9.5f, 6.5f, 0.6f, 1f, "падение (рывок капсулы)"),
+                    M(13.9f, CutsceneMotionKind.Pulse, -1.5f, 0f, 0.3f, 1f, "пульс товарища, громкий"),
+                    M(15.1f, CutsceneMotionKind.Pulse, -1.2f, 0f, 0.3f, 0.8f, "пульс"),
+                    M(16.5f, CutsceneMotionKind.Pulse, -1f, 0f, 0.3f, 0.6f, "пульс угасает"),
+                    M(17.9f, CutsceneMotionKind.Pulse, -0.8f, 0f, 0.3f, 0.4f, "пульс угасает"),
+                    M(19.2f, CutsceneMotionKind.Pulse, -0.6f, 0f, 0.3f, 0.25f, "последний удар"),
+                    M(19.5f, CutsceneMotionKind.Level, 0f, 0f, 2.5f, 1f, "надпись VESPER, выравнивание")
                 }
             }
         };

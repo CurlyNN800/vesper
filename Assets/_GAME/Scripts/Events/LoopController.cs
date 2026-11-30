@@ -600,7 +600,7 @@ namespace Vesper.Events
             var angle = driftTime * 0.9f;
             drift.transform.position = Eye + (forward * Mathf.Cos(angle) + right * Mathf.Sin(angle)) * 4f;
             drift.pitch = 1f + driftLevel * (0.35f * (Mathf.PerlinNoise(driftTime * 0.45f, 3.1f) * 2f - 1f) + 0.12f * Mathf.Sin(driftTime * 1.7f));
-            drift.volume = Mathf.Clamp01(driftTime / 3f) * 0.55f * driftLevel * AudioManager.Trim(driftSound) * AudioManager.MasterVolume;
+            drift.volume = Mathf.Clamp01(driftTime / 3f) * 0.55f * driftLevel * AudioManager.Trim(driftSound) * AudioManager.EffectsMaster;
         }
 
         private void StopDrift()

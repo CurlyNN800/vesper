@@ -13,10 +13,9 @@ MonoBehaviour:
   m_Name: Voice_Finale
   m_EditorClassIdentifier: Assembly-CSharp::Vesper.Cutscenes.CutsceneVoiceTrack
   lines:
-  - time: 6
+  - time: 7.8
     clip: {fileID: 0}
     resourceId: voice_companion_grave
-    subtitle: "[\u0422\u0415\u041A\u0421\u0422: \u0440\u0435\u043F\u043B\u0438\u043A\u0430
-      \u0442\u043E\u0432\u0430\u0440\u0438\u0449\u0430 \u0443 \u043C\u043E\u0433\u0438\u043B\u044B]"
-    stubSeconds: 3
+    subtitle: "\u041C\u0435\u043D\u044F \u0442\u043E\u0436\u0435 \u0437\u0430\u0446\u0435\u043F\u0438\u043B\u043E. \u042F \u043D\u0435\u043D\u0430\u0434\u043E\u043B\u0433\u043E."
+    stubSeconds: 3.5
     volume: 1

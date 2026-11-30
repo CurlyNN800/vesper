@@ -75,7 +75,7 @@ namespace Vesper.Enemies
                 return;
             StepSounds++;
             feet.pitch = Random.Range(0.72f, 0.88f);
-            feet.PlayOneShot(clip, stepVolume * Mathf.Lerp(0.4f, 1f, strength) * AudioManager.MasterVolume);
+            feet.PlayOneShot(clip, stepVolume * Mathf.Lerp(0.4f, 1f, strength) * AudioManager.EffectsMaster);
         }
 
         public void Growl(string id = null, float pitch = 1f)
@@ -85,7 +85,7 @@ namespace Vesper.Enemies
                 return;
             Growls++;
             voice.pitch = pitch * Random.Range(0.85f, 1.08f);
-            voice.PlayOneShot(clip, voiceVolume * AudioManager.MasterVolume);
+            voice.PlayOneShot(clip, voiceVolume * AudioManager.EffectsMaster);
             if (rig != null)
                 rig.OpenJaw(1f);
         }

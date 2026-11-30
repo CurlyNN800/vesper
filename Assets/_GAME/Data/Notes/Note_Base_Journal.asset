@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b99e7d986d2e12447a5963184bb74bc1, type: 3}
   m_Name: Note_Base_Journal
   m_EditorClassIdentifier: Assembly-CSharp::Vesper.Notes.NoteData
-  title: "[\u0422\u0415\u041A\u0421\u0422]"
+  title: "\u0416\u0443\u0440\u043D\u0430\u043B. \u041D\u043E\u0447\u044C \u043F\u0440\u043E\u0440\u044B\u0432\u0430"
   body: "\u0416\u0443\u0440\u043D\u0430\u043B. 23:40 \u2014 \u043F\u0435\u0440\u0438\u043C\u0435\u0442\u0440
     \u043F\u0440\u043E\u0440\u0432\u0430\u043D. 23:52 \u2014 \u0432\u043E\u0441\u0442\u043E\u0447\u043D\u044B\u0439
     \u0431\u043B\u043E\u043A \u043D\u0435 \u043E\u0442\u0432\u0435\u0447\u0430\u0435\u0442.
