@@ -679,14 +679,14 @@ namespace Vesper.EditorDebug
                 var station = c.director.List.Find(TrackEventKind.Station);
                 if (station == null)
                 {
-                    c.Check(false, "Нет события Station для записки 5");
+                    c.Check(false, "Нет события Station для записки 8");
                     yield break;
                 }
 
                 yield return c.Ride(station.distance, 0f);
                 yield return c.Wait(2f);
                 var go = GameObject.Find("Note_Metro_Order");
-                c.Check(go != null, "Записка 5 на станции");
+                c.Check(go != null, "Записка 8 на станции");
                 if (go == null)
                     yield break;
                 var index = c.layout.IndexOfScene(go.scene.name);
@@ -697,7 +697,7 @@ namespace Vesper.EditorDebug
                 var toNote = go.transform.position - eye;
                 var facing = Vector3.Dot(go.transform.up, -toNote.normalized);
                 c.Check(Mathf.Abs(lateral) < 1.7f && toNote.magnitude < 2.2f && facing > 0.4f,
-                    $"Записка 5 у края платформы: {Mathf.Abs(lateral):0.00} м от оси пути, от глаз с дрезины {toNote.magnitude:0.00} м, высота над глазами {toNote.y:0.00} м, к пути {facing:0.00}");
+                    $"Записка 8 у края платформы: {Mathf.Abs(lateral):0.00} м от оси пути, от глаз с дрезины {toNote.magnitude:0.00} м, высота над глазами {toNote.y:0.00} м, к пути {facing:0.00}");
                 var nearest = Vesper.Notes.Note.FindNearest(eye, 3f);
                 c.Check(nearest != null && nearest.gameObject == go, "С дрезины она ближайшая записка в 3 м (F1 читает её)");
                 c.Check(GameObject.Find("Note_Metro_Order_Post") != null, "Под запиской столбик на краю платформы");
@@ -715,13 +715,13 @@ namespace Vesper.EditorDebug
                     }
                 }
 
-                c.Check(third != null && body != null && GameObject.Find("Station_Fight") != null, "Метро: труп третьего, следы боя и записка 6 в сцене");
+                c.Check(third != null && body != null && GameObject.Find("Station_Fight") != null, "Метро: труп третьего, следы боя и записка 9 в сцене");
                 if (third != null && body != null)
                 {
                     var bodyDistance = c.layout.ProjectGlobal(index, body.position, out var bodyLateral, c.mover.GlobalDistance, 200f);
                     var gap = Vector3.Distance(third.transform.position, body.position);
                     c.Check(Mathf.Abs(bodyLateral) < 3f && gap < 1.2f,
-                        $"Труп третьего у путей: {bodyDistance:0} м пути, {Mathf.Abs(bodyLateral):0.00} м от оси, записка 6 в {gap:0.00} м от него");
+                        $"Труп третьего у путей: {bodyDistance:0} м пути, {Mathf.Abs(bodyLateral):0.00} м от оси, записка 9 в {gap:0.00} м от него");
                     var look = body.position + Vector3.up * 0.2f;
                     var shotEye = body.position + body.forward * 2.2f + body.right * 1.6f + Vector3.up * 1.4f;
                     c.Shot("station_body", shotEye, (look - shotEye).normalized);
@@ -748,7 +748,7 @@ namespace Vesper.EditorDebug
                     c.Shot("start_on_foot", eye, (c.mover.transform.position - eye).normalized);
                     yield return Grace(c, eye);
                     var pit = GameObject.Find("PitGrave");
-                    c.Check(pit != null && Vector3.Distance(pit.transform.position, start.StartPoint) < 12f, "Яма-могила у старта");
+                    c.Check(pit != null && Vector3.Distance(pit.transform.position, start.StartPoint) < 12f, "Свежая могила у старта");
                     c.Check(GameObject.Find("Grave") == null, "Старой могилы с крестом нет");
                     dismount.ForceMount();
                     yield return c.Wait(0.5f);

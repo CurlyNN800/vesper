@@ -19,6 +19,8 @@ namespace Vesper.Notes
         [SerializeField] private Text bodyText;
         [Tooltip("Без заголовка текст поднимается: отступ сверху, px панели")]
         [SerializeField, Min(0f)] private float untitledTop = 22f;
+        [Tooltip("Текст, написанный на самой бумаге")]
+        [SerializeField] private Text faceText;
 
         [Header("Чтение")]
         [Tooltip("Ближе этого к глазам — текст появляется, м")]
@@ -52,6 +54,14 @@ namespace Vesper.Notes
             bodyText = bodyLabel;
             Fill();
         }
+
+        public void SetFace(Text face)
+        {
+            faceText = face;
+            Fill();
+        }
+
+        public Text Face => faceText;
 
         public void SetData(NoteData noteData)
         {
@@ -120,6 +130,9 @@ namespace Vesper.Notes
                 titleText.text = titled ? data.title : string.Empty;
                 titleText.enabled = titled;
             }
+
+            if (faceText != null)
+                faceText.text = titled ? $"<b>{data.title}</b>\n{data.body}" : data.body;
 
             if (bodyText == null)
                 return;

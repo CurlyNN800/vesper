@@ -363,6 +363,90 @@ namespace Vesper.EditorCutscenes
             return Emit(parent, "Shovel", m, true);
         }
 
+        public static GameObject Flashlight(Transform parent, Vector3 foot, Vector3 euler)
+        {
+            var m = new DetailMesh(Vector3.zero);
+            var f = new Frame(foot, euler);
+
+            m.Tint = new Color(0.55f, 0.55f, 0.55f);
+            m.Cylinder(DetailMat.Equipment, f.P(0f, 0f, 0f), f.P(0f, 0f, 0.012f), 0.016f, 0.018f, 12);
+            m.Cylinder(DetailMat.Equipment, f.P(0f, 0f, 0.012f), f.P(0f, 0f, 0.13f), 0.018f, 0.018f, 12, false);
+            m.Tint = new Color(0.35f, 0.35f, 0.35f);
+            for (var i = 0; i < 6; i++)
+            {
+                var z = 0.03f + i * 0.014f;
+                m.Cylinder(DetailMat.Cable, f.P(0f, 0f, z), f.P(0f, 0f, z + 0.007f), 0.0192f, 0.0192f, 12, false);
+            }
+
+            m.Tint = new Color(0.6f, 0.6f, 0.6f);
+            m.Cylinder(DetailMat.Equipment, f.P(0f, 0f, 0.13f), f.P(0f, 0f, 0.165f), 0.018f, 0.029f, 14, false);
+            m.Cylinder(DetailMat.Equipment, f.P(0f, 0f, 0.165f), f.P(0f, 0f, 0.198f), 0.029f, 0.03f, 14);
+            m.Tint = new Color(0.8f, 0.8f, 0.8f);
+            m.Cylinder(DetailMat.Metal, f.P(0f, 0f, 0.197f), f.P(0f, 0f, 0.203f), 0.031f, 0.031f, 14, false);
+            m.Tint = Color.white;
+            m.Cylinder(DetailMat.LampGlow, f.P(0f, 0f, 0.2f), f.P(0f, 0f, 0.2015f), 0.025f, 0.025f, 14);
+            m.Tint = new Color(0.3f, 0.3f, 0.3f);
+            m.Box(DetailMat.Cable, f.P(0f, 0.0195f, 0.1f), f.R(Vector3.zero), new Vector3(0.012f, 0.004f, 0.018f));
+            m.Tint = new Color(0.45f, 0.42f, 0.4f);
+            m.Tube(DetailMat.Fabric, new[] { f.P(0f, -0.012f, 0.002f), f.P(0f, -0.03f, -0.02f), f.P(0f, -0.06f, -0.025f), f.P(0f, -0.08f, -0.012f) }, 0.003f, 4);
+            m.Tint = new Color(0.8f, 0.8f, 0.8f);
+            m.Box(DetailMat.Rust, f.P(0.012f, -0.01f, 0.075f), f.R(new Vector3(0f, 0f, 30f)), new Vector3(0.006f, 0.02f, 0.03f));
+            m.Box(DetailMat.Blood, f.P(-0.0165f, 0.006f, 0.05f), f.R(new Vector3(0f, 0f, 70f)), new Vector3(0.012f, 0.002f, 0.022f));
+            return Emit(parent, "Flashlight", m, true);
+        }
+
+        public static GameObject Stake(Transform parent, Vector3 foot, Vector3 euler, bool chalkMark) => Stake(parent, foot, euler, chalkMark, true);
+
+        public static GameObject Stake(Transform parent, Vector3 foot, Vector3 euler, bool chalkMark, bool dirt)
+        {
+            var m = new DetailMesh(Vector3.zero);
+            var random = new System.Random(9190);
+            var f = new Frame(foot, euler);
+
+            if (dirt)
+            {
+                m.Tint = new Color(0.85f, 0.85f, 0.85f);
+                m.Blob(DetailMat.Dirt, f.P(0f, 0.005f, 0f), f.R(Vector3.zero), new Vector3(0.08f, 0.035f, 0.075f), 9191, 0.35f, 4, 9);
+                Clods(m, random, f.P(0f, 0.005f, 0f), new Vector3(0.08f, 0.03f, 0.075f), 5, 0.012f, 0.025f);
+            }
+
+            m.Tint = new Color(0.8f, 0.775f, 0.75f);
+            m.Box(DetailMat.Wood, f.P(0f, 0.25f, 0f), f.R(new Vector3(0f, 0f, 0.8f)), new Vector3(0.052f, 0.56f, 0.042f));
+            m.Tint = new Color(0.7f, 0.68f, 0.65f);
+            m.Cylinder(DetailMat.Wood, f.P(0f, -0.03f, 0f), f.P(0f, -0.16f, 0f), 0.028f, 0.004f, 4, false);
+            m.Tint = new Color(0.9f, 0.88f, 0.85f);
+            m.Box(DetailMat.DeadWood, f.P(-0.006f, 0.535f, 0f), f.R(new Vector3(0f, 0f, 9f)), new Vector3(0.05f, 0.018f, 0.04f));
+            m.Box(DetailMat.DeadWood, f.P(0.014f, 0.548f, 0.004f), f.R(new Vector3(6f, 0f, -14f)), new Vector3(0.022f, 0.016f, 0.03f));
+            m.Tint = new Color(0.45f, 0.43f, 0.4f);
+            m.Box(DetailMat.Wood, f.P(0.012f, 0.16f, -0.0215f), f.R(new Vector3(0f, 0f, 4f)), new Vector3(0.003f, 0.22f, 0.002f));
+            m.Box(DetailMat.Wood, f.P(-0.017f, 0.4f, -0.0215f), f.R(new Vector3(0f, 0f, -3f)), new Vector3(0.0025f, 0.12f, 0.002f));
+            m.Tint = new Color(0.75f, 0.72f, 0.7f);
+            m.Blob(DetailMat.Dirt, f.P(0.008f, 0.04f, -0.022f), f.R(Vector3.zero), new Vector3(0.022f, 0.03f, 0.003f), 9192, 0.4f, 3, 7, false);
+
+            if (chalkMark)
+                ChalkStroke(m, f.Child(StakeChalkTop, Vector3.zero));
+            return Emit(parent, "Stake", m, true);
+        }
+
+        public static Vector3 StakeChalkTop => new Vector3(0.002f, 0.44f, -0.0218f);
+
+        public static GameObject ChalkMark(Transform parent, Vector3 top, Vector3 euler)
+        {
+            var m = new DetailMesh(Vector3.zero);
+            ChalkStroke(m, new Frame(top, euler));
+            return Emit(parent, "Chalk_Mark", m, false);
+        }
+
+        private static void ChalkStroke(DetailMesh m, Frame f)
+        {
+            const float h = 0.17f;
+            m.Tint = Color.white;
+            m.Box(DetailMat.Chalk, f.P(0f, -h * 0.5f, -0.0008f), f.R(new Vector3(0f, 0f, 1.5f)), new Vector3(0.007f, h, 0.0016f));
+            m.Box(DetailMat.Chalk, f.P(0.0035f, -h * 0.45f, -0.0009f), f.R(new Vector3(0f, 0f, 2.5f)), new Vector3(0.0025f, h * 0.8f, 0.0016f));
+            m.Tint = new Color(0.85f, 0.85f, 0.85f);
+            m.Box(DetailMat.Chalk, f.P(-0.001f, -h * 0.97f, -0.0009f), f.R(new Vector3(0f, 0f, -12f)), new Vector3(0.006f, 0.012f, 0.0016f));
+        }
+
         public static GameObject EarthPile(Transform parent, Vector3 center)
         {
             var m = new DetailMesh(Vector3.zero);

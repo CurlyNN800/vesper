@@ -10,6 +10,8 @@ namespace Vesper.Graybox
     internal static class ForestStops
     {
         public const string PlayerStartMarker = StartOnFoot.MarkerName;
+        public const string GraveName = "PitGrave";
+        public const string StakeName = "Stake_Chalk";
 
         private static readonly Vector2[] StartSpawns =
         {
@@ -58,38 +60,81 @@ namespace Vesper.Graybox
             });
         }
 
+        public static bool RebuildGrave(UnityEngine.SceneManagement.Scene scene, LevelLayout layout)
+        {
+            Transform parent = null;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                var old = root.name == GraveName ? root.transform : FindDeep(root.transform, GraveName);
+                if (old == null)
+                    continue;
+                parent = old.parent;
+                Object.DestroyImmediate(old.gameObject);
+                break;
+            }
+
+            if (parent == null)
+            {
+                Debug.LogError($"[Forest] {GraveName} не найдена в сцене");
+                return false;
+            }
+
+            BuildPitGrave(parent, layout);
+            return true;
+        }
+
+        private static Transform FindDeep(Transform t, string name)
+        {
+            for (var i = 0; i < t.childCount; i++)
+            {
+                var c = t.GetChild(i);
+                if (c.name == name)
+                    return c;
+                var f = FindDeep(c, name);
+                if (f != null)
+                    return f;
+            }
+            return null;
+        }
+
         private static void BuildPitGrave(Transform parent, LevelLayout layout)
         {
             var pose = layout.Evaluate(layout.forest, PitS);
             var ground = ForestGraybox.GroundPoint(layout, PitS, PitLateral);
-            var pit = GrayboxKit.Frame(parent, "PitGrave", ground, pose.FlatRotation * Quaternion.Euler(0f, 8f, 0f)).transform;
-            const float hx = 0.45f;
-            const float hz = 1f;
-            const float rim = 0.35f;
-            const float height = 0.38f;
-            const float below = 0.5f;
+            var pit = GrayboxKit.Frame(parent, GraveName, ground, pose.FlatRotation * Quaternion.Euler(0f, 8f, 0f)).transform;
+            GrayboxKit.BoxMinMax(pit, "Mound_Base", new Vector3(-0.55f, -0.5f, -0.93f), new Vector3(0.55f, 0.005f, 0.93f), GrayMat.Ground);
+            if (!FinaleProps.Try("PitGrave_Mound", () => FinaleProps.Mound(pit)))
+                GrayboxKit.Box(pit, "Mound", new Vector3(0f, 0.15f, 0f), new Vector3(1f, 0.3f, 2f), GrayMat.Ground, false);
+            GrayboxKit.Box(pit, "Earth_Spill", new Vector3(-0.95f, 0.03f, -0.5f), new Vector3(0.7f, 0.1f, 0.6f), GrayMat.Ground, false, Quaternion.Euler(0f, 25f, 4f));
 
-            GrayboxKit.BoxMinMax(pit, "Rim_Left", new Vector3(-hx - rim, -below, -hz - rim), new Vector3(-hx, height, hz + rim), GrayMat.Ground);
-            GrayboxKit.BoxMinMax(pit, "Rim_Right", new Vector3(hx, -below, -hz - rim), new Vector3(hx + rim, height * 0.8f, hz + rim), GrayMat.Ground);
-            GrayboxKit.BoxMinMax(pit, "Rim_Head", new Vector3(-hx, -below, hz), new Vector3(hx, height * 0.9f, hz + rim), GrayMat.Ground);
-            GrayboxKit.BoxMinMax(pit, "Rim_Foot", new Vector3(-hx, -below, -hz - rim), new Vector3(hx, height * 0.7f, -hz), GrayMat.Ground);
+            var shovelFoot = new Vector3(-0.25f, 0.1f, -0.75f);
+            var shovelEuler = new Vector3(-12f, 25f, 4f);
+            if (!FinaleProps.Try("PitGrave_Shovel", () => FinaleProps.Shovel(pit, shovelFoot, shovelEuler)))
+                GrayboxKit.Box(pit, "Shovel", shovelFoot + Quaternion.Euler(shovelEuler) * new Vector3(0f, 0.55f, 0f), new Vector3(0.05f, 1.1f, 0.05f), GrayMat.Wood, false,
+                    Quaternion.Euler(shovelEuler));
 
-            var dark = MutantPrefabBuilder.Mat("Forest_PitDark", new Color(0.035f, 0.028f, 0.022f), Color.black);
-            var floor = GrayboxKit.Box(pit, "Pit_Floor", new Vector3(0f, 0.015f, 0f), new Vector3(hx * 2f, 0.03f, hz * 2f), GrayMat.Ground, false);
-            floor.GetComponent<MeshRenderer>().sharedMaterial = dark;
-            foreach (var side in new[] { -1f, 1f })
+            var flashlightFoot = new Vector3(0.28f, 0.285f, 0.35f);
+            var flashlightEuler = new Vector3(8f, 105f, 0f);
+            if (!FinaleProps.Try("PitGrave_Flashlight", () => FinaleProps.Flashlight(pit, flashlightFoot, flashlightEuler)))
+                GrayboxKit.Cylinder(pit, "Flashlight", flashlightFoot + Quaternion.Euler(flashlightEuler) * new Vector3(0f, 0f, 0.1f), 0.025f, 0.1f, GrayMat.Metal, false,
+                    Quaternion.Euler(flashlightEuler) * Quaternion.Euler(90f, 0f, 0f));
+
+            var stakeFoot = new Vector3(0.05f, 0.02f, 1.42f);
+            var stakeEuler = new Vector3(-3f, -6f, 0f);
+            if (FinaleProps.Try("PitGrave_Stake", () => FinaleProps.Stake(pit, stakeFoot, stakeEuler, true)))
             {
-                var wall = GrayboxKit.Box(pit, side < 0f ? "Pit_Wall_L" : "Pit_Wall_R", new Vector3(side * (hx - 0.01f), 0.17f, 0f), new Vector3(0.02f, 0.34f, hz * 2f), GrayMat.Ground, false);
-                wall.GetComponent<MeshRenderer>().sharedMaterial = dark;
+                var stake = pit.Find("Stake");
+                if (stake != null)
+                    stake.name = StakeName;
             }
-
-            var pile = new Vector3(-hx - rim - 0.75f, height * 0.4f, 0.2f);
-            if (!FinaleProps.Try("PitGrave_EarthPile", () => FinaleProps.EarthPile(pit, pile)))
-                GrayboxKit.Box(pit, "Earth_Pile", pile + new Vector3(0f, 0.1f, 0f), new Vector3(0.9f, 0.45f, 1.3f), GrayMat.Ground, false);
-            GrayboxKit.Box(pit, "Earth_Spill", new Vector3(-hx - rim - 0.5f, 0.05f, -0.6f), new Vector3(1.1f, 0.18f, 0.9f), GrayMat.Ground, false, Quaternion.Euler(0f, 25f, 4f));
-            var shovelFoot = pile + new Vector3(0.15f, 0.15f, -0.25f);
-            if (!FinaleProps.Try("PitGrave_Shovel", () => FinaleProps.Shovel(pit, shovelFoot, new Vector3(12f, 30f, -8f))))
-                GrayboxKit.Box(pit, "Shovel", shovelFoot + new Vector3(0f, 0.55f, 0f), new Vector3(0.05f, 1.1f, 0.05f), GrayMat.Wood, false, Quaternion.Euler(12f, 30f, -8f));
+            else
+            {
+                var stake = GrayboxKit.Frame(pit, StakeName, pit.TransformPoint(stakeFoot), pit.rotation * Quaternion.Euler(stakeEuler)).transform;
+                GrayboxKit.Box(stake, "Post", new Vector3(0f, 0.2f, 0f), new Vector3(0.05f, 0.56f, 0.04f), GrayMat.Wood, false);
+                var chalk = MutantPrefabBuilder.Mat("Note_Chalk", new Color(0.85f, 0.85f, 0.8f), new Color(0.14f, 0.14f, 0.13f));
+                var mark = GrayboxKit.Box(stake, "Chalk_Mark", new Vector3(0f, 0.35f, -0.021f), new Vector3(0.007f, 0.17f, 0.002f), GrayMat.Props, false);
+                mark.GetComponent<MeshRenderer>().sharedMaterial = chalk;
+            }
         }
 
         private static void BuildHutStop(Transform parent, LevelLayout layout)
