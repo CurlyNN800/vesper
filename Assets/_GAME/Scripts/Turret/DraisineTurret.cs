@@ -31,6 +31,8 @@ namespace Vesper.Turret
         [SerializeField] private LineRenderer tracer;
         [Tooltip("Корень дрезины: его коллайдеры не мешают выстрелу")]
         [SerializeField] private Transform owner;
+        [Tooltip("Основная турель: Instance до первого использования")]
+        [SerializeField] private bool primary;
 
         [Header("Наведение")]
         [SerializeField] private Vector2 yawLimits = new Vector2(-60f, 75f);
@@ -51,6 +53,7 @@ namespace Vesper.Turret
         [SerializeField, Range(0f, 1f)] private float recoverLevel = 0.3f;
 
         private static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
+        private static readonly List<DraisineTurret> all = new List<DraisineTurret>();
 
         private readonly List<Transform> hands = new List<Transform>();
         private readonly HashSet<Transform> triggers = new HashSet<Transform>();
@@ -72,6 +75,7 @@ namespace Vesper.Turret
         private bool keyboardFire;
 
         public static DraisineTurret Instance { get; private set; }
+        public static IReadOnlyList<DraisineTurret> All => all;
 
         public static event Action<TurretShot> TurretFired;
 
@@ -90,7 +94,12 @@ namespace Vesper.Turret
         public int ShotCount { get; private set; }
 
         public void Setup(Transform draisine, Transform yawNode, Transform pitchNode, Transform muzzleNode, Transform left, Transform right, Renderer barrelRenderer, Light flash, LineRenderer line)
+            => Setup(draisine, yawNode, pitchNode, muzzleNode, left, right, barrelRenderer, flash, line, yawLimits, true);
+
+        public void Setup(Transform draisine, Transform yawNode, Transform pitchNode, Transform muzzleNode, Transform left, Transform right, Renderer barrelRenderer, Light flash, LineRenderer line, Vector2 yawRange, bool isPrimary)
         {
+            yawLimits = yawRange;
+            primary = isPrimary;
             owner = draisine;
             yawPivot = yawNode;
             pitchPivot = pitchNode;
@@ -104,10 +113,17 @@ namespace Vesper.Turret
 
         public Transform HandleLeft => handleLeft;
         public Transform HandleRight => handleRight;
+        public Vector2 YawLimits => yawLimits;
+        public float Yaw => yaw;
+        public float Pitch => pitch;
+        public Transform Mount => yawPivot != null && yawPivot.parent != null ? yawPivot.parent : transform;
 
         private void Awake()
         {
-            Instance = this;
+            if (!all.Contains(this))
+                all.Add(this);
+            if (Instance == null || primary)
+                Instance = this;
             block = new MaterialPropertyBlock();
             if (owner == null)
                 owner = transform.parent != null ? transform.parent : transform;
@@ -117,18 +133,89 @@ namespace Vesper.Turret
                 tracer.enabled = false;
         }
 
-        private void OnEnable() => DesktopInput.TurretToggleRequested += ToggleDesktop;
+        private void OnEnable() => DesktopInput.TurretToggleRequested += OnDesktopToggle;
 
-        private void OnDisable() => DesktopInput.TurretToggleRequested -= ToggleDesktop;
+        private void OnDisable()
+        {
+            DesktopInput.TurretToggleRequested -= OnDesktopToggle;
+            SetDesktopManned(false);
+        }
 
         private void OnDestroy()
         {
+            all.Remove(this);
             if (Instance == this)
-                Instance = null;
+                Instance = all.Count > 0 ? all[0] : null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => TurretFired = null;
+        private static void ResetStatics()
+        {
+            TurretFired = null;
+            all.Clear();
+            Instance = null;
+        }
+
+        private void MarkUsed() => Instance = this;
+
+        private void OnDesktopToggle()
+        {
+            foreach (var t in all)
+            {
+                if (t == null || !t.isActiveAndEnabled)
+                    continue;
+                if (t == this)
+                    ToggleDesktopAny();
+                return;
+            }
+        }
+
+        public static void ToggleDesktopAny()
+        {
+            foreach (var t in all)
+            {
+                if (t == null || !t.desktopManned)
+                    continue;
+                foreach (var other in all)
+                {
+                    if (other != null)
+                        other.SetDesktopManned(false);
+                }
+
+                return;
+            }
+
+            var best = BestForAim(DesktopInput.AimRay.direction);
+            if (best != null)
+                best.SetDesktopManned(true);
+        }
+
+        public static DraisineTurret BestForAim(Vector3 direction)
+        {
+            DraisineTurret best = null;
+            var bestScore = float.MinValue;
+            foreach (var t in all)
+            {
+                if (t == null || !t.isActiveAndEnabled)
+                    continue;
+                var score = t.AimScore(direction);
+                if (score <= bestScore)
+                    continue;
+                bestScore = score;
+                best = t;
+            }
+
+            return best;
+        }
+
+        public float AimScore(Vector3 direction)
+        {
+            var local = Mount.InverseTransformDirection(direction);
+            var angle = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+            var center = (yawLimits.x + yawLimits.y) * 0.5f;
+            var half = Mathf.Max(1f, (yawLimits.y - yawLimits.x) * 0.5f);
+            return 1f - Mathf.Abs(Mathf.DeltaAngle(center, angle)) / half;
+        }
 
         public void ToggleDesktop() => SetDesktopManned(!desktopManned);
 
@@ -136,15 +223,35 @@ namespace Vesper.Turret
         {
             if (desktopManned == value)
                 return;
+            if (value)
+            {
+                foreach (var other in all)
+                {
+                    if (other != null && other != this)
+                        other.SetDesktopManned(false);
+                }
+
+                MarkUsed();
+            }
+
             desktopManned = value;
-            Debug.Log($"[Turret] Пулемёт {(value ? "взят (мышь — наведение, ЛКМ — огонь)" : "отпущен")}", this);
+            Debug.Log($"[Turret] Пулемёт {name} {(value ? "взят (мышь — наведение, ЛКМ — огонь)" : "отпущен")}", this);
             HandsChanged?.Invoke(HandCount + (value ? 1 : 0));
+        }
+
+        public void ResetAim()
+        {
+            yaw = 0f;
+            pitch = 0f;
+            if (yawPivot != null && pitchPivot != null)
+                ApplyAngles();
         }
 
         public void AddHand(Transform hand)
         {
             if (hand == null || hands.Contains(hand))
                 return;
+            MarkUsed();
             hands.Add(hand);
             HandsChanged?.Invoke(hands.Count);
         }
@@ -173,6 +280,8 @@ namespace Vesper.Turret
                 return;
 
             var keyboardAim = ReadKeyboard(dt);
+            if (desktopManned && hands.Count == 0)
+                HandOverDesktop();
             if (hands.Count > 0)
                 Aim(HandAim(), dt);
             else if (keyboardAim)
@@ -198,11 +307,22 @@ namespace Vesper.Turret
             UpdateBarrel();
         }
 
+        private void HandOverDesktop()
+        {
+            var direction = DesktopInput.AimRay.direction;
+            if (direction.sqrMagnitude < 1e-6f)
+                return;
+            var best = BestForAim(direction);
+            if (best == null || best == this || best.AimScore(direction) < AimScore(direction) + 0.25f)
+                return;
+            best.SetDesktopManned(true);
+        }
+
         private bool ReadKeyboard(float dt)
         {
             keyboardFire = false;
             var keyboard = Keyboard.current;
-            if (!keyboardDebug || keyboard == null)
+            if (!keyboardDebug || keyboard == null || Instance != this)
                 return false;
             var h = (keyboard.numpad6Key.isPressed ? 1f : 0f) - (keyboard.numpad4Key.isPressed ? 1f : 0f);
             var v = (keyboard.numpad8Key.isPressed ? 1f : 0f) - (keyboard.numpad2Key.isPressed ? 1f : 0f);
@@ -277,6 +397,7 @@ namespace Vesper.Turret
             nextShot = Time.time + 1f / fireRate;
             lastShot = Time.time;
             ShotCount++;
+            MarkUsed();
 
             var origin = muzzle.position;
             var direction = muzzle.rotation * Quaternion.Euler(UnityEngine.Random.Range(-spread, spread), UnityEngine.Random.Range(-spread, spread), 0f) * Vector3.forward;

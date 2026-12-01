@@ -17,7 +17,20 @@ namespace Vesper.EditorDebug
             if (selector == null)
                 yield break;
             var pistol = selector.Pistol;
-            var turret = DraisineTurret.Instance;
+            var turrets = selector.Turrets;
+            bool TurretsOn(bool on)
+            {
+                if (turrets.Count < 2)
+                    return false;
+                foreach (var t in turrets)
+                {
+                    if (t == null || t.enabled != on)
+                        return false;
+                }
+
+                return true;
+            }
+
             var muzzle = pistol != null ? pistol.transform.Find("Muzzle") : null;
             var grab = pistol != null ? pistol.GetComponent<XRGrabInteractable>() : null;
             var source = pistol != null ? pistol.GetComponent<AudioSource>() : null;
@@ -25,19 +38,19 @@ namespace Vesper.EditorDebug
                 $"Пистолет: Muzzle {(muzzle != null ? "есть" : "нет")}, XRGrabInteractable {(grab != null ? "есть" : "нет")}, звук {(source != null && source.clip != null ? source.clip.name : "нет")}");
             c.Check(pistol != null && selector.Holster != null && pistol.transform.IsChildOf(selector.Holster),
                 $"Пистолет в кобуре на дрезине ({(selector.Holster != null ? selector.Holster.parent.name : "нет кобуры")})");
-            c.Check(selector.Current == WeaponMode.Turret && turret != null && turret.enabled, $"Старт в режиме турели ({selector.Current})");
+            c.Check(selector.Current == WeaponMode.Turret && TurretsOn(true) && DraisineTurret.Instance != null, $"Старт в режиме турелей ({selector.Current}), турелей {turrets.Count}");
 
             var before = selector.FireRequests;
             selector.RequestFire();
             c.Check(selector.FireRequests == before, "В режиме турели выстрел пистолета не вызывается");
             selector.Toggle();
             yield return null;
-            c.Check(selector.Current == WeaponMode.Pistol && turret != null && !turret.enabled, $"Переключение → пистолет, турель выключена ({selector.Current})");
+            c.Check(selector.Current == WeaponMode.Pistol && TurretsOn(false), $"Переключение → пистолет, обе турели выключены ({selector.Current})");
             selector.RequestFire();
             c.Check(selector.FireRequests == before + 1, $"В режиме пистолета вызывается Pistol.Fire() (вызовов {selector.FireRequests - before})");
             selector.Toggle();
             yield return null;
-            c.Check(selector.Current == WeaponMode.Turret && turret != null && turret.enabled, $"Переключение → турель, турель включена ({selector.Current})");
+            c.Check(selector.Current == WeaponMode.Turret && TurretsOn(true), $"Переключение → турели, обе включены ({selector.Current})");
             c.Check(pistol != null && pistol.transform.IsChildOf(selector.Holster), "После переключения пистолет в кобуре");
         }
 
@@ -48,6 +61,13 @@ namespace Vesper.EditorDebug
             c.Check(prologue != null && finale != null, $"Видео-катсцены в Core: пролог {(prologue != null ? "есть" : "нет")}, финал {(finale != null ? "есть" : "нет")}");
             if (prologue == null)
                 yield break;
+            var breaks = 0;
+            foreach (var name in new[] { "break_sky", "break_face", "break_hand", "break_beam" })
+                if (Resources.Load<Texture2D>("Breaks/" + name) != null)
+                    breaks++;
+            c.Check(breaks == 4, $"Кадры прорывов реальности Resources/Breaks: {breaks} из 4 (CutsceneVideoRenderer.RenderBreakStills)");
+            c.Check(prologue.Voices != null && prologue.Voices.lines.Count == 1 && finale != null && finale.Voices != null && finale.Voices.lines.Count == 1,
+                $"Реплики: пролог {(prologue.Voices != null ? prologue.Voices.lines.Count : 0)}, финал {(finale != null && finale.Voices != null ? finale.Voices.lines.Count : 0)}");
             c.Check(prologue.Plays == 0, "Пролог в batch-пробе при старте пропущен (VideoCutscene.SkipOnStart)");
             c.Check(prologue.Motion != null && prologue.Motion.marks.Count > 0 && finale != null && finale.Motion != null && finale.Motion.marks.Count > 0,
                 $"Таймлайны меток капсулы: пролог {(prologue.Motion != null ? prologue.Motion.marks.Count : 0)}, финал {(finale != null && finale.Motion != null ? finale.Motion.marks.Count : 0)}");

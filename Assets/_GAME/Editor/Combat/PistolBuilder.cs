@@ -17,8 +17,8 @@ namespace Vesper.EditorCombat
         public const string MuzzleName = Pistol.MuzzleName;
         private const string ShotClipPath = "Assets/_GAME/Resources/Audio/gunshot.wav";
 
-        public static readonly Vector3 HolsterLocal = new Vector3(-0.62f, 1.02f, -0.32f);
-        public static readonly Vector3 HolsterEuler = new Vector3(110f, 0f, 0f);
+        public static readonly Vector3 HolsterLocal = new Vector3(0f, 1.35f, -0.45f);
+        public static readonly Vector3 HolsterEuler = new Vector3(80f, 0f, 0f);
         private static readonly Vector3 MuzzleLocal = new Vector3(0f, 0.012f, 0.118f);
 
         [MenuItem("Vesper/Build/Pistol and Holster", priority = 120)]
@@ -115,11 +115,12 @@ namespace Vesper.EditorCombat
             pistolRoot.localRotation = Quaternion.identity;
 
             var selector = draisine.gameObject.AddComponent<WeaponSelector>();
-            selector.Setup(draisine.GetComponentInChildren<DraisineTurret>(true), pistol, grab, slot);
+            selector.Setup(pistol, grab, slot);
 
-            var ok = source.clip != null && selector != null && muzzle.parent == pistolRoot && pistol.Muzzle == muzzle;
+            var turrets = draisine.GetComponentsInChildren<DraisineTurret>(true).Length;
+            var ok = source.clip != null && selector != null && muzzle.parent == pistolRoot && pistol.Muzzle == muzzle && grab.interactionLayers.value != 0;
             Debug.Log($"[Pistol] Пистолет в кобуре {holster.localPosition:F2}, ствол {MuzzleName} {muzzle.localPosition:F3}, звук {(source.clip != null ? source.clip.name : "нет")}, " +
-                      $"переключатель турель/пистолет на {draisine.name}: {(ok ? "готово" : "с ошибками")}");
+                      $"переключатель турели ({turrets})/пистолет на {draisine.name}: {(ok ? "готово" : "с ошибками")}");
             return ok;
         }
 
@@ -189,7 +190,7 @@ namespace Vesper.EditorCombat
 
             var bracket = new DetailMesh(Vector3.zero);
             var top = HolsterLocal + Quaternion.Euler(HolsterEuler) * new Vector3(0f, 0.035f, 0.03f);
-            var foot = new Vector3(HolsterLocal.x - 0.02f, 0.68f, HolsterLocal.z + 0.06f);
+            var foot = new Vector3(HolsterLocal.x, 0.68f, top.z + 0.03f);
             bracket.Cylinder(DetailMat.Rust, foot, top, 0.012f, 0.012f, 6);
             bracket.Box(DetailMat.Rust, foot, r, new Vector3(0.07f, 0.008f, 0.07f));
             var stand = DetailKit.Emit(draisine, "Holster_Bracket", bracket, true);

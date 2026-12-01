@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using Vesper.Desktop;
 using Vesper.Turret;
 
@@ -18,16 +20,16 @@ namespace Vesper.Combat
     public class WeaponSelector : MonoBehaviour
     {
         [SerializeField] private WeaponMode startMode = WeaponMode.Turret;
-        [SerializeField] private DraisineTurret turret;
         [SerializeField] private Pistol pistol;
         [SerializeField] private XRGrabInteractable pistolGrab;
         [SerializeField] private Transform holster;
-        [Tooltip("Взять пистолет из кобуры — сразу режим пистолета")]
+        [Tooltip("Взять пистолет из кобуры — сразу режим пистолета, вернуть — снова турели")]
         [SerializeField] private bool grabSelectsPistol = true;
         [SerializeField] private InputAction switchButton = new InputAction("SwitchWeapon", InputActionType.Button);
 
-        private readonly List<XRBaseInteractable> handleList = new List<XRBaseInteractable>();
-        private XRBaseInteractable[] turretHandles = Array.Empty<XRBaseInteractable>();
+        private readonly List<DraisineTurret> turrets = new List<DraisineTurret>();
+        private readonly List<XRBaseInteractable> turretHandles = new List<XRBaseInteractable>();
+        private int lastFireFrame = -1;
 
         public static WeaponSelector Instance { get; private set; }
 
@@ -36,12 +38,13 @@ namespace Vesper.Combat
         public WeaponMode Current { get; private set; }
         public Pistol Pistol => pistol;
         public Transform Holster => holster;
+        public XRGrabInteractable PistolGrab => pistolGrab;
+        public IReadOnlyList<DraisineTurret> Turrets => turrets;
         public bool PistolHeld => pistolGrab != null && pistolGrab.isSelected;
         public int FireRequests { get; private set; }
 
-        public void Setup(DraisineTurret turretNode, Pistol pistolNode, XRGrabInteractable grab, Transform holsterNode)
+        public void Setup(Pistol pistolNode, XRGrabInteractable grab, Transform holsterNode)
         {
-            turret = turretNode;
             pistol = pistolNode;
             pistolGrab = grab;
             holster = holsterNode;
@@ -56,18 +59,30 @@ namespace Vesper.Combat
                 switchButton.AddBinding("<Keyboard>/q");
             }
 
-            if (turret != null)
-                turret.GetComponentsInChildren(true, handleList);
-            turretHandles = handleList.ToArray();
-            handleList.Clear();
+            CollectTurrets();
             Current = startMode;
         }
 
+        private void CollectTurrets()
+        {
+            turrets.Clear();
+            turretHandles.Clear();
+            GetComponentsInChildren(true, turrets);
+            var found = new List<XRBaseInteractable>();
+            foreach (var turret in turrets)
+            {
+                turret.GetComponentsInChildren(true, found);
+                turretHandles.AddRange(found);
+            }
+        }
 
         private void Start()
         {
+            if (turrets.Count == 0)
+                CollectTurrets();
             ReturnToHolster();
             Apply(false);
+            Debug.Log($"[Weapon] Турелей на дрезине: {turrets.Count}, ручек {turretHandles.Count}, пистолет {(pistolGrab != null ? "в кобуре" : "нет")}", this);
         }
 
         private void OnEnable()
@@ -120,8 +135,10 @@ namespace Vesper.Combat
         private void Apply(bool notify)
         {
             var turretMode = Current == WeaponMode.Turret;
-            if (turret != null)
+            foreach (var turret in turrets)
             {
+                if (turret == null)
+                    continue;
                 if (!turretMode)
                     turret.SetDesktopManned(false);
                 turret.enabled = turretMode;
@@ -142,17 +159,29 @@ namespace Vesper.Combat
 
             if (!notify)
                 return;
-            Debug.Log($"[Weapon] Режим: {(turretMode ? "турель" : "пистолет")}", this);
+            Debug.Log($"[Weapon] Режим: {(turretMode ? "турели" : "пистолет")}", this);
             ModeChanged?.Invoke(Current);
         }
 
         private void OnGrabbed(SelectEnterEventArgs args)
         {
+            var t = pistol != null ? pistol.transform : null;
+            if (t != null && t.parent == null && t.gameObject.scene != gameObject.scene)
+                SceneManager.MoveGameObjectToScene(t.gameObject, gameObject.scene);
+            var hand = args.interactorObject is Component interactor && interactor != null ? interactor.transform : null;
+            Debug.Log($"[Weapon] Пистолет взят: {(hand != null ? hand.name : "?")} ({HapticsOutput.HandOf(hand)})", this);
             if (grabSelectsPistol)
                 Select(WeaponMode.Pistol);
         }
 
-        private void OnReleased(SelectExitEventArgs args) => ReturnToHolster();
+        private void OnReleased(SelectExitEventArgs args)
+        {
+            if (PistolHeld)
+                return;
+            ReturnToHolster();
+            if (grabSelectsPistol && Current == WeaponMode.Pistol)
+                Select(WeaponMode.Turret);
+        }
 
         private void OnActivated(ActivateEventArgs args) => RequestFire();
 
@@ -164,15 +193,34 @@ namespace Vesper.Combat
 
         public void RequestFire()
         {
-            if (Current != WeaponMode.Pistol || pistol == null)
+            if (pistol == null || Time.frameCount == lastFireFrame)
                 return;
+            if (Current != WeaponMode.Pistol)
+            {
+                if (!PistolHeld)
+                    return;
+                Select(WeaponMode.Pistol);
+            }
+
+            lastFireFrame = Time.frameCount;
             FireRequests++;
             pistol.Fire();
         }
 
+        private void Update()
+        {
+            if (!PistolHeld || DesktopInput.Enabled || pistolGrab.interactorsSelecting.Count == 0)
+                return;
+            if (pistolGrab.interactorsSelecting[0] is XRBaseInputInteractor input && input.activateInput != null && input.activateInput.ReadWasPerformedThisFrame())
+                RequestFire();
+        }
+
         private void LateUpdate()
         {
-            if (pistol != null && holster != null && !PistolHeld && pistol.transform.parent != holster)
+            if (pistol == null || holster == null || PistolHeld)
+                return;
+            var t = pistol.transform;
+            if (t.parent != holster || t.localPosition.sqrMagnitude > 1e-6f)
                 ReturnToHolster();
         }
 

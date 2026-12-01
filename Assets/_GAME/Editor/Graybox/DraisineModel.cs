@@ -15,9 +15,22 @@ namespace Vesper.Graybox
         private const string BodyPath = "Assets/_GAME/Models/Draisine/Draisine_Body.obj";
         private const string LeverPath = "Assets/_GAME/Models/Draisine/Draisine_Lever.obj";
         private const float SmoothingAngle = 50f;
-        private static readonly Vector3 LeverPivot = new Vector3(0f, 1.42f, 0.62f);
-        private static readonly Vector3 BrakeLeverPivot = new Vector3(-0.62f, 0.7f, -0.35f);
+        public static readonly Vector3 LeverPivot = new Vector3(0f, 1.42f, 0.62f);
+        public const float LeverHalfLength = 0.875f;
+        public const float LeverHalfWidth = 0.575f;
+        public static readonly Vector3 BrakeLeverPivot = new Vector3(-0.45f, 1.13f, -0.9f);
+        public const float BrakeHandleHeight = 0.32f;
         public const string BrakeLeverName = "BrakeLever";
+        public const string TurretRightName = "Turret_R";
+        public const string TurretLeftName = "Turret_L";
+        public static readonly Vector3 TurretMountRight = new Vector3(0.6f, DeckTop, -0.42f);
+        public const float TurretMountYaw = 60f;
+        public const float TurretYawHeight = 0.59f;
+        public const float TurretPitchHeight = 0.1f;
+        public static readonly Vector3 TurretHandleLocal = new Vector3(0.12f, -0.05f, -0.28f);
+        public static readonly Vector2 TurretYawLimitsRight = new Vector2(-55f, 95f);
+        public static readonly Vector3 SeatEyeLocal = GrayboxDraisine.RigAnchorLocal + Vector3.up * 1.15f;
+        public static readonly Vector3 ChestLocal = SeatEyeLocal + new Vector3(0f, -0.38f, 0.08f);
 
         private static readonly Dictionary<string, DetailMat> ImportedMaterials = new Dictionary<string, DetailMat>
         {
@@ -88,6 +101,7 @@ namespace Vesper.Graybox
             Emit(leverRoot, "Lever_Model", lever, true);
             SetupLever(leverRoot);
             BuildBrakeLever(draisine);
+            BuildTurrets(draisine);
             BuildColliders(draisine);
 
             foreach (var renderer in draisine.GetComponentsInChildren<MeshRenderer>(true))
@@ -130,10 +144,11 @@ namespace Vesper.Graybox
         {
             var root = GrayboxKit.Group(draisine, BrakeLeverName).transform;
             root.localPosition = BrakeLeverPivot;
-            GrayboxKit.Cylinder(root, "Shaft", new Vector3(0f, 0.3f, 0f), 0.018f, 0.6f, GrayMat.Metal, false);
-            GrayboxKit.Cylinder(root, "Handle", new Vector3(0f, 0.64f, 0f), 0.025f, 0.14f, GrayMat.Wood, false, Quaternion.Euler(0f, 0f, 90f));
+            GrayboxKit.Cylinder(root, "Base", new Vector3(0f, 0.01f, 0f), 0.04f, 0.02f, GrayMat.Metal, false);
+            GrayboxKit.Cylinder(root, "Shaft", new Vector3(0f, BrakeHandleHeight * 0.5f, 0f), 0.018f, BrakeHandleHeight, GrayMat.Metal, false);
+            GrayboxKit.Cylinder(root, "Handle", new Vector3(0f, BrakeHandleHeight + 0.01f, 0f), 0.025f, 0.14f, GrayMat.Wood, false, Quaternion.Euler(0f, 0f, 90f));
             var box = root.gameObject.AddComponent<BoxCollider>();
-            box.center = new Vector3(0f, 0.62f, 0f);
+            box.center = new Vector3(0f, BrakeHandleHeight, 0f);
             box.size = new Vector3(0.16f, 0.14f, 0.1f);
             var interactable = root.gameObject.AddComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable>();
             interactable.selectMode = UnityEngine.XR.Interaction.Toolkit.Interactables.InteractableSelectMode.Single;
@@ -141,6 +156,96 @@ namespace Vesper.Graybox
             var serialized = new SerializedObject(brake);
             serialized.FindProperty("pivot").objectReferenceValue = root;
             serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        public static Vector3 TurretMount(float side) => new Vector3(TurretMountRight.x * side, TurretMountRight.y, TurretMountRight.z);
+
+        public static Vector3 TurretHandleRest(float side, float handle)
+        {
+            var pitch = TurretMount(side) + Vector3.up * (TurretYawHeight + TurretPitchHeight);
+            var local = new Vector3(TurretHandleLocal.x * handle, TurretHandleLocal.y, TurretHandleLocal.z);
+            return pitch + Quaternion.Euler(0f, TurretMountYaw * side, 0f) * local;
+        }
+
+        public static void BuildTurrets(Transform draisine)
+        {
+            foreach (var name in new[] { "Turret", TurretRightName, TurretLeftName })
+            {
+                for (var i = draisine.childCount - 1; i >= 0; i--)
+                {
+                    if (draisine.GetChild(i).name == name)
+                        Object.DestroyImmediate(draisine.GetChild(i).gameObject);
+                }
+            }
+
+            BuildTurret(draisine, 1f);
+            BuildTurret(draisine, -1f);
+        }
+
+        private static void BuildTurret(Transform draisine, float side)
+        {
+            var hot = Vesper.EditorEnemies.MutantPrefabBuilder.Mat("Turret_Barrel", new Color(0.22f, 0.22f, 0.24f), Color.black);
+            var root = GrayboxKit.Group(draisine, side > 0f ? TurretRightName : TurretLeftName).transform;
+            root.localPosition = TurretMount(side);
+            root.localRotation = Quaternion.Euler(0f, TurretMountYaw * side, 0f);
+            GrayboxKit.Cylinder(root, "Post", new Vector3(0f, TurretYawHeight * 0.5f, 0f), 0.04f, TurretYawHeight, GrayMat.Metal, false);
+            GrayboxKit.Cylinder(root, "Base", new Vector3(0f, 0.02f, 0f), 0.14f, 0.04f, GrayMat.Metal, false);
+
+            var yaw = GrayboxKit.Group(root, "Yaw").transform;
+            yaw.localPosition = new Vector3(0f, TurretYawHeight, 0f);
+            GrayboxKit.Box(yaw, "Fork", new Vector3(0f, 0.04f, 0f), new Vector3(0.2f, 0.06f, 0.1f), GrayMat.Metal, false);
+            var pitch = GrayboxKit.Group(yaw, "Pitch").transform;
+            pitch.localPosition = new Vector3(0f, TurretPitchHeight, 0f);
+            GrayboxKit.Box(pitch, "Receiver", new Vector3(0f, 0f, 0.02f), new Vector3(0.14f, 0.16f, 0.44f), GrayMat.Metal, false);
+            GrayboxKit.Box(pitch, "Ammo_Box", new Vector3(-0.12f * side, -0.04f, 0.05f), new Vector3(0.09f, 0.13f, 0.18f), GrayMat.Wood, false);
+            GrayboxKit.Box(pitch, "Shield", new Vector3(0f, 0.08f, 0.3f), new Vector3(0.28f, 0.28f, 0.02f), GrayMat.Metal, false);
+            var barrel = GrayboxKit.Cylinder(pitch, "Barrel", new Vector3(0f, 0.01f, 0.69f), 0.03f, 0.9f, GrayMat.Metal, false, Quaternion.Euler(90f, 0f, 0f));
+            barrel.GetComponent<MeshRenderer>().sharedMaterial = hot;
+            GrayboxKit.Cylinder(pitch, "Jacket", new Vector3(0f, 0.01f, 0.42f), 0.045f, 0.3f, GrayMat.Metal, false, Quaternion.Euler(90f, 0f, 0f));
+            var muzzle = GrayboxKit.Group(pitch, "Muzzle").transform;
+            muzzle.localPosition = new Vector3(0f, 0.01f, 1.17f);
+            var gripZ = TurretHandleLocal.z;
+            GrayboxKit.Box(pitch, "Grip_Bar", new Vector3(0f, TurretHandleLocal.y, gripZ + 0.01f), new Vector3(TurretHandleLocal.x * 2f + 0.05f, 0.03f, 0.03f), GrayMat.Metal, false);
+            GrayboxKit.Box(pitch, "Grip_Arm", new Vector3(0f, -0.04f, (gripZ - 0.2f) * 0.5f), new Vector3(0.03f, 0.03f, -0.2f - gripZ), GrayMat.Metal, false);
+
+            Transform Handle(string name, float x)
+            {
+                var handle = GrayboxKit.Group(pitch, name).transform;
+                handle.localPosition = new Vector3(x, TurretHandleLocal.y, gripZ);
+                GrayboxKit.Cylinder(handle, "Grip", new Vector3(0f, -0.06f, 0f), 0.025f, 0.13f, GrayMat.Wood, false);
+                var collider = handle.gameObject.AddComponent<BoxCollider>();
+                collider.center = new Vector3(0f, -0.05f, 0f);
+                collider.size = new Vector3(0.09f, 0.18f, 0.09f);
+                var interactable = handle.gameObject.AddComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable>();
+                interactable.selectMode = UnityEngine.XR.Interaction.Toolkit.Interactables.InteractableSelectMode.Single;
+                handle.gameObject.AddComponent<Vesper.Turret.TurretHandle>();
+                return handle;
+            }
+
+            var left = Handle("Handle_L", -TurretHandleLocal.x);
+            var right = Handle("Handle_R", TurretHandleLocal.x);
+
+            var flashGo = GrayboxKit.Group(muzzle, "Flash");
+            var flash = flashGo.AddComponent<Light>();
+            flash.type = LightType.Point;
+            flash.range = 7f;
+            flash.intensity = 4f;
+            flash.color = new Color(1f, 0.75f, 0.45f);
+            flash.shadows = LightShadows.None;
+
+            var tracerGo = GrayboxKit.Group(root, "Tracer");
+            var tracer = tracerGo.AddComponent<LineRenderer>();
+            tracer.useWorldSpace = true;
+            tracer.positionCount = 2;
+            tracer.startWidth = 0.025f;
+            tracer.endWidth = 0.01f;
+            tracer.sharedMaterial = GrayboxKit.Mat(GrayMat.Lamp);
+            tracer.shadowCastingMode = ShadowCastingMode.Off;
+            tracer.enabled = false;
+
+            var limits = side > 0f ? TurretYawLimitsRight : new Vector2(-TurretYawLimitsRight.y, -TurretYawLimitsRight.x);
+            var turret = root.gameObject.AddComponent<Vesper.Turret.DraisineTurret>();
+            turret.Setup(draisine, yaw, pitch, muzzle, left, right, barrel.GetComponent<MeshRenderer>(), flash, tracer, limits, side > 0f);
         }
 
         public static int BuildColliders(Transform draisine)
@@ -165,7 +270,8 @@ namespace Vesper.Graybox
             Box("LeverPost", new Vector3(0f, (DeckTop + LeverPivot.y - 0.08f) * 0.5f, LeverPivot.z), new Vector3(0.16f, LeverPivot.y - 0.08f - DeckTop, 0.18f));
             Box("Frame_L", new Vector3(-0.62f, 0.5f, 0f), new Vector3(0.1f, 0.2f, 2.5f));
             Box("Frame_R", new Vector3(0.62f, 0.5f, 0f), new Vector3(0.1f, 0.2f, 2.5f));
-            Box("TurretPost", new Vector3(0.75f, 0.95f, 0.2f), new Vector3(0.12f, 0.54f, 0.12f));
+            foreach (var side in new[] { 1f, -1f })
+                Box(side > 0f ? "TurretPost_R" : "TurretPost_L", TurretMount(side) + Vector3.up * ((TurretYawHeight - 0.02f) * 0.5f), new Vector3(0.09f, TurretYawHeight - 0.02f, 0.09f));
             return count;
         }
 
@@ -180,7 +286,7 @@ namespace Vesper.Graybox
             }
 
             var count = BuildColliders(mover.transform);
-            Debug.Log($"[Draisine] Коллайдеры корпуса: {count} (скамья, стойка рычага, рамы, стойка турели); рычаг — отдельный объект Lever на оси {LeverPivot}, без коллайдера");
+            Debug.Log($"[Draisine] Коллайдеры корпуса: {count} (скамья, стойка рычага, рамы, две стойки турелей); рычаги и ручки — отдельные интерактивные объекты");
             UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
             return UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
         }
@@ -206,7 +312,8 @@ namespace Vesper.Graybox
             }
 
             Build(draisine);
-            var ok = Verify(draisine);
+            var ok = Vesper.EditorCombat.PistolBuilder.Build(draisine);
+            ok = Verify(draisine) && ok;
             UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
             return UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene) && ok;
         }
@@ -216,10 +323,12 @@ namespace Vesper.Graybox
             var model = draisine.Find("Model");
             var lever = draisine.Find("Lever/Lever_Model");
             var mount = draisine.Find("LanternMount");
-            var turret = draisine.Find("Turret");
-            if (model == null || lever == null || mount == null || turret == null)
+            var turretRight = draisine.Find(TurretRightName);
+            var turretLeft = draisine.Find(TurretLeftName);
+            var brake = draisine.Find(BrakeLeverName);
+            if (model == null || lever == null || mount == null || turretRight == null || turretLeft == null || brake == null)
             {
-                Debug.LogError("[Draisine] После сборки нет Model, Lever/Lever_Model, LanternMount или Turret.");
+                Debug.LogError("[Draisine] После сборки нет Model, Lever/Lever_Model, LanternMount, BrakeLever или двух турелей.");
                 return false;
             }
 
@@ -239,16 +348,23 @@ namespace Vesper.Graybox
             }
 
             var lantern = Near(mount.localPosition + Vector3.down * 0.07f, new Vector3(0.12f, 0.12f, 0.12f));
-            var turretBase = Near(turret.localPosition + Vector3.up * 0.02f, new Vector3(0.18f, 0.06f, 0.18f));
-            var mirrored = Near(Vector3.Scale(turret.localPosition, new Vector3(-1f, 1f, 1f)) + Vector3.up * 0.02f, new Vector3(0.18f, 0.06f, 0.18f));
+            var turrets = draisine.GetComponentsInChildren<Vesper.Turret.DraisineTurret>(true).Length;
+            var chest = ChestLocal;
+            var reach = 0f;
+            foreach (var side in new[] { 1f, -1f })
+            foreach (var handle in new[] { 1f, -1f })
+                reach = Mathf.Max(reach, Vector3.Distance(chest, TurretHandleRest(side, handle)));
+            var holster = draisine.Find(Vesper.EditorCombat.PistolBuilder.HolsterName);
+            var holsterReach = holster != null ? Vector3.Distance(SeatEyeLocal, holster.localPosition) : float.MaxValue;
             var leverMesh = lever.GetComponent<MeshFilter>().sharedMesh;
             var leverPivot = lever.parent.localPosition;
             Debug.Log($"[Draisine] Model: {vertices.Length} вершин, {mesh.triangles.Length / 3} треугольников, {mesh.subMeshCount} материалов, bounds {mesh.bounds.min:F2}…{mesh.bounds.max:F2}. " +
                       $"Lever_Model: {leverMesh.vertexCount} вершин, bounds {leverMesh.bounds.min:F2}…{leverMesh.bounds.max:F2}, пивот {leverPivot:F2}. " +
-                      $"У фонаря {mount.localPosition:F2}: {lantern} вершин. Под турелью {turret.localPosition:F2}: {turretBase} вершин (зеркально {mirrored}).");
-            var ok = lantern > 0 && turretBase > 0 && Vector3.Distance(leverPivot, LeverPivot) < 0.001f;
+                      $"У фонаря {mount.localPosition:F2}: {lantern} вершин. Турелей {turrets} ({turretRight.localPosition:F2} и {turretLeft.localPosition:F2}), " +
+                      $"ручки до груди не дальше {reach:F2} м, кобура от глаз {holsterReach:F2} м, тормоз {brake.localPosition:F2}.");
+            var ok = lantern > 0 && turrets == 2 && reach <= 0.55f && holsterReach <= 0.6f && Vector3.Distance(leverPivot, LeverPivot) < 0.001f;
             if (!ok)
-                Debug.LogError("[Draisine] Фонарь, турель или рычаг не на своих местах на модели.");
+                Debug.LogError("[Draisine] Фонарь, турели, кобура или рычаг не на своих местах.");
             return ok;
         }
 
