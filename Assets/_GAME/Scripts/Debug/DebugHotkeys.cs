@@ -6,6 +6,7 @@ using Vesper.Combat;
 using Vesper.Enemies;
 using Vesper.Events;
 using Vesper.Finale;
+using Vesper.Flashbacks;
 using Vesper.Level;
 using Vesper.Notes;
 
@@ -23,6 +24,7 @@ namespace Vesper.Debugging
         [SerializeField] private Key toggleHintKey = Key.F12;
         [SerializeField] private Key overlayKey = Key.Slash;
         [SerializeField] private Key peacefulKey = Key.Equals;
+        [SerializeField] private Key flashbackKey = Key.NumpadMinus;
         [SerializeField] private bool showHint = true;
         [SerializeField, Min(0.5f)] private float noteSearchRadius = 3f;
 
@@ -70,6 +72,7 @@ namespace Vesper.Debugging
             bindings.Add(new Binding { key = Key.F11, label = "прыжок к глухому часу (DarkHour)", action = JumpToDarkHour });
             bindings.Add(new Binding { key = Key.Insert, label = "рычаг: толчок (ITrackDrive.Push)", action = PushLever });
             bindings.Add(new Binding { key = Key.Delete, label = "тормоз вкл/выкл (ITrackDrive.SetBrake)", action = ToggleBrake });
+            bindings.Add(new Binding { key = flashbackKey, label = "пропустить флешбэк в метро", action = SkipFlashback });
             bindings.Add(new Binding { key = Key.NumpadPlus, label = "рация: в слот передатчика / вынуть", action = ToggleRadioDock });
         }
 
@@ -214,6 +217,19 @@ namespace Vesper.Debugging
             if (drive == null)
                 Say("Дрезина не реализует ITrackDrive");
             return drive;
+        }
+
+        public void SkipFlashback()
+        {
+            var flashback = Flashback.Instance;
+            if (flashback == null || !flashback.Running)
+            {
+                Say("Флешбэк не идёт");
+                return;
+            }
+
+            flashback.Skip();
+            Say("Флешбэк пропущен");
         }
 
         public void PushLever() => Drive()?.Push(1f);

@@ -127,6 +127,22 @@ namespace Vesper.Enemies
             return mutant;
         }
 
+        public Mutant SpawnScripted(Vector3 position, Quaternion rotation)
+        {
+            var mutant = free.Count > 0 ? free.Pop() : null;
+            if (mutant == null)
+            {
+                if (active.Count + free.Count >= poolSize * 2)
+                    return null;
+                mutant = Create(active.Count + free.Count);
+            }
+
+            active.Add(mutant);
+            mutant.Spawn(position, rotation, layout, progress, Release, 1f, Mutant.Behaviour.Ambush);
+            mutant.Script(true);
+            return mutant;
+        }
+
         public void DespawnAll()
         {
             for (var i = active.Count - 1; i >= 0; i--)

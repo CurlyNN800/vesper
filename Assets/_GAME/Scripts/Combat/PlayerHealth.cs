@@ -56,6 +56,7 @@ namespace Vesper.Combat
         public bool Failing => failing;
         public int FailCount { get; private set; }
         public bool Invulnerable { get; set; }
+        public bool FlashbackShield { get; set; }
 
         public void SetCheckpoint(float distance) => checkpoint = Mathf.Max(0f, distance);
 
@@ -135,7 +136,7 @@ namespace Vesper.Combat
             if (failing)
                 return;
             lastHit = Time.time;
-            if (!Invulnerable)
+            if (!Invulnerable && !FlashbackShield)
                 health = Mathf.Max(0f, health - info.damage);
             PlayerHit?.Invoke(info);
             if (health <= 0f)

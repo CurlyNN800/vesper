@@ -131,6 +131,7 @@ namespace Vesper.Enemies
         public MutantRig Rig => rig;
         public MutantAudio Sounds => sounds;
         public bool HuntingOnFoot => FootTarget() != null;
+        public bool Scripted { get; private set; }
 
         private void Awake()
         {
@@ -150,6 +151,7 @@ namespace Vesper.Enemies
         public void Spawn(Vector3 position, Quaternion rotation, LevelLayout trackLayout, ITrackProgress draisine, Action<Mutant> onRelease, float power, Behaviour kind)
         {
             behaviour = kind;
+            Scripted = false;
             layout = trackLayout;
             target = draisine;
             targetTransform = (draisine as Component)?.transform;
@@ -198,6 +200,8 @@ namespace Vesper.Enemies
             if (!IsAlive || amount <= 0f)
                 return;
             health -= amount;
+            if (Scripted)
+                health = Mathf.Max(1f, health);
             flash = 1f;
             stagger = staggerSeconds;
             var force = Mathf.Clamp01(amount / maxHealth);
@@ -366,7 +370,7 @@ namespace Vesper.Enemies
             var dt = Time.deltaTime;
             if (dt <= 0f)
                 return;
-            if (PeacefulMode.Enabled)
+            if (PeacefulMode.Enabled && !Scripted)
             {
                 Despawn();
                 return;
@@ -374,6 +378,12 @@ namespace Vesper.Enemies
 
             stateTime += dt;
             stagger = Mathf.Max(0f, stagger - dt);
+            if (Scripted && state != State.Dead)
+            {
+                UpdateFlash(dt);
+                return;
+            }
+
             TrackTarget(dt);
             UpdateFlash(dt);
 
@@ -422,6 +432,52 @@ namespace Vesper.Enemies
                         Despawn();
                     break;
             }
+        }
+
+        public void Script(bool on)
+        {
+            if (!IsAlive)
+                return;
+            Scripted = on;
+            ReleaseSlot();
+            if (on)
+                SetState(State.Chase);
+        }
+
+        public bool Drive(Vector3 position, Vector3 look, bool attacking)
+        {
+            if (!Scripted || !IsAlive)
+                return false;
+            var dt = Time.deltaTime;
+            var next = attacking ? State.Attack : State.Chase;
+            if (state != next)
+            {
+                state = next;
+                stateTime = 0f;
+                if (attacking)
+                    nextAttack = Time.time + attackInterval * 0.5f;
+            }
+
+            velocity = dt > 0f ? (position - transform.position) / dt : Vector3.zero;
+            velocity.y = 0f;
+            transform.position = position;
+            look.y = 0f;
+            if (look.sqrMagnitude > 1e-4f)
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(look.normalized, Vector3.up), turnSpeed * Mathf.Max(dt, 0.02f));
+            if (!attacking)
+            {
+                visual.localRotation = Quaternion.Euler(12f * Mathf.Clamp01(velocity.magnitude / runSpeed), 0f, 0f);
+                return false;
+            }
+
+            var lunge = Mathf.Clamp01(1f - (nextAttack - Time.time) / attackInterval);
+            visual.localRotation = Quaternion.Euler(Mathf.Sin(lunge * Mathf.PI) * 25f, 0f, 0f);
+            if (Time.time < nextAttack)
+                return false;
+            nextAttack = Time.time + attackInterval;
+            Hits++;
+            sounds?.Growl("mutant_attack", UnityEngine.Random.Range(0.9f, 1.1f));
+            return true;
         }
 
         private void HoldOff(float dt)
