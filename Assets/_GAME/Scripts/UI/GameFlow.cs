@@ -11,6 +11,7 @@ using Vesper.Audio;
 using Vesper.Combat;
 using Vesper.Cutscenes;
 using Vesper.Debugging;
+using Vesper.Decay;
 using Vesper.Desktop;
 using Vesper.Enemies;
 using Vesper.Finale;
@@ -52,6 +53,8 @@ namespace Vesper.UI
         private const float SettingsLeft = -222f;
         private const float SettingsRight = 222f;
         private const int SettingsFont = 26;
+        private const float SettingsTop = 211f;
+        private const float SettingsRow = 62f;
         private static readonly Vector2 SettingsButton = new Vector2(420f, 58f);
 
         private static bool skipIntro;
@@ -81,6 +84,8 @@ namespace Vesper.UI
         private Text postEffectsLabel;
         private Text fpsLabel;
         private Text telemetryLabel;
+        private Text breaksLabel;
+        private Text breaksStrengthLabel;
         private readonly List<Text> qualityLabels = new List<Text>();
         private Font font;
         private State state = State.Playing;
@@ -335,6 +340,14 @@ namespace Vesper.UI
             RefreshIntensity();
         }
 
+        private void ChangeBreaksStrength(float delta)
+        {
+            BreakSettings.Strength += delta;
+            RefreshIntensity();
+        }
+
+        private static float Row(int index) => SettingsTop - index * SettingsRow;
+
         private void ChangeEffectsVolume(float delta)
         {
             AudioManager.EffectsVolume += delta;
@@ -371,6 +384,10 @@ namespace Vesper.UI
                 fpsLabel.text = FpsOverlay.Label;
             if (telemetryLabel != null)
                 telemetryLabel.text = Telemetry.Label;
+            if (breaksLabel != null)
+                breaksLabel.text = BreakSettings.FrequencyLabel;
+            if (breaksStrengthLabel != null)
+                breaksStrengthLabel.text = BreakSettings.StrengthLabel;
             if (glovesLabel != null)
                 glovesLabel.text = GloveSettings.EnabledLabel;
             if (glovesStrengthLabel != null)
@@ -447,20 +464,22 @@ namespace Vesper.UI
             settingsPage = Page(go.transform, "Settings");
             var settings = settingsPage.transform;
             Label(settings, "Настройки", new Vector2(0f, 272f), 46, FontStyle.Bold, Color.white, 60f);
-            settingsIntensityLabel = Stepper(settings, new Vector2(SettingsLeft, 205f), () => ChangeIntensity(-PlatformSettings.Step), () => ChangeIntensity(PlatformSettings.Step));
-            invertPitchLabel = Setting(settings, new Vector2(SettingsLeft, 137f), () => PlatformSettings.InvertPitch = !PlatformSettings.InvertPitch);
-            invertRollLabel = Setting(settings, new Vector2(SettingsLeft, 69f), () => PlatformSettings.InvertRoll = !PlatformSettings.InvertRoll);
-            settingsHapticsLabel = Setting(settings, new Vector2(SettingsLeft, 1f), HapticsSettings.Next);
-            glovesLabel = Setting(settings, new Vector2(SettingsLeft, -67f), () => GloveSettings.Enabled = !GloveSettings.Enabled);
-            glovesStrengthLabel = Stepper(settings, new Vector2(SettingsLeft, -135f), () => ChangeGloves(-GloveSettings.Step), () => ChangeGloves(GloveSettings.Step));
-            settingsPeacefulLabel = Setting(settings, new Vector2(SettingsLeft, -203f), PeacefulMode.Toggle);
-            volumeLabel = Stepper(settings, new Vector2(SettingsRight, 205f), () => ChangeVolume(-AudioManager.VolumeStep), () => ChangeVolume(AudioManager.VolumeStep));
-            effectsVolumeLabel = Stepper(settings, new Vector2(SettingsRight, 137f), () => ChangeEffectsVolume(-AudioManager.VolumeStep), () => ChangeEffectsVolume(AudioManager.VolumeStep));
-            qualityLabels.Add(Setting(settings, new Vector2(SettingsRight, 69f), () => GraphicsQuality.Low = !GraphicsQuality.Low));
-            postEffectsLabel = Setting(settings, new Vector2(SettingsRight, 1f), () => GraphicsQuality.PostEffects = !GraphicsQuality.PostEffects);
-            fpsLabel = Setting(settings, new Vector2(SettingsRight, -67f), FpsOverlay.Toggle);
-            telemetryLabel = Setting(settings, new Vector2(SettingsRight, -135f), Telemetry.Toggle);
-            Button(settings, "Назад", new Vector2(0f, -272f), new Vector2(300f, 56f), () => ShowSettings(false));
+            settingsIntensityLabel = Stepper(settings, new Vector2(SettingsLeft, Row(0)), () => ChangeIntensity(-PlatformSettings.Step), () => ChangeIntensity(PlatformSettings.Step));
+            invertPitchLabel = Setting(settings, new Vector2(SettingsLeft, Row(1)), () => PlatformSettings.InvertPitch = !PlatformSettings.InvertPitch);
+            invertRollLabel = Setting(settings, new Vector2(SettingsLeft, Row(2)), () => PlatformSettings.InvertRoll = !PlatformSettings.InvertRoll);
+            settingsHapticsLabel = Setting(settings, new Vector2(SettingsLeft, Row(3)), HapticsSettings.Next);
+            glovesLabel = Setting(settings, new Vector2(SettingsLeft, Row(4)), () => GloveSettings.Enabled = !GloveSettings.Enabled);
+            glovesStrengthLabel = Stepper(settings, new Vector2(SettingsLeft, Row(5)), () => ChangeGloves(-GloveSettings.Step), () => ChangeGloves(GloveSettings.Step));
+            settingsPeacefulLabel = Setting(settings, new Vector2(SettingsLeft, Row(6)), PeacefulMode.Toggle);
+            volumeLabel = Stepper(settings, new Vector2(SettingsRight, Row(0)), () => ChangeVolume(-AudioManager.VolumeStep), () => ChangeVolume(AudioManager.VolumeStep));
+            effectsVolumeLabel = Stepper(settings, new Vector2(SettingsRight, Row(1)), () => ChangeEffectsVolume(-AudioManager.VolumeStep), () => ChangeEffectsVolume(AudioManager.VolumeStep));
+            qualityLabels.Add(Setting(settings, new Vector2(SettingsRight, Row(2)), () => GraphicsQuality.Low = !GraphicsQuality.Low));
+            postEffectsLabel = Setting(settings, new Vector2(SettingsRight, Row(3)), () => GraphicsQuality.PostEffects = !GraphicsQuality.PostEffects);
+            fpsLabel = Setting(settings, new Vector2(SettingsRight, Row(4)), FpsOverlay.Toggle);
+            telemetryLabel = Setting(settings, new Vector2(SettingsRight, Row(5)), Telemetry.Toggle);
+            breaksLabel = Setting(settings, new Vector2(SettingsRight, Row(6)), BreakSettings.Next);
+            breaksStrengthLabel = Stepper(settings, new Vector2(SettingsRight, Row(7)), () => ChangeBreaksStrength(-BreakSettings.Step), () => ChangeBreaksStrength(BreakSettings.Step));
+            Button(settings, "Назад", new Vector2(0f, -282f), new Vector2(300f, 52f), () => ShowSettings(false));
             settingsPage.SetActive(false);
 
             endPage = Page(go.transform, "End");

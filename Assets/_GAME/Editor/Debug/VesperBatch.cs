@@ -155,6 +155,20 @@ namespace Vesper.EditorDebug
                         case "core":
                             ok &= Vesper.EditorSetup.CoreSceneSetup.Setup();
                             break;
+                        case "grave":
+                        {
+                            var forest = GrayboxKit.OpenScene(ForestGraybox.SceneName, false);
+                            ok &= ForestStops.RebuildGrave(forest, GrayboxKit.LoadLayout());
+                            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(forest);
+                            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(forest);
+                            break;
+                        }
+                        case "flashback":
+                            ok &= Vesper.EditorFlashback.FlashbackBuilder.RebuildInMetro();
+                            break;
+                        case "realitybreaks":
+                            ok &= Vesper.EditorVisuals.RealityBreaksBuilder.RebuildInCore();
+                            break;
                         case "resavecore":
                             ok &= ResaveCore();
                             break;

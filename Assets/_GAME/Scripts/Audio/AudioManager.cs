@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Vesper.Combat;
 using Vesper.Cutscenes;
+using Vesper.Decay;
 using Vesper.Enemies;
 using Vesper.Finale;
 using Vesper.Notes;
@@ -53,6 +54,12 @@ namespace Vesper.Audio
         private readonly List<AudioSource> pool = new List<AudioSource>();
         private AudioSource source2D;
         private int next;
+        private readonly List<AudioSource> dullScan = new List<AudioSource>();
+        private readonly List<AudioDull> dulled = new List<AudioDull>();
+        private float dullApplied;
+        private float nextDullScan;
+
+        private static float dullness;
 
         private static float? listenerVolume;
         private static float? effectsVolume;
@@ -143,6 +150,24 @@ namespace Vesper.Audio
             listenerVolume = null;
             effectsVolume = null;
             VolumeChanged = null;
+            dullness = 0f;
+        }
+
+        public static float Dullness
+        {
+            get => dullness;
+            set => dullness = Mathf.Clamp01(value);
+        }
+
+        public static void Dull(AudioSource source)
+        {
+            if (Instance == null || source == null)
+                return;
+            var dull = AudioDull.Attach(source);
+            if (Instance.dulled.Contains(dull))
+                return;
+            Instance.dulled.Add(dull);
+            dull.Apply(dullness);
         }
 
         public static float MasterVolume
@@ -265,6 +290,39 @@ namespace Vesper.Audio
         {
             if (Instance == this)
                 Instance = null;
+        }
+
+        private void Update()
+        {
+            if (Time.unscaledTime >= nextDullScan)
+            {
+                nextDullScan = Time.unscaledTime + 2f;
+                if (dullness > 0.001f)
+                    ScanDull();
+            }
+
+            if (Mathf.Abs(dullness - dullApplied) < 0.004f)
+                return;
+            dullApplied = dullness;
+            for (var i = dulled.Count - 1; i >= 0; i--)
+            {
+                if (dulled[i] == null)
+                    dulled.RemoveAt(i);
+                else
+                    dulled[i].Apply(dullness);
+            }
+        }
+
+        private void ScanDull()
+        {
+            GetComponentsInChildren(true, dullScan);
+            foreach (var source in dullScan)
+            {
+                if (source.GetComponent<AudioDull>() == null)
+                    Dull(source);
+            }
+
+            dullScan.Clear();
         }
 
         private void OnPlayerHit(PlayerHitInfo info) => Play2D(Hit, Mathf.Lerp(0.5f, 1f, info.strength), Random.Range(0.85f, 1.1f));
