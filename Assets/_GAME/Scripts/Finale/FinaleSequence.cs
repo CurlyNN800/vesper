@@ -55,7 +55,14 @@ namespace Vesper.Finale
         [Tooltip("Удары пульса в заглушке видео: громкость каждого удара")]
         [SerializeField] private float[] heartbeatFade = { 1f, 0.55f, 0.25f };
 
+        [Tooltip("Белый засвет держится поверх экрана после старта видео (видео начинается с белого), с")]
+        [SerializeField, Min(0f)] private float unfloodDelay = 0.3f;
+        [Tooltip("За сколько белый засвет вокруг экрана уходит в чёрное, пока на видео белое превращается в луч фонаря, с")]
+        [SerializeField, Min(0.1f)] private float unfloodSeconds = 1.2f;
+
         private Coroutine routine;
+        private Coroutine unflood;
+        private bool videoStarted;
         private GameObject sphere;
         private Material material;
         private AudioSource voice;
@@ -202,8 +209,15 @@ namespace Vesper.Finale
             var cutscene = VideoCutscene.For(VideoCutscene.FinaleId);
             if (cutscene != null)
             {
-                ClearSphere();
+                if (material != null)
+                    material.renderQueue = 4005;
+                videoStarted = false;
+                CutsceneEvents.Started += OnVideoStarted;
+                unflood = StartCoroutine(Unflood());
                 yield return cutscene.Play();
+                CutsceneEvents.Started -= OnVideoStarted;
+                StopUnflood();
+                ClearSphere();
                 VideoIsStub = cutscene.IsStub;
                 Heartbeats = cutscene.Pulses;
                 yield break;
@@ -259,6 +273,37 @@ namespace Vesper.Finale
                 yield return null;
             Destroy(video);
             video = null;
+        }
+
+        private void OnVideoStarted(string id)
+        {
+            if (id == VideoCutscene.FinaleId)
+                videoStarted = true;
+        }
+
+        private IEnumerator Unflood()
+        {
+            while (!videoStarted)
+                yield return null;
+            for (var t = 0f; t < unfloodDelay; t += Time.unscaledDeltaTime)
+                yield return null;
+            for (var t = 0f; t < unfloodSeconds && material != null; t += Time.unscaledDeltaTime)
+            {
+                var c = floodColor;
+                c.a = 1f - Mathf.SmoothStep(0f, 1f, t / unfloodSeconds);
+                material.SetColor("_Color", c);
+                yield return null;
+            }
+
+            unflood = null;
+            ClearSphere();
+        }
+
+        private void StopUnflood()
+        {
+            if (unflood != null)
+                StopCoroutine(unflood);
+            unflood = null;
         }
 
         private static Material Overlay(Color color, bool alpha, int queue)
@@ -320,6 +365,8 @@ namespace Vesper.Finale
 
         private void Clear()
         {
+            CutsceneEvents.Started -= OnVideoStarted;
+            StopUnflood();
             RestoreVolume();
             ClearSphere();
             if (voice != null)

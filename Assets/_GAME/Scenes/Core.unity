@@ -405,39 +405,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 96767503}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
---- !u!1 &118720740
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 118720741}
-  m_Layer: 0
-  m_Name: VideoCutscenes
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &118720741
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 118720740}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 194468164}
-  - {fileID: 1555850740}
-  m_Father: {fileID: 219731214}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &139687172
 GameObject:
   m_ObjectHideFlags: 0
@@ -869,66 +836,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 165591052}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
---- !u!1 &194468163
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 194468164}
-  - component: {fileID: 194468165}
-  m_Layer: 0
-  m_Name: Prologue
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &194468164
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 194468163}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 118720741}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &194468165
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 194468163}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b6dc11c35f8a1ea4c9fd9d8fb7f244be, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Cutscenes.VideoCutscene
-  id: Prologue
-  videoPath: Video/Prologue.mp4
-  clip: {fileID: 32900000, guid: 298b8729a93dd8a449eccf0df5a37581, type: 3}
-  stubSeconds: 14
-  stubLine: "[\u0412\u0418\u0414\u0415\u041E \u041F\u0420\u041E\u041B\u041E\u0413\u0410]"
-  volume: 1
-  motion: {fileID: 11400000, guid: ca34848abfeea274bbad11f61f748d8f, type: 2}
-  voices: {fileID: 11400000, guid: e420114dff1dfbf47b55f86877502f03, type: 2}
-  allowPulse: 0
-  soundsOverVideo: 0
-  playOnStart: 1
-  freezeWorld: 1
-  screenMaterial: {fileID: 2100000, guid: 2be3ca2c50c6fc94681064b5e62dcf55, type: 2}
-  backdropMaterial: {fileID: 2100000, guid: 55d2ea1266c4a5045bf6ce550051e42c, type: 2}
-  screenDistance: 3
-  screenWidth: 3.6
 --- !u!1 &210918648
 GameObject:
   m_ObjectHideFlags: 0
@@ -1057,7 +964,7 @@ Transform:
   - {fileID: 948970849}
   - {fileID: 1936402110}
   - {fileID: 853623056}
-  - {fileID: 118720741}
+  - {fileID: 872221165}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &235445545
@@ -1150,6 +1057,66 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 235445545}
   m_Mesh: {fileID: 10206, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &264612119
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 264612120}
+  - component: {fileID: 264612121}
+  m_Layer: 0
+  m_Name: Finale
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &264612120
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 264612119}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 872221165}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &264612121
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 264612119}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b6dc11c35f8a1ea4c9fd9d8fb7f244be, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Cutscenes.VideoCutscene
+  id: Finale
+  videoPath: Video/Finale.mp4
+  clip: {fileID: 32900000, guid: d2855bee38922d64e864129f45358e8a, type: 3}
+  stubSeconds: 32.5
+  stubLine: "[\u0412\u0418\u0414\u0415\u041E \u0424\u0418\u041D\u0410\u041B\u0410]"
+  volume: 1
+  motion: {fileID: 11400000, guid: d880963acc50bc44d966a3138b8c3680, type: 2}
+  voices: {fileID: 11400000, guid: 8df86dae1e4023e4bb41b2e5d9e4416a, type: 2}
+  allowPulse: 1
+  soundsOverVideo: 0
+  playOnStart: 0
+  freezeWorld: 1
+  screenMaterial: {fileID: 2100000, guid: 2be3ca2c50c6fc94681064b5e62dcf55, type: 2}
+  backdropMaterial: {fileID: 2100000, guid: 55d2ea1266c4a5045bf6ce550051e42c, type: 2}
+  screenDistance: 3
+  screenWidth: 3.6
 --- !u!1 &320644603
 GameObject:
   m_ObjectHideFlags: 0
@@ -4026,6 +3993,39 @@ MonoBehaviour:
   despawnOnJump: 1
   lightOn: 0200000003000000
   lightStrength: 0.45
+--- !u!1 &872221164
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 872221165}
+  m_Layer: 0
+  m_Name: VideoCutscenes
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &872221165
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 872221164}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1140579119}
+  - {fileID: 264612120}
+  m_Father: {fileID: 219731214}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &898685061
 GameObject:
   m_ObjectHideFlags: 0
@@ -5212,6 +5212,66 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6598815579406187027, guid: 18ddb545287c546e19cc77dc9fbb2189, type: 3}
   m_PrefabInstance: {fileID: 1116534319}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1140579118
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1140579119}
+  - component: {fileID: 1140579120}
+  m_Layer: 0
+  m_Name: Prologue
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1140579119
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1140579118}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 872221165}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1140579120
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1140579118}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b6dc11c35f8a1ea4c9fd9d8fb7f244be, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Cutscenes.VideoCutscene
+  id: Prologue
+  videoPath: Video/Prologue.mp4
+  clip: {fileID: 32900000, guid: 298b8729a93dd8a449eccf0df5a37581, type: 3}
+  stubSeconds: 20.5
+  stubLine: "[\u0412\u0418\u0414\u0415\u041E \u041F\u0420\u041E\u041B\u041E\u0413\u0410]"
+  volume: 1
+  motion: {fileID: 11400000, guid: ca34848abfeea274bbad11f61f748d8f, type: 2}
+  voices: {fileID: 11400000, guid: e420114dff1dfbf47b55f86877502f03, type: 2}
+  allowPulse: 0
+  soundsOverVideo: 0
+  playOnStart: 1
+  freezeWorld: 1
+  screenMaterial: {fileID: 2100000, guid: 2be3ca2c50c6fc94681064b5e62dcf55, type: 2}
+  backdropMaterial: {fileID: 2100000, guid: 55d2ea1266c4a5045bf6ce550051e42c, type: 2}
+  screenDistance: 3
+  screenWidth: 3.6
 --- !u!1 &1152664095
 GameObject:
   m_ObjectHideFlags: 0
@@ -6689,66 +6749,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1533095428}
   m_Mesh: {fileID: 10206, guid: 0000000000000000e000000000000000, type: 0}
---- !u!1 &1555850739
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1555850740}
-  - component: {fileID: 1555850741}
-  m_Layer: 0
-  m_Name: Finale
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1555850740
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1555850739}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 118720741}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1555850741
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1555850739}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b6dc11c35f8a1ea4c9fd9d8fb7f244be, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Vesper.Cutscenes.VideoCutscene
-  id: Finale
-  videoPath: Video/Finale.mp4
-  clip: {fileID: 32900000, guid: d2855bee38922d64e864129f45358e8a, type: 3}
-  stubSeconds: 22
-  stubLine: "[\u0412\u0418\u0414\u0415\u041E \u0424\u0418\u041D\u0410\u041B\u0410]"
-  volume: 1
-  motion: {fileID: 11400000, guid: d880963acc50bc44d966a3138b8c3680, type: 2}
-  voices: {fileID: 11400000, guid: 8df86dae1e4023e4bb41b2e5d9e4416a, type: 2}
-  allowPulse: 1
-  soundsOverVideo: 0
-  playOnStart: 0
-  freezeWorld: 1
-  screenMaterial: {fileID: 2100000, guid: 2be3ca2c50c6fc94681064b5e62dcf55, type: 2}
-  backdropMaterial: {fileID: 2100000, guid: 55d2ea1266c4a5045bf6ce550051e42c, type: 2}
-  screenDistance: 3
-  screenWidth: 3.6
 --- !u!1 &1590482047
 GameObject:
   m_ObjectHideFlags: 0

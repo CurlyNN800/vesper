@@ -26,12 +26,17 @@ namespace Vesper.EditorCutscenes
         private const string OutputFolder = "Assets/StreamingAssets/Video";
         private const string StillsFolder = "Logs/CutsceneStills";
         private const string AudioFolder = "Assets/_GAME/Resources/Audio";
+        private const string BreaksFolder = "Assets/_GAME/Resources/Breaks";
+        private const int BreakSize = 1024;
 
         private static readonly Vector3 Grave = new Vector3(3.6f, 0f, -22f);
         private static readonly Vector2 PrologueSpot = new Vector2(2f, 2f);
         private static readonly Color Jacket = new Color(0.62f, 0.66f, 0.56f);
         private static readonly Color Pants = new Color(0.5f, 0.5f, 0.47f);
         private static readonly Color Glove = new Color(0.36f, 0.34f, 0.32f);
+        private static readonly Color Hood = new Color(0.45f, 0.47f, 0.42f);
+        private static readonly Color Face = new Color(0.55f, 0.42f, 0.36f);
+        private static readonly Dictionary<Color, Material> PlainCache = new Dictionary<Color, Material>();
 
         [MenuItem("Vesper/Video/Render Cutscene Videos", priority = 130)]
         private static void Menu()
@@ -210,6 +215,8 @@ namespace Vesper.EditorCutscenes
                     }
                 }
 
+                if (!HasArgument("-noBreaks"))
+                    RenderBreaks(shot, stage);
                 var info = new FileInfo(path);
                 var ok = info.Exists && info.Length > 0;
                 Debug.Log($"[VideoRender] {shot.Id}: {(ok ? "записан" : "НЕ записан")} {path}, {frames} кадров ({shot.Seconds:0.0} с), {Width}×{Height} {Fps} fps, H.264{(withAudio && !audioFailed ? " + AAC стерео" : ", без звука")}, " +
@@ -228,6 +235,162 @@ namespace Vesper.EditorCutscenes
                 target.Release();
                 Object.DestroyImmediate(target);
                 Object.DestroyImmediate(frame);
+            }
+        }
+
+        [MenuItem("Vesper/Video/Render Reality Break Stills", priority = 131)]
+        private static void BreaksMenu()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Debug.LogError("[VideoRender] Сначала выйди из Play Mode.");
+                return;
+            }
+
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+            var setup = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                RenderBreakStills();
+            }
+            finally
+            {
+                if (setup.Length > 0 && !string.IsNullOrEmpty(setup[0].path))
+                    EditorSceneManager.RestoreSceneManagerSetup(setup);
+            }
+        }
+
+        public static void BatchBreaks()
+        {
+            var ok = false;
+            try
+            {
+                ok = RenderBreakStills();
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+            }
+
+            Debug.Log($"[VideoRender] BatchBreaks: {(ok ? "готово" : "с ошибками")}");
+            EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        public static bool RenderBreakStills()
+        {
+            var shot = new Prologue();
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var async = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
+            try
+            {
+                var stage = BuildStage(shot);
+                shot.Build(stage);
+                var written = RenderBreaks(shot, stage);
+                AssetDatabase.Refresh();
+                return written == shot.Breaks.Length + 1;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError($"[VideoRender] Кадры прорывов: ошибка — {e}");
+                return false;
+            }
+            finally
+            {
+                ShaderUtil.allowAsyncCompilation = async;
+                RenderTexture.active = null;
+            }
+        }
+
+        private static int RenderBreaks(Shot shot, Stage stage)
+        {
+            var breaks = shot.Breaks;
+            if (breaks.Length == 0)
+                return 0;
+            Directory.CreateDirectory(Path.GetFullPath(BreaksFolder));
+            AssetDatabase.ImportAsset(BreaksFolder);
+            var target = new RenderTexture(BreakSize, BreakSize, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "CutsceneBreak", antiAliasing = 1 };
+            target.Create();
+            var image = new Texture2D(BreakSize, BreakSize, TextureFormat.RGBA32, false);
+            var previous = stage.camera.targetTexture;
+            var written = 0;
+            try
+            {
+                stage.camera.targetTexture = target;
+                stage.camera.aspect = 1f;
+                foreach (var (name, time) in breaks)
+                {
+                    for (var i = 0; i < 3; i++)
+                    {
+                        shot.Pose(time);
+                        stage.camera.Render();
+                    }
+
+                    var active = RenderTexture.active;
+                    RenderTexture.active = target;
+                    image.ReadPixels(new Rect(0, 0, BreakSize, BreakSize), 0, 0, false);
+                    RenderTexture.active = active;
+                    var data = image.GetPixelData<Color32>(0);
+                    for (var i = 0; i < data.Length; i++)
+                    {
+                        var c = data[i];
+                        c.a = 255;
+                        data[i] = c;
+                    }
+
+                    if (WriteBreak(name, image.EncodeToPNG(), time))
+                        written++;
+                }
+
+                if (shot is Prologue)
+                {
+                    var beam = BeamStill(BreakSize);
+                    if (WriteBreak("break_beam", beam.EncodeToPNG(), -1f))
+                        written++;
+                    Object.DestroyImmediate(beam);
+                }
+            }
+            finally
+            {
+                stage.camera.targetTexture = previous;
+                stage.camera.ResetAspect();
+                RenderTexture.active = null;
+                target.Release();
+                Object.DestroyImmediate(target);
+                Object.DestroyImmediate(image);
+            }
+
+            Debug.Log($"[VideoRender] {shot.Id}: кадры прорывов реальности {written} шт. {BreakSize}×{BreakSize} → {BreaksFolder}");
+            return written;
+        }
+
+        private static bool WriteBreak(string name, byte[] png, float time)
+        {
+            var path = $"{BreaksFolder}/{name}.png";
+            try
+            {
+                File.WriteAllBytes(Path.GetFullPath(path), png);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                if (AssetImporter.GetAtPath(path) is TextureImporter importer)
+                {
+                    importer.textureType = TextureImporterType.Default;
+                    importer.sRGBTexture = true;
+                    importer.mipmapEnabled = false;
+                    importer.alphaSource = TextureImporterAlphaSource.None;
+                    importer.wrapMode = TextureWrapMode.Clamp;
+                    importer.maxTextureSize = BreakSize;
+                    importer.isReadable = false;
+                    importer.SaveAndReimport();
+                }
+
+                Debug.Log($"[VideoRender] Прорыв {name}: {(time >= 0f ? $"кадр {time:0.00} с" : "процедурный")}, {png.Length / 1024} КБ, {path}");
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError($"[VideoRender] Прорыв {name}: не записан — {e.Message}");
+                return false;
             }
         }
 
@@ -307,6 +470,34 @@ namespace Vesper.EditorCutscenes
             return go;
         }
 
+        private static Material Plain(Color color)
+        {
+            if (PlainCache.TryGetValue(color, out var cached) && cached != null)
+                return cached;
+            var material = new Material(Shader.Find("Universal Render Pipeline/Simple Lit")) { name = "Video_Plain" };
+            material.SetColor("_BaseColor", color * 0.6f);
+            material.SetColor("_SpecColor", new Color(0.04f, 0.04f, 0.04f));
+            material.SetFloat("_Smoothness", 0.12f);
+            PlainCache[color] = material;
+            return material;
+        }
+
+        private static GameObject Paint(GameObject go, Color color)
+        {
+            var renderer = go != null ? go.GetComponent<MeshRenderer>() : null;
+            if (renderer == null)
+                return go;
+            var materials = renderer.sharedMaterials;
+            for (var i = 0; i < materials.Length; i++)
+            {
+                if (materials[i] != null && materials[i].name.Contains("Paper"))
+                    materials[i] = Plain(color);
+            }
+
+            renderer.sharedMaterials = materials;
+            return go;
+        }
+
         private static GameObject Part(Transform parent, string name, System.Action<DetailMesh> build, bool shadows = true)
         {
             var mesh = new DetailMesh(Vector3.zero);
@@ -340,11 +531,17 @@ namespace Vesper.EditorCutscenes
         {
             private readonly MeshRenderer renderer;
             public readonly Material material;
+            public readonly Transform transform;
+            public readonly Vector2 size;
+            public readonly float distance;
 
             public Overlay(Stage stage, string name, Material material, float distance, Vector2 size)
             {
                 this.material = material;
+                this.size = size;
+                this.distance = distance;
                 var go = new GameObject(name);
+                transform = go.transform;
                 go.transform.SetParent(stage.camera.transform, false);
                 go.transform.localPosition = new Vector3(0f, 0f, distance);
                 go.transform.localScale = new Vector3(size.x, size.y, 1f);
@@ -669,6 +866,279 @@ namespace Vesper.EditorCutscenes
             return light;
         }
 
+        private static void Bandage(DetailMesh m, Vector3 center, float radius, float top, float length)
+        {
+            var rings = Mathf.Max(3, Mathf.RoundToInt(length / 0.018f));
+            for (var i = 0; i < rings; i++)
+            {
+                var y = center.y + top - (i + 0.5f) * length / rings;
+                var tilt = i % 2 == 0 ? 9f : -7f;
+                var r = radius * (1f + 0.05f * Mathf.Sin(i * 2.3f)) * (1f - 0.18f * Mathf.Clamp01((i - rings + 3f) / 3f));
+                m.Tint = i % 2 == 0 ? new Color(0.09f, 0.09f, 0.1f) : new Color(0.06f, 0.06f, 0.07f);
+                var rotation = Quaternion.Euler(tilt, 0f, tilt * 0.5f);
+                var c = new Vector3(center.x, y, center.z);
+                m.Cylinder(DetailMat.Cable, c + rotation * new Vector3(0f, 0.0105f, 0f), c - rotation * new Vector3(0f, 0.0105f, 0f), r, r, 10, false);
+            }
+
+            m.Tint = new Color(0.35f, 0.04f, 0.03f);
+            m.Blob(DetailMat.Blood, new Vector3(center.x + 0.01f, center.y + top - length * 0.35f, center.z + radius * 1.02f), Quaternion.identity,
+                new Vector3(radius * 0.45f, length * 0.18f, 0.004f), 9320, 0.4f, 3, 7, false);
+            m.Tint = new Color(0.07f, 0.07f, 0.08f);
+            m.Box(DetailMat.Cable, new Vector3(center.x - radius * 0.7f, center.y + top - length - 0.02f, center.z + radius * 0.5f), Quaternion.Euler(0f, 0f, 25f),
+                new Vector3(0.012f, 0.05f, 0.003f));
+        }
+
+        private static void Bite(DetailMesh m, Vector3 center, float radius)
+        {
+            for (var jaw = 0; jaw < 2; jaw++)
+            {
+                var facing = jaw == 0 ? 0f : 180f;
+                var lift = jaw == 0 ? 0.013f : -0.013f;
+                for (var i = 0; i < 6; i++)
+                {
+                    var a = (facing - 50f + i * 20f) * Mathf.Deg2Rad;
+                    var outward = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                    m.Tint = i % 2 == 0 ? new Color(0.45f, 0.05f, 0.04f) : new Color(0.3f, 0.02f, 0.02f);
+                    m.Blob(DetailMat.Blood, center + outward * radius + Vector3.up * (lift + 0.005f * Mathf.Sin(i * 1.7f)), Quaternion.LookRotation(outward),
+                        new Vector3(0.006f, 0.008f, 0.004f), 9330 + i + jaw * 10, 0.3f, 3, 6, false);
+                }
+
+                var middle = new Vector3(Mathf.Sin(facing * Mathf.Deg2Rad), 0f, Mathf.Cos(facing * Mathf.Deg2Rad));
+                m.Tint = new Color(0.5f, 0.16f, 0.15f);
+                m.Blob(DetailMat.Blood, center + middle * (radius * 0.985f) + Vector3.up * lift, Quaternion.LookRotation(middle), new Vector3(0.038f, 0.022f, 0.003f),
+                    9350 + jaw, 0.35f, 3, 7, false);
+                m.Tint = new Color(0.3f, 0.02f, 0.02f);
+                m.Blob(DetailMat.Blood, center + middle * (radius * 1.01f) + Vector3.up * (lift - 0.03f), Quaternion.LookRotation(middle), new Vector3(0.004f, 0.022f, 0.003f),
+                    9360 + jaw, 0.3f, 3, 6, false);
+            }
+        }
+
+        private static void Reach(Transform shoulder, Transform elbow, Transform hand, Vector3 target, Vector3 pole, Quaternion? handRotation)
+        {
+            const float upper = 0.29f;
+            const float fore = 0.27f;
+            var s = shoulder.position;
+            var to = target - s;
+            var dir = to.sqrMagnitude > 1e-6f ? to.normalized : Vector3.down;
+            var d = Mathf.Clamp(to.magnitude, 0.08f, upper + fore - 0.002f);
+            var bend = Vector3.ProjectOnPlane(pole - s, dir);
+            if (bend.sqrMagnitude < 1e-6f)
+                bend = Vector3.ProjectOnPlane(Vector3.down, dir);
+            if (bend.sqrMagnitude < 1e-6f)
+                bend = Vector3.ProjectOnPlane(Vector3.forward, dir);
+            bend.Normalize();
+            var angle = Mathf.Acos(Mathf.Clamp((upper * upper + d * d - fore * fore) / (2f * upper * d), -1f, 1f));
+            var upperDir = dir * Mathf.Cos(angle) + bend * Mathf.Sin(angle);
+            var elbowPosition = s + upperDir * upper;
+            var foreDir = (s + dir * d - elbowPosition).normalized;
+            shoulder.rotation = Quaternion.LookRotation(Perpendicular(bend, upperDir), -upperDir);
+            elbow.rotation = Quaternion.LookRotation(Perpendicular(bend, foreDir), -foreDir);
+            hand.rotation = handRotation ?? elbow.rotation;
+        }
+
+        private static Vector3 Perpendicular(Vector3 hint, Vector3 axis)
+        {
+            var v = Vector3.ProjectOnPlane(hint, axis);
+            if (v.sqrMagnitude < 1e-6f)
+                v = Vector3.ProjectOnPlane(Vector3.forward, axis);
+            if (v.sqrMagnitude < 1e-6f)
+                v = Vector3.ProjectOnPlane(Vector3.right, axis);
+            return v.normalized;
+        }
+
+        private sealed class Torch
+        {
+            public Transform rig;
+            public Light spot;
+            public Light fill;
+
+            public Vector3 Lens => rig.TransformPoint(0f, 0f, 0.205f);
+
+            public static Torch Build(Transform parent, string name, float intensity, float fillIntensity)
+            {
+                var torch = new Torch { rig = Pivot(parent, name, Vector3.zero) };
+                var rig = torch.rig;
+                if (!FinaleProps.Try("Video_" + name, () => FinaleProps.Flashlight(rig, Vector3.zero, Vector3.zero)))
+                {
+                    Part(rig, "Body", m =>
+                    {
+                        m.Tint = new Color(0.5f, 0.5f, 0.5f);
+                        m.Cylinder(DetailMat.Equipment, Vector3.zero, new Vector3(0f, 0f, 0.2f), 0.019f, 0.03f, 10);
+                        m.Tint = Color.white;
+                        m.Cylinder(DetailMat.LampGlow, new Vector3(0f, 0f, 0.2f), new Vector3(0f, 0f, 0.202f), 0.026f, 0.026f, 10);
+                    });
+                }
+
+                torch.spot = Pivot(rig, "Spot", new Vector3(0f, 0f, 0.21f)).gameObject.AddComponent<Light>();
+                torch.spot.type = LightType.Spot;
+                torch.spot.color = new Color(1f, 0.93f, 0.8f);
+                torch.spot.intensity = intensity;
+                torch.spot.range = 16f;
+                torch.spot.spotAngle = 44f;
+                torch.spot.innerSpotAngle = 16f;
+                torch.spot.shadows = LightShadows.Soft;
+                torch.spot.shadowBias = 0.03f;
+                torch.spot.shadowNormalBias = 0.3f;
+                torch.fill = Pivot(rig, "Fill", new Vector3(0f, 0.05f, 0.12f)).gameObject.AddComponent<Light>();
+                torch.fill.type = LightType.Point;
+                torch.fill.color = new Color(1f, 0.82f, 0.62f);
+                torch.fill.intensity = fillIntensity;
+                torch.fill.range = 2.4f;
+                torch.fill.shadows = LightShadows.None;
+                return torch;
+            }
+
+            public void Aim(Vector3 position, Vector3 target)
+            {
+                var direction = target - position;
+                rig.SetPositionAndRotation(position, Quaternion.LookRotation(direction.sqrMagnitude > 1e-6f ? direction : Vector3.forward, Vector3.up));
+            }
+
+            public float Facing(Vector3 eye) => S(0.86f, 0.99f, Vector3.Dot(rig.forward, (eye - Lens).normalized));
+        }
+
+        private sealed class Glow
+        {
+            private const float Distance = 0.12f;
+            private readonly Stage stage;
+            private readonly Overlay overlay;
+
+            public Glow(Stage stage, string name, Texture2D texture, int queue)
+            {
+                this.stage = stage;
+                var material = OverlayMaterial(queue);
+                material.SetTexture("_MainTex", texture);
+                material.SetFloat("_UseAlpha", 1f);
+                overlay = new Overlay(stage, name, material, Distance, Vector2.one * 0.01f);
+            }
+
+            public void Set(Vector3 world, float size, Color color)
+            {
+                var local = stage.camera.transform.InverseTransformPoint(world);
+                if (local.z < 0.05f || color.a <= 0.002f || size <= 0.001f)
+                {
+                    overlay.Set(Color.clear);
+                    return;
+                }
+
+                var p = local * (Distance / local.z);
+                var h = 2f * Distance * Mathf.Tan(stage.camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+                overlay.transform.localPosition = new Vector3(p.x, p.y, Distance);
+                overlay.transform.localScale = new Vector3(size * h, size * h, 1f);
+                overlay.Set(color);
+            }
+
+            public void Off() => overlay.Set(Color.clear);
+        }
+
+        private sealed class Lids
+        {
+            private readonly Overlay top;
+            private readonly Overlay bottom;
+
+            public Lids(Stage stage, int queue)
+            {
+                var texture = LidTexture();
+                top = stage.Screen("LidTop", LidMaterial(texture, queue), 0.1f);
+                bottom = stage.Screen("LidBottom", LidMaterial(texture, queue), 0.1f);
+                bottom.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);
+            }
+
+            private static Material LidMaterial(Texture2D texture, int queue)
+            {
+                var material = OverlayMaterial(queue);
+                material.SetTexture("_MainTex", texture);
+                material.SetFloat("_UseAlpha", 1f);
+                return material;
+            }
+
+            public void Set(float open, bool active)
+            {
+                if (!active)
+                {
+                    top.Set(Color.clear);
+                    bottom.Set(Color.clear);
+                    return;
+                }
+
+                var h = top.size.y;
+                var e = Mathf.Clamp01(open) * 0.75f * h + 0.375f * h;
+                top.transform.localPosition = new Vector3(0f, e, top.distance);
+                bottom.transform.localPosition = new Vector3(0f, -e, bottom.distance);
+                top.Set(Color.black);
+                bottom.Set(Color.black);
+            }
+        }
+
+        private static Texture2D LidTexture()
+        {
+            const int h = 256;
+            var texture = new Texture2D(4, h, TextureFormat.RGBA32, false) { name = "Video_Lid", wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[4 * h];
+            for (var y = 0; y < h; y++)
+            {
+                var a = (byte)Mathf.RoundToInt(255f * Mathf.SmoothStep(0f, 1f, y / (0.25f * h)));
+                for (var x = 0; x < 4; x++)
+                    pixels[y * 4 + x] = new Color32(255, 255, 255, a);
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(false);
+            return texture;
+        }
+
+        private static Texture2D GlowTexture()
+        {
+            const int size = 256;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Video_Glow", wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[size * size];
+            for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                var dx = (x + 0.5f) / size * 2f - 1f;
+                var dy = (y + 0.5f) / size * 2f - 1f;
+                var r = Mathf.Sqrt(dx * dx + dy * dy);
+                var core = 1f - S(0.08f, 0.16f, r);
+                var halo = 0.6f * Mathf.Exp(-r * r / 0.05f) + 0.25f * Mathf.Exp(-r / 0.3f);
+                var a = Mathf.Clamp01(Mathf.Max(core, halo)) * (1f - S(0.8f, 1f, r));
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(false);
+            return texture;
+        }
+
+        private static Texture2D BeamStill(int size)
+        {
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color32[size * size];
+            var center = new Vector2(0.53f, 0.55f);
+            for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                var p = new Vector2((x + 0.5f) / size, (y + 0.5f) / size);
+                var d = p - center;
+                var r = d.magnitude;
+                var angle = Mathf.Atan2(d.y, d.x);
+                var rays = Mathf.Pow(Mathf.Abs(Mathf.Cos(angle * 3f + 0.4f)), 40f) * 0.18f + Mathf.Pow(Mathf.Abs(Mathf.Cos(angle * 5f + 1.1f)), 60f) * 0.1f;
+                var core = 1f - S(0.045f, 0.075f, r);
+                var halo = 0.85f * Mathf.Exp(-r * r / 0.012f) + 0.35f * Mathf.Exp(-r / 0.11f) + rays * Mathf.Exp(-r / 0.2f);
+                var ring = 0.08f * Mathf.Exp(-Mathf.Pow((r - 0.2f) / 0.015f, 2f));
+                var noise = (Mathf.PerlinNoise(x * 0.012f + 3.1f, y * 0.012f + 7.7f) - 0.5f) * 0.03f;
+                var light = Mathf.Clamp01(core + halo + ring);
+                var dark = new Color(0.012f + noise + 0.05f * Mathf.Exp(-r / 0.35f), 0.014f + noise + 0.035f * Mathf.Exp(-r / 0.35f), 0.022f + noise * 1.2f + 0.02f * Mathf.Exp(-r / 0.35f));
+                var warm = Color.Lerp(new Color(1f, 0.83f, 0.6f), Color.white, core);
+                var c = Color.Lerp(dark, warm, light);
+                c.a = 1f;
+                pixels[y * size + x] = c;
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(false);
+            return texture;
+        }
+
         private sealed class Figure
         {
             public Transform root;
@@ -685,80 +1155,93 @@ namespace Vesper.EditorCutscenes
             public Transform hipR;
             public Transform kneeL;
             public Transform kneeR;
+            public Transform eyes;
 
             public Vector3 HeadPoint => head.TransformPoint(0f, 0.1f, 0.06f);
         }
 
-        private static Figure BuildFigure(Transform parent)
+        private static Figure BuildFigure(Transform parent, string name, Color jacket, Color pants, bool bandaged)
         {
             var f = new Figure();
-            f.root = Pivot(parent, "Companion", Vector3.zero);
+            f.root = Pivot(parent, name, Vector3.zero);
             f.hips = Pivot(f.root, "Hips", new Vector3(0f, 0.95f, 0f));
             f.spine = Pivot(f.hips, "Spine", Vector3.zero);
-            Part(f.hips, "Pelvis", m =>
+            Paint(Part(f.hips, "Pelvis", m =>
             {
-                m.Tint = Pants;
-                m.Blob(DetailMat.DarkPaint, new Vector3(0f, -0.02f, 0f), Quaternion.identity, new Vector3(0.17f, 0.12f, 0.12f), 9301, 0.05f, 5, 10, false);
-            });
-            Part(f.spine, "Torso", m =>
+                m.Tint = pants;
+                m.Blob(DetailMat.Paper, new Vector3(0f, -0.02f, 0f), Quaternion.identity, new Vector3(0.17f, 0.12f, 0.12f), 9301, 0.05f, 5, 10, false);
+            }), pants);
+            Paint(Part(f.spine, "Torso", m =>
             {
-                m.Tint = Jacket;
-                m.Blob(DetailMat.DarkPaint, new Vector3(0f, 0.28f, 0f), Quaternion.identity, new Vector3(0.21f, 0.31f, 0.14f), 9302, 0.06f, 6, 12, false);
-                m.Cylinder(DetailMat.DarkPaint, new Vector3(0f, 0.54f, 0f), new Vector3(0f, 0.65f, 0.01f), 0.075f, 0.062f, 8);
+                m.Tint = jacket;
+                m.Blob(DetailMat.Paper, new Vector3(0f, 0.28f, 0f), Quaternion.identity, new Vector3(0.21f, 0.31f, 0.14f), 9302, 0.06f, 6, 12, false);
+                m.Cylinder(DetailMat.Paper, new Vector3(0f, 0.54f, 0f), new Vector3(0f, 0.65f, 0.01f), 0.075f, 0.062f, 8);
                 m.Tint = Glove;
-                m.Box(DetailMat.DarkPaint, new Vector3(0f, 0.31f, -0.17f), Quaternion.Euler(-4f, 0f, 0f), new Vector3(0.3f, 0.38f, 0.14f));
+                m.Box(DetailMat.Cable, new Vector3(0f, 0.31f, -0.17f), Quaternion.Euler(-4f, 0f, 0f), new Vector3(0.3f, 0.38f, 0.14f));
                 m.Box(DetailMat.Cable, new Vector3(0f, 0.04f, 0f), Quaternion.identity, new Vector3(0.36f, 0.05f, 0.25f));
                 foreach (var x in new[] { -0.11f, 0.11f })
                     m.Box(DetailMat.Cable, new Vector3(x, 0.38f, -0.02f), Quaternion.Euler(0f, 0f, x * 30f), new Vector3(0.03f, 0.5f, 0.3f));
-            });
+            }), jacket);
             f.head = Pivot(f.spine, "Head", new Vector3(0f, 0.64f, 0.01f));
-            Part(f.head, "Hood", m =>
+            Paint(Part(f.head, "Hood", m =>
             {
-                m.Tint = new Color(0.45f, 0.47f, 0.42f);
-                m.Blob(DetailMat.DarkPaint, new Vector3(0f, 0.12f, -0.025f), Quaternion.identity, new Vector3(0.128f, 0.138f, 0.13f), 9303, 0.05f, 6, 12, false);
-                m.Tint = new Color(0.55f, 0.4f, 0.33f);
-                m.Blob(DetailMat.DarkPaint, new Vector3(0f, 0.1f, 0.06f), Quaternion.identity, new Vector3(0.085f, 0.1f, 0.075f), 9304, 0.04f, 6, 10, false);
+                m.Tint = Hood;
+                m.Blob(DetailMat.Paper, new Vector3(0f, 0.12f, -0.025f), Quaternion.identity, new Vector3(0.128f, 0.138f, 0.13f), 9303, 0.05f, 6, 12, false);
+            }), Hood);
+            Paint(Part(f.head, "Face", m =>
+            {
+                m.Tint = Face;
+                m.Blob(DetailMat.Paper, new Vector3(0f, 0.1f, 0.06f), Quaternion.identity, new Vector3(0.085f, 0.1f, 0.075f), 9304, 0.04f, 6, 10, false);
+            }), Face);
+            f.eyes = Pivot(f.head, "Eyes", new Vector3(0f, 0.12f, 0.128f));
+            Part(f.eyes, "EyeShade", m =>
+            {
                 m.Tint = new Color(0.3f, 0.28f, 0.27f);
                 foreach (var x in new[] { -0.032f, 0.032f })
-                    m.Blob(DetailMat.Cable, new Vector3(x, 0.12f, 0.128f), Quaternion.identity, new Vector3(0.013f, 0.008f, 0.006f), 9305, 0f, 3, 6, false);
-            });
+                    m.Blob(DetailMat.Cable, new Vector3(x, 0f, 0f), Quaternion.identity, new Vector3(0.013f, 0.008f, 0.006f), 9305, 0f, 3, 6, false);
+            }, false);
 
             foreach (var side in new[] { -1f, 1f })
             {
-                var name = side < 0f ? "L" : "R";
-                var shoulder = Pivot(f.spine, "Shoulder_" + name, new Vector3(side * 0.22f, 0.5f, 0f));
-                Part(shoulder, "UpperArm_" + name, m =>
+                var tag = side < 0f ? "L" : "R";
+                var shoulder = Pivot(f.spine, "Shoulder_" + tag, new Vector3(side * 0.22f, 0.5f, 0f));
+                Paint(Part(shoulder, "UpperArm_" + tag, m =>
                 {
-                    m.Tint = Jacket;
-                    m.Blob(DetailMat.DarkPaint, Vector3.zero, Quaternion.identity, new Vector3(0.075f, 0.07f, 0.075f), 9306, 0.05f, 4, 8, false);
-                    m.Cylinder(DetailMat.DarkPaint, new Vector3(0f, 0.02f, 0f), new Vector3(0f, -0.29f, 0f), 0.066f, 0.056f, 8);
-                });
-                var elbow = Pivot(shoulder, "Elbow_" + name, new Vector3(0f, -0.29f, 0f));
-                Part(elbow, "Forearm_" + name, m =>
+                    m.Tint = jacket;
+                    m.Blob(DetailMat.Paper, Vector3.zero, Quaternion.identity, new Vector3(0.075f, 0.07f, 0.075f), 9306, 0.05f, 4, 8, false);
+                    m.Cylinder(DetailMat.Paper, new Vector3(0f, 0.02f, 0f), new Vector3(0f, -0.29f, 0f), 0.066f, 0.056f, 8);
+                }), jacket);
+                var elbow = Pivot(shoulder, "Elbow_" + tag, new Vector3(0f, -0.29f, 0f));
+                Paint(Part(elbow, "Forearm_" + tag, m =>
                 {
-                    m.Tint = Jacket;
-                    m.Cylinder(DetailMat.DarkPaint, new Vector3(0f, 0.02f, 0f), new Vector3(0f, -0.26f, 0f), 0.056f, 0.047f, 8);
-                });
-                var hand = Pivot(elbow, "Hand_" + name, new Vector3(0f, -0.27f, 0f));
-                Part(hand, "Glove_" + name, m =>
+                    m.Tint = jacket;
+                    m.Cylinder(DetailMat.Paper, new Vector3(0f, 0.02f, 0f), new Vector3(0f, -0.26f, 0f), 0.056f, 0.047f, 8);
+                }), jacket);
+                var hand = Pivot(elbow, "Hand_" + tag, new Vector3(0f, -0.27f, 0f));
+                Paint(Part(hand, "Glove_" + tag, m =>
                 {
                     m.Tint = Glove;
-                    m.Blob(DetailMat.DarkPaint, new Vector3(0f, -0.04f, 0.01f), Quaternion.identity, new Vector3(0.045f, 0.06f, 0.032f), 9310, 0.1f, 4, 8, false);
-                });
-                var hip = Pivot(f.hips, "Hip_" + name, new Vector3(side * 0.1f, -0.05f, 0f));
-                Part(hip, "Thigh_" + name, m =>
+                    m.Blob(DetailMat.Paper, new Vector3(0f, -0.04f, 0.01f), Quaternion.identity, new Vector3(0.045f, 0.06f, 0.032f), 9310, 0.1f, 4, 8, false);
+                }), Glove);
+                if (bandaged && side < 0f)
                 {
-                    m.Tint = Pants;
-                    m.Cylinder(DetailMat.DarkPaint, new Vector3(0f, 0.03f, 0f), new Vector3(0f, -0.44f, 0f), 0.082f, 0.066f, 8);
-                });
-                var knee = Pivot(hip, "Knee_" + name, new Vector3(0f, -0.44f, 0f));
-                Part(knee, "Shin_" + name, m =>
+                    Part(hand, "Bandage_L", m => Bandage(m, new Vector3(0f, -0.04f, 0.01f), 0.05f, 0.07f, 0.11f));
+                    Part(elbow, "Bite_L", m => Bite(m, new Vector3(0f, -0.2f, 0f), 0.05f));
+                }
+                var hip = Pivot(f.hips, "Hip_" + tag, new Vector3(side * 0.1f, -0.05f, 0f));
+                Paint(Part(hip, "Thigh_" + tag, m =>
                 {
-                    m.Tint = Pants;
-                    m.Cylinder(DetailMat.DarkPaint, new Vector3(0f, 0.02f, 0f), new Vector3(0f, -0.4f, 0f), 0.064f, 0.055f, 8);
+                    m.Tint = pants;
+                    m.Cylinder(DetailMat.Paper, new Vector3(0f, 0.03f, 0f), new Vector3(0f, -0.44f, 0f), 0.082f, 0.066f, 8);
+                }), pants);
+                var knee = Pivot(hip, "Knee_" + tag, new Vector3(0f, -0.44f, 0f));
+                Paint(Part(knee, "Shin_" + tag, m =>
+                {
+                    m.Tint = pants;
+                    m.Cylinder(DetailMat.Paper, new Vector3(0f, 0.02f, 0f), new Vector3(0f, -0.4f, 0f), 0.064f, 0.055f, 8);
                     m.Tint = Glove;
                     m.Box(DetailMat.Cable, new Vector3(0f, -0.45f, 0.04f), Quaternion.identity, new Vector3(0.11f, 0.09f, 0.27f));
-                });
+                }), pants);
                 if (side < 0f)
                 {
                     f.shoulderL = shoulder;
@@ -1201,6 +1684,7 @@ namespace Vesper.EditorCutscenes
             public abstract void Build(Stage target);
             public abstract void Pose(float t);
             public abstract List<Cue> Cues();
+            public virtual (string name, float time)[] Breaks => new (string, float)[0];
         }
 
         private sealed class Prologue : Shot
@@ -1210,6 +1694,15 @@ namespace Vesper.EditorCutscenes
             private const float ShotA = 6.0f;
             private const float ShotB = 6.4f;
             private const float BeastFall = 6.45f;
+            private const float Approach = 7.3f;
+            private const float Kneel = 8.9f;
+            private const float Press = 9.3f;
+            private const float GlanceStart = 10.9f;
+            private const float GlanceEnd = 11.9f;
+            private const float Lean = 12.7f;
+            private const float Close = 15.0f;
+            private const float Wake = 17.5f;
+            private const float End = 20.5f;
 
             private static readonly Vector3 StandStart = new Vector3(1.9f, 1.65f, -0.6f);
             private static readonly Vector3 StandEnd = new Vector3(1.9f, 1.65f, 0.1f);
@@ -1221,19 +1714,36 @@ namespace Vesper.EditorCutscenes
             private static readonly Vector3 C0 = new Vector3(0.25f, 0.28f, 4.3f);
             private static readonly Vector3 C1 = new Vector3(0.25f, 0.28f, 5.2f);
             private static readonly Vector3 AimSpot = new Vector3(0.35f, 0.28f, 2.6f);
-            private static readonly Vector3 KneelSpot = new Vector3(1f, 0.28f, 0f);
+            private static readonly Vector3 PressRoot = new Vector3(1.05f, 0.28f, 0.45f);
+            private static readonly Vector3 FaceRoot = new Vector3(1.05f, 0.28f, -0.12f);
+            private static readonly Vector3 WoundR = new Vector3(1.78f, 0.27f, 0.27f);
+            private static readonly Vector3 WoundL = new Vector3(1.8f, 0.3f, 0.36f);
+            private static readonly Vector3 Belly = new Vector3(1.8f, 0.15f, 0.3f);
+            private static readonly Vector3 Sky = Lying + new Vector3(2.4f, 4.2f, 0.6f);
+            private static readonly Vector3 TorchSpot = new Vector3(1.32f, 0.2f, 0.95f);
+            private static readonly Vector3 WakeEye = new Vector3(1.72f, 0.17f, -0.42f);
+            private static readonly Vector3 WakeLook = new Vector3(0.4f, 0.5f, -9f);
+            private static readonly Color HeroJacket = new Color(0.42f, 0.44f, 0.4f);
+            private static readonly Color HeroPants = new Color(0.36f, 0.36f, 0.34f);
 
             private Beast beast;
             private Figure companion;
+            private Transform gun;
             private Transform muzzle;
             private Light muzzleLight;
+            private Torch torch;
+            private Light bounce;
+            private Transform hero;
+            private Glow glow;
+            private Lids lids;
             private Overlay black;
             private Overlay red;
             private Overlay flash;
 
             public override string Id => VideoCutscene.PrologueId;
-            public override float Seconds => 14f;
-            public override float[] Stills => new[] { 1.5f, 2.6f, 3.2f, 3.5f, 3.8f, 4.6f, 5.5f, 6.0f, 6.7f, 7.8f, 9f, 11f, 12.8f };
+            public override float Seconds => End;
+            public override float[] Stills => new[] { 1.5f, 3.2f, 3.8f, 4.8f, 5.5f, 6.0f, 7.2f, 8.5f, 9.6f, 10.2f, 11.4f, 12.5f, 13.5f, 14.8f, 16.0f, 17.9f, 18.3f, 19.5f, 20.3f };
+            public override (string name, float time)[] Breaks => new[] { ("break_sky", 7.2f), ("break_hand", 10.2f), ("break_face", 12.5f) };
 
             public override void Keepouts(List<Vector3> list)
             {
@@ -1250,6 +1760,7 @@ namespace Vesper.EditorCutscenes
                 list.Add(new Vector3(1.8f, 0.3f, 1.4f));
                 list.Add(new Vector3(M0.x, M0.z, 0.8f));
                 list.Add(new Vector3(Grave.x, Grave.z, 1.8f));
+                list.Add(new Vector3(2.3f, 1.4f, 1f));
             }
 
             public override void Build(Stage target)
@@ -1257,15 +1768,64 @@ namespace Vesper.EditorCutscenes
                 stage = target;
                 var cast = Pivot(stage.world, "Cast", Vector3.zero);
                 beast = Beast.Spawn(cast);
-                companion = BuildFigure(cast);
-                var gun = Pivot(companion.handR, "Grip", new Vector3(0f, -0.095f, 0.06f));
+                companion = BuildFigure(cast, "Companion", Jacket, Pants, true);
+                gun = Pivot(companion.handR, "Grip", new Vector3(0f, -0.095f, 0.06f));
                 gun.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 muzzle = Pistol(gun, "Pistol");
-                Lantern(companion.handL, "Lantern", new Vector3(0f, -0.3f, 0f), 1.6f);
+                torch = Torch.Build(cast, "Flashlight", 10f, 0.3f);
                 muzzleLight = Flash(cast, "MuzzleFlash");
+                hero = HeroBody(cast);
+                bounce = Pivot(cast, "Bounce", new Vector3(1.72f, 0.95f, 0.3f)).gameObject.AddComponent<Light>();
+                bounce.type = LightType.Point;
+                bounce.color = new Color(1f, 0.86f, 0.7f);
+                bounce.range = 1.9f;
+                bounce.shadows = LightShadows.None;
+                glow = new Glow(stage, "Beam", GlowTexture(), 4004);
                 red = stage.Screen("Hit", OverlayMaterial(4006), 0.1f);
                 flash = stage.Screen("Flash", OverlayMaterial(4007), 0.1f);
+                lids = new Lids(stage, 4009);
                 black = stage.Screen("Black", OverlayMaterial(4010), 0.1f);
+            }
+
+            private static Transform HeroBody(Transform parent)
+            {
+                var pivot = Pivot(parent, "HeroBody", Vector3.zero);
+                Paint(Part(pivot, "Body0", m =>
+                {
+                    m.Blob(DetailMat.Paper, new Vector3(1.75f, 0.075f, 0.1f), Quaternion.identity, new Vector3(0.21f, 0.085f, 0.3f), 9401, 0.06f, 6, 12, false);
+                    m.Cylinder(DetailMat.Paper, new Vector3(1.95f, 0.12f, -0.08f), new Vector3(2.04f, 0.12f, 0.18f), 0.062f, 0.055f, 8);
+                    m.Cylinder(DetailMat.Paper, new Vector3(2.04f, 0.12f, 0.18f), new Vector3(1.87f, 0.16f, 0.27f), 0.054f, 0.046f, 8);
+                    m.Cylinder(DetailMat.Paper, new Vector3(1.55f, 0.12f, -0.08f), new Vector3(1.49f, 0.11f, 0.16f), 0.062f, 0.055f, 8);
+                    m.Cylinder(DetailMat.Paper, new Vector3(1.49f, 0.11f, 0.16f), new Vector3(1.62f, 0.15f, 0.06f), 0.054f, 0.046f, 8);
+                }), HeroJacket);
+                Paint(Part(pivot, "Body1", m =>
+                {
+                    m.Blob(DetailMat.Paper, new Vector3(1.75f, 0.07f, 0.46f), Quaternion.identity, new Vector3(0.18f, 0.08f, 0.15f), 9402, 0.05f, 5, 10, false);
+                    m.Cylinder(DetailMat.Paper, new Vector3(1.66f, 0.09f, 0.55f), new Vector3(1.6f, 0.085f, 1f), 0.08f, 0.068f, 8);
+                    m.Cylinder(DetailMat.Paper, new Vector3(1.6f, 0.085f, 1f), new Vector3(1.56f, 0.07f, 1.42f), 0.066f, 0.056f, 8);
+                    m.Cylinder(DetailMat.Paper, new Vector3(1.85f, 0.09f, 0.55f), new Vector3(1.93f, 0.1f, 0.98f), 0.08f, 0.068f, 8);
+                    m.Cylinder(DetailMat.Paper, new Vector3(1.93f, 0.1f, 0.98f), new Vector3(2f, 0.07f, 1.4f), 0.066f, 0.056f, 8);
+                }), HeroPants);
+                Paint(Part(pivot, "Body2", m =>
+                {
+                    m.Box(DetailMat.Cable, new Vector3(1.555f, 0.1f, 1.48f), Quaternion.Euler(-12f, -4f, 0f), new Vector3(0.1f, 0.15f, 0.12f));
+                    m.Box(DetailMat.Cable, new Vector3(2.01f, 0.1f, 1.47f), Quaternion.Euler(-12f, 14f, 0f), new Vector3(0.1f, 0.15f, 0.12f));
+                    m.Blob(DetailMat.Paper, new Vector3(1.66f, 0.165f, 0.05f), Quaternion.Euler(0f, 30f, 0f), new Vector3(0.045f, 0.03f, 0.06f), 9403, 0.1f, 4, 8, false);
+                    m.Blob(DetailMat.Paper, new Vector3(1.82f, 0.17f, 0.29f), Quaternion.Euler(0f, -20f, 0f), new Vector3(0.05f, 0.032f, 0.065f), 9404, 0.1f, 4, 8, false);
+                }), Glove);
+                Part(pivot, "Body3", m =>
+                {
+                    m.Blob(DetailMat.Blood, new Vector3(1.81f, 0.138f, 0.31f), Quaternion.identity, new Vector3(0.12f, 0.012f, 0.1f), 9405, 0.35f, 4, 9, false);
+                    m.Blob(DetailMat.Blood, new Vector3(1.82f, 0.198f, 0.28f), Quaternion.Euler(0f, -20f, 0f), new Vector3(0.042f, 0.008f, 0.05f), 9406, 0.4f, 3, 7, false);
+                    m.Blob(DetailMat.Blood, new Vector3(1.86f, 0.18f, 0.24f), Quaternion.identity, new Vector3(0.02f, 0.012f, 0.03f), 9407, 0.4f, 3, 7, false);
+                    m.Blob(DetailMat.Blood, new Vector3(1.94f, 0.13f, 0.33f), Quaternion.Euler(0f, 0f, 60f), new Vector3(0.025f, 0.08f, 0.09f), 9408, 0.4f, 3, 7, false);
+                    m.Blob(DetailMat.Blood, new Vector3(1.63f, 0.135f, 0.4f), Quaternion.Euler(0f, 25f, 0f), new Vector3(0.05f, 0.01f, 0.08f), 9409, 0.4f, 3, 7, false);
+                });
+                Part(pivot, "Body4", m =>
+                {
+                    m.Disc(DetailMat.Blood, new Vector3(2.02f, 0.006f, 0.36f), 0.2f, 0.28f, 10f, 9410, 12);
+                });
+                return pivot;
             }
 
             public override List<Cue> Cues() => new List<Cue>
@@ -1283,9 +1843,12 @@ namespace Vesper.EditorCutscenes
                 new Cue("mutant_hit_1", ShotA + 0.05f, 0.7f, 0.15f),
                 new Cue("gunshot", ShotB, 1f, -0.45f),
                 new Cue("mutant_die_1", ShotB + 0.1f, 0.9f, 0.35f),
-                new Cue("step_gravel_4", 7.55f, 0.4f, -0.4f),
-                new Cue("step_gravel_5", 7.95f, 0.42f, -0.35f),
-                new Cue("step_gravel_6", 8.3f, 0.45f, -0.3f)
+                new Cue("step_gravel_4", 7.45f, 0.4f, -0.4f),
+                new Cue("step_gravel_5", 7.85f, 0.42f, -0.35f),
+                new Cue("step_gravel_6", 8.25f, 0.45f, -0.3f),
+                new Cue("step_gravel_2", 8.65f, 0.45f, -0.25f),
+                new Cue("step_gravel_8", Kneel + 0.1f, 0.5f, -0.2f),
+                new Cue("flashlight", 12.2f, 0.5f, -0.1f)
             };
 
             private void PoseBeast(float t)
@@ -1353,6 +1916,18 @@ namespace Vesper.EditorCutscenes
                 beast.root.SetPositionAndRotation(position, Quaternion.AngleAxis(roll, Vector3.forward) * Quaternion.Euler(0f, yaw, 0f));
             }
 
+            private static Stance PressStance => new Stance
+            {
+                hipsY = 0.42f, spineX = 78f, headX = 8f, shL = -60f, shR = -60f, shLz = -6f, shRz = 6f, elL = -20f, elR = -20f,
+                hipL = -75f, hipR = -72f, kneeL = 115f, kneeR = 108f
+            };
+
+            private static Stance FaceStance => new Stance
+            {
+                hipsY = 0.42f, spineX = 50f, headX = 35f, headY = 12f, shL = -40f, shR = -50f, shLz = -6f, shRz = 6f, elL = -60f, elR = -30f,
+                hipL = -75f, hipR = -72f, kneeL = 115f, kneeR = 108f
+            };
+
             private void PoseCompanion(float t)
             {
                 Vector3 position;
@@ -1384,29 +1959,63 @@ namespace Vesper.EditorCutscenes
                     stance = Stance.Lerp(Stance.Stand, Stance.Aim, S(3.4f, 3.8f, t));
                     stance.shR -= 14f * (Decay(t, ShotA, 0.09f) + Decay(t, ShotB, 0.09f));
                 }
-                else if (t < 7.3f)
+                else if (t < Approach)
                 {
                     position = AimSpot;
-                    yaw = Mathf.LerpAngle(Yaw(AimSpot, beast.Chest), Yaw(AimSpot, KneelSpot), S(6.7f, 7.3f, t));
+                    yaw = Mathf.LerpAngle(Yaw(AimSpot, beast.Chest), Yaw(AimSpot, PressRoot), S(6.7f, Approach, t));
                     stance = Stance.Lerp(Stance.Aim, Stance.Stand, S(6.6f, 7f, t));
                 }
-                else if (t < 8.3f)
+                else if (t < Kneel)
                 {
-                    position = Vector3.Lerp(AimSpot, KneelSpot, S(7.3f, 8.3f, t));
-                    yaw = Yaw(AimSpot, KneelSpot);
-                    stance = Stance.Walk(t * Mathf.PI * 2f * 1.1f, S(7.3f, 7.5f, t) * (1f - S(8f, 8.3f, t)));
+                    var k = Mathf.InverseLerp(Approach, Kneel, t);
+                    position = Vector3.Lerp(AimSpot, PressRoot, Mathf.SmoothStep(0f, 1f, k) * 0.4f + k * 0.6f);
+                    yaw = Yaw(AimSpot, PressRoot);
+                    stance = Stance.Walk(t * Mathf.PI * 2f * 1.4f, 1.2f * S(Approach, Approach + 0.25f, t) * (1f - S(Kneel - 0.35f, Kneel, t)));
                 }
                 else
                 {
-                    position = KneelSpot;
-                    yaw = Mathf.LerpAngle(Yaw(AimSpot, KneelSpot), 90f, S(8.3f, 8.7f, t));
-                    stance = Stance.Lerp(Stance.Stand, Stance.Kneel(40f + 9f * S(9f, 13f, t)), S(8.3f, 8.95f, t));
-                    stance.spineX += 1.5f * Mathf.Sin(t * 2.4f);
+                    var lean = S(GlanceEnd, Lean, t);
+                    position = Vector3.Lerp(PressRoot, FaceRoot, lean);
+                    yaw = Mathf.LerpAngle(Yaw(AimSpot, PressRoot), 90f, S(Kneel, Kneel + 0.4f, t));
+                    stance = Stance.Lerp(Stance.Stand, Stance.Lerp(PressStance, FaceStance, lean), S(Kneel, Kneel + 0.6f, t));
+                    var glance = Bump(GlanceStart, GlanceEnd, t, 0.3f);
+                    stance.headY -= 28f * glance;
+                    stance.headX += 8f * glance;
+                    stance.spineX += 1.5f * Mathf.Sin(t * 2.4f) + 2.5f * Mathf.Max(0f, Mathf.Sin(t * 8f)) * S(Press - 0.2f, Press, t) * (1f - lean);
                     stance.headX += 3f * Mathf.Sin(t * 1.3f + 0.5f);
                 }
 
                 companion.root.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
                 stance.Apply(companion);
+                companion.handL.localRotation = Quaternion.identity;
+                companion.handR.localRotation = Quaternion.identity;
+                if (t >= Kneel)
+                    Arms(t);
+            }
+
+            private void Arms(float t)
+            {
+                var right = companion.root.right;
+                var forward = companion.root.forward;
+                var lean = S(GlanceEnd, Lean, t);
+                var press = S(Kneel, Press, t);
+                var pump = 0.018f * Mathf.Max(0f, Mathf.Sin(t * 8f)) * (1f - lean);
+                var palm = Quaternion.LookRotation(forward, Vector3.up);
+
+                var rightTarget = Vector3.Lerp(WoundR, new Vector3(1.66f, 0.34f, -0.1f), lean) + Vector3.down * pump;
+                Reach(companion.shoulderR, companion.elbowR, companion.handR, Vector3.Lerp(companion.handR.position, rightTarget, press),
+                    companion.shoulderR.position + right * 0.35f - forward * 0.15f + Vector3.up * 0.25f, Quaternion.Slerp(companion.handR.rotation, palm, press));
+
+                var glance = Bump(GlanceStart, GlanceEnd, t, 0.3f);
+                var head = companion.head.position;
+                var look = head + forward * 0.06f - right * 0.1f + Vector3.down * 0.3f;
+                var hold = head + forward * 0.05f - right * 0.12f + Vector3.down * 0.28f;
+                var leftTarget = Vector3.Lerp(WoundL + Vector3.down * pump, look, glance);
+                leftTarget = Vector3.Lerp(leftTarget, hold, lean);
+                var leftRotation = Quaternion.Slerp(palm, Quaternion.LookRotation(head - look, forward), glance);
+                leftRotation = Quaternion.Slerp(leftRotation, Quaternion.LookRotation(CameraPosition(t) - hold, Vector3.up), lean);
+                Reach(companion.shoulderL, companion.elbowL, companion.handL, Vector3.Lerp(companion.handL.position, leftTarget, press),
+                    companion.shoulderL.position - right * 0.35f - forward * 0.15f + Vector3.up * 0.2f, Quaternion.Slerp(companion.handL.rotation, leftRotation, press));
             }
 
             private void PoseActors(float t)
@@ -1415,21 +2024,43 @@ namespace Vesper.EditorCutscenes
                 PoseCompanion(t);
             }
 
+            private void PoseTorch(float t, Vector3 eye)
+            {
+                var inHand = companion.handL.TransformPoint(0f, -0.07f, 0.02f);
+                var ahead = companion.root.position + companion.root.forward * 4.5f;
+                ahead.y = 0f;
+                var aim = Vector3.Lerp(ahead, beast.Chest, S(3.2f, 3.7f, t) * (1f - S(6.7f, 7.2f, t)));
+                aim = Vector3.Lerp(aim, Belly, S(6.9f, 7.6f, t));
+                aim = Vector3.Lerp(aim, eye, S(12.2f, 12.9f, t));
+                aim += Noise3(t, 2f, 41) * 0.03f;
+                var placed = S(8.6f, 9.1f, t) * (1f - S(GlanceEnd, 12.4f, t));
+                torch.Aim(Vector3.Lerp(inHand, TorchSpot, placed), aim);
+            }
+
             private Vector3 Focus(float t)
             {
                 PoseActors(t);
                 var forward = new Vector3(1.4f, 1.3f, 14f);
                 var beastFocus = Vector3.Lerp(beast.Chest, beast.HeadPoint, S(3f, 3.6f, t));
+                Vector3 focus;
                 if (t < BeastFall + 0.05f)
-                    return Vector3.Lerp(forward, beastFocus, S(1f, 1.8f, t));
-                var sky = Lying + new Vector3(0.3f, 2.6f, 1.2f);
-                if (t < 7.3f)
-                    return Vector3.Lerp(beast.HeadPoint, sky, S(BeastFall + 0.05f, 7.3f, t));
-                return Vector3.Lerp(sky, companion.HeadPoint, S(7.3f, 8.6f, t));
+                    focus = Vector3.Lerp(forward, beastFocus, S(1f, 1.8f, t));
+                else
+                {
+                    focus = Vector3.Lerp(beast.HeadPoint, Sky, S(BeastFall + 0.05f, 7f, t));
+                    focus = Vector3.Lerp(focus, companion.HeadPoint, S(7.7f, Kneel, t));
+                    focus = Vector3.Lerp(focus, (companion.HeadPoint + companion.handL.position) * 0.5f, Bump(GlanceStart - 0.1f, GlanceEnd + 0.1f, t, 0.35f));
+                }
+
+                return Vector3.Lerp(focus, Belly, Down(t));
             }
+
+            private static float Down(float t) => Mathf.Max(Bump(4.2f, 5.4f, t, 0.35f), Bump(9.3f, 10.9f, t, 0.4f));
 
             private static Vector3 CameraPosition(float t)
             {
+                if (t >= Wake)
+                    return WakeEye + Vector3.up * (0.004f * Mathf.Sin(t * 1.7f));
                 var walk = Mathf.Clamp01(t / 1.1f);
                 var stand = Vector3.Lerp(StandStart, StandEnd, 1f - (1f - walk) * (1f - walk));
                 stand.y += 0.022f * Mathf.Sin(t * Mathf.PI * 2f * 1.8f) * (1f - S(0.9f, 1.2f, t));
@@ -1443,7 +2074,7 @@ namespace Vesper.EditorCutscenes
                     p.y += 0.008f * Mathf.Sin(t * Mathf.PI * 2f * 0.35f);
                 }
 
-                return p;
+                return p + new Vector3(0f, 0.2f, -0.06f) * Down(t);
             }
 
             private static float Shake(float t)
@@ -1454,6 +2085,7 @@ namespace Vesper.EditorCutscenes
                 a += 3.5f * Decay(t, Land, 0.15f);
                 a += 1.8f * S(4.1f, 4.3f, t) * (1f - S(6.3f, 6.6f, t));
                 a += 2.5f * Decay(t, ShotA, 0.1f) + 2.5f * Decay(t, ShotB, 0.1f);
+                a += 0.5f * Bump(Press, GlanceStart, t, 0.3f);
                 return a;
             }
 
@@ -1466,42 +2098,94 @@ namespace Vesper.EditorCutscenes
                 PoseActors(t);
 
                 var position = CameraPosition(t);
-                var fall = Mathf.Clamp01((t - Hit) / (Land - Hit));
-                var roll = -10f * Mathf.Sin(Mathf.PI * fall) + 7f * S(Land, Land + 0.4f, t);
-                var shake = Noise3(t, 11f, 3) * Shake(t) + Noise3(t, 1.2f, 8) * 0.7f;
-                var look = focus - position;
-                if (look.sqrMagnitude < 0.01f)
-                    look = Vector3.forward;
-                var rotation = Quaternion.LookRotation(look, Vector3.up) * Quaternion.Euler(shake.x, shake.y, shake.z * 0.6f + roll);
+                PoseTorch(t, position);
+                var awake = t >= Wake;
+                hero.gameObject.SetActive(t >= Land - 0.05f);
+                companion.root.gameObject.SetActive(!awake);
+                beast.root.gameObject.SetActive(!awake);
+                torch.rig.gameObject.SetActive(!awake);
+                gun.gameObject.SetActive(t < Kneel - 0.1f);
+                bounce.intensity = awake ? 0f : 1.2f * Down(t) + 0.6f * Bump(GlanceStart, GlanceEnd, t, 0.3f);
+                bounce.enabled = bounce.intensity > 0.01f;
+
+                Quaternion rotation;
+                if (awake)
+                {
+                    var settle = S(Wake, End, t);
+                    var n = Noise3(t, 0.35f, 17) * 0.9f;
+                    rotation = Quaternion.LookRotation(WakeLook - position, Vector3.up) * Quaternion.Euler(n.x + 8f * (1f - settle), n.y, n.z + Mathf.Lerp(40f, 16f, settle));
+                }
+                else
+                {
+                    var fall = Mathf.Clamp01((t - Hit) / (Land - Hit));
+                    var roll = -10f * Mathf.Sin(Mathf.PI * fall) + 7f * S(Land, Land + 0.4f, t) * (1f - S(Approach, Kneel, t));
+                    var shake = Noise3(t, 11f, 3) * Shake(t) + Noise3(t, 1.2f, 8) * 0.7f;
+                    var look = focus - position;
+                    if (look.sqrMagnitude < 0.01f)
+                        look = Vector3.forward;
+                    var up = Vector3.Slerp(Vector3.up, Vector3.back, 0.85f * S(GlanceEnd, Lean + 0.1f, t));
+                    rotation = Quaternion.LookRotation(look, up) * Quaternion.Euler(shake.x, shake.y, shake.z * 0.6f + roll);
+                }
+
                 stage.camera.transform.SetPositionAndRotation(position, rotation);
 
                 muzzleLight.transform.position = muzzle.position;
                 muzzleLight.intensity = 30f * (Decay(t, ShotA, 0.05f) + Decay(t, ShotB, 0.05f));
                 muzzleLight.enabled = muzzleLight.intensity > 0.05f;
 
+                var facing = awake ? 0f : torch.Facing(position);
+                glow.Set(torch.Lens, 0.06f + 0.55f * facing, new Color(1f, 0.95f, 0.86f, 0.95f * facing));
+
                 var blackAlpha = Mathf.Max(1f - S(0f, 0.9f, t), 0.6f * Bump(Land - 0.02f, Land + 0.16f, t, 0.05f));
-                blackAlpha = Mathf.Max(blackAlpha, 0.9f * Bump(11.2f, 11.6f, t, 0.12f));
-                blackAlpha = Mathf.Max(blackAlpha, S(12.6f, 13.8f, t));
+                blackAlpha = Mathf.Max(blackAlpha, S(Close + 0.2f, Close + 1.4f, t));
+                if (awake)
+                    blackAlpha = 1f - S(Wake + 0.1f, Wake + 0.3f, t);
                 black.Set(new Color(0f, 0f, 0f, blackAlpha));
+                var open = awake
+                    ? 0.3f * Bump(Wake + 0.15f, Wake + 1.05f, t, 0.3f) + S(Wake + 1.3f, Wake + 2.4f, t)
+                    : 1f - S(Close, Close + 1.2f, t) + 0.3f * Bump(Close + 0.45f, Close + 0.85f, t, 0.15f);
+                lids.Set(open, t >= Close);
                 red.Set(new Color(0.6f, 0.04f, 0.03f, 0.5f * Decay(t, Hit, 0.15f)));
                 flash.Set(new Color(1f, 0.9f, 0.75f, 0.22f * (Decay(t, ShotA, 0.045f) + Decay(t, ShotB, 0.045f))));
-                stage.SetVignette(0.12f * S(Land, 5f, t) + 0.14f * S(9f, 13f, t));
+                var vignette = awake
+                    ? 0.3f * (1f - S(Wake + 1.5f, End, t))
+                    : 0.12f * S(Land, 5f, t) + 0.14f * S(9f, 13f, t) + 0.2f * S(Close, Close + 1f, t);
+                stage.SetVignette(vignette);
             }
         }
 
         private sealed class Finale : Shot
         {
-            private const float DigStart = 0.3f;
-            private const float DigPeriod = 1.6f;
+            private const float WhiteHold = 1.1f;
+            private const float WhiteGone = 2.8f;
+            private const float CloseStart = 3.4f;
+            private const float Cut = 6.3f;
+            private const float DigStart = 6.7f;
+            private const float DigPeriod = 1.45f;
             private const int Digs = 4;
-            private const float PlantEnd = DigStart + Digs * DigPeriod + 0.45f;
-            private const float ShotTime = 12.6f;
-            private const float FallStart = 12.85f;
-            private const float Land = 13.6f;
-            private const float TitleStart = 19.5f;
+            private const float DigEnd = DigStart + Digs * DigPeriod;
+            private const float PlantEnd = DigEnd + 0.45f;
+            private const float StakeIn = 13.4f;
+            private const float PushA = 13.7f;
+            private const float PushB = 14.15f;
+            private const float ChalkStart = 14.75f;
+            private const float ChalkEnd = 15.4f;
+            private const float LookStart = 15.6f;
+            private const float LookEnd = 18.9f;
+            private const float RiseEnd = 19.8f;
+            private const float ArmStart = 19.4f;
+            private const float MagOut = 20.15f;
+            private const float MagIn = 21.55f;
+            private const float Temple = 22.65f;
+            private const float ShotTime = 22.8f;
+            private const float FallStart = 23.05f;
+            private const float Land = 23.8f;
+            private const float TitleStart = 29.7f;
             private const float TitleWrite = 2.4f;
-            private static readonly float[] Pulses = { 13.9f, 15.1f, 16.5f, 17.9f, 19.2f };
+            private const float End = 32.5f;
+            private static readonly float[] Pulses = { 24.1f, 25.3f, 26.7f, 28.1f, 29.4f };
             private static readonly float[] PulseStrength = { 1f, 0.8f, 0.6f, 0.4f, 0.25f };
+            private static readonly Color FloodColor = new Color(1f, 0.98f, 0.92f);
 
             private static readonly Vector3 Eye = Grave + new Vector3(1.55f, 1.62f, 0.25f);
             private static readonly Quaternion Body = Quaternion.Euler(0f, -68f, 0f);
@@ -1511,34 +2195,55 @@ namespace Vesper.EditorCutscenes
             private static readonly Vector3 Rest = Grave + new Vector3(0.45f, 0.35f, 0.3f);
             private static readonly Vector3 Carry = Grave + new Vector3(0.25f, 0.7f, 0.2f);
             private static readonly Vector3 Lie = new Vector3(Eye.x - Right.x * 0.8f, 0.14f, Eye.z - Right.z * 0.8f);
+            private static readonly Vector3 HeroFeet = Grave + new Vector3(0f, 0.15f, 0.95f);
+            private static readonly Vector3 HeroFace = Grave + new Vector3(0f, 0.27f, -0.75f);
+            private static readonly Vector3 KneelEye = Grave + new Vector3(0.3f, 0.8f, -1.24f);
+            private static readonly Vector3 KneelForward = Flat(HeroFace - KneelEye);
+            private static readonly Vector3 KneelRight = Vector3.Cross(Vector3.up, KneelForward);
+            private static readonly Vector3 StakeFoot = Grave + new Vector3(0.02f, 0f, -1.22f);
+            private static readonly Vector3 StakeFacing = Flat(Eye - StakeFoot);
+            private static readonly Quaternion StakeRotation = Quaternion.LookRotation(-StakeFacing, Vector3.up) * Quaternion.Euler(-3f, 0f, 2f);
+            private static readonly Vector3 CrouchEye = StakeFoot + StakeFacing * 0.52f + Vector3.up * 0.72f;
+            private static readonly Vector3 CrouchForward = -StakeFacing;
+            private static readonly Vector3 CrouchRight = Vector3.Cross(Vector3.up, CrouchForward);
+            private static readonly Vector3 TorchSpot = Grave + new Vector3(0.95f, 0.05f, -0.95f);
 
             private Transform mound;
             private Transform pile;
             private Transform shovel;
             private GameObject load;
+            private Figure hero;
+            private Torch torch;
+            private Transform stake;
+            private Transform chalkMark;
+            private Transform chalk;
+            private GameObject stakeDirt;
+            private Transform magazine;
             private Transform handR;
             private Transform handL;
             private Transform sleeveR;
             private Transform sleeveL;
             private Transform pistol;
             private Light shotLight;
+            private Light handLight;
             private Path3 pistolPath;
+            private Glow glow;
             private Overlay black;
+            private Overlay white;
             private Overlay flash;
             private Overlay blood;
             private Overlay title;
 
             public override string Id => VideoCutscene.FinaleId;
-            public override float Seconds => 22f;
-            public override float[] Stills => new[] { 0.9f, 1.2f, 2.3f, 3.5f, 5.6f, 7.2f, 8.5f, 10.5f, 11.9f, 12.3f, 12.6f, 12.7f, 13.2f, 13.7f, 15.2f, 17f, 19f, 20.5f, 21.9f };
+            public override float Seconds => End;
+            public override float[] Stills => new[]
+            {
+                0.5f, 1.8f, 2.8f, 3.9f, 4.5f, 5.2f, 7.5f, 9.6f, 11.8f, 13.5f, 14.2f, 15.1f, 16.5f, 18f, 20.6f, 22f, 22.75f, 22.85f, 23.5f, 25f, 28f, 30.5f, 32.3f
+            };
 
             private static Vector3 Dig0 => PileCenter + Flat(Eye - PileCenter) * 0.45f + Vector3.up * 0.2f;
             private static Vector3 Dig1 => PileCenter + Flat(Eye - PileCenter) * 0.2f + Vector3.up * 0.1f;
             private static Vector3 Plant => new Vector3(Eye.x + Right.x * 0.45f + Forward.x * 0.75f, -0.12f, Eye.z + Right.z * 0.45f + Forward.z * 0.75f);
-            private static Vector3 ShoulderR => Eye + Right * 0.2f - Vector3.up * 0.28f - Forward * 0.05f;
-            private static Vector3 ShoulderL => Eye - Right * 0.2f - Vector3.up * 0.28f - Forward * 0.05f;
-            private static Vector3 RestR => Eye + Right * 0.3f - Vector3.up * 1.0f - Forward * 0.12f;
-            private static Vector3 RestL => Eye - Right * 0.3f - Vector3.up * 1.0f - Forward * 0.12f;
 
             private static Vector3 Flat(Vector3 v)
             {
@@ -1559,6 +2264,10 @@ namespace Vesper.EditorCutscenes
                 list.Add(new Vector3(Eye.x, Eye.z, 0.7f));
                 list.Add(new Vector3(Lie.x, Lie.z, 0.9f));
                 list.Add(new Vector3(Plant.x, Plant.z, 0.4f));
+                list.Add(new Vector3(KneelEye.x, KneelEye.z, 0.6f));
+                list.Add(new Vector3(StakeFoot.x, StakeFoot.z, 0.5f));
+                list.Add(new Vector3(CrouchEye.x, CrouchEye.z, 0.6f));
+                list.Add(new Vector3(TorchSpot.x, TorchSpot.z, 0.35f));
             }
 
             public override void Build(Stage target)
@@ -1576,30 +2285,71 @@ namespace Vesper.EditorCutscenes
                     m.Tint = new Color(0.8f, 0.77f, 0.74f);
                     m.Blob(DetailMat.Dirt, new Vector3(0f, 0.1f, 0.035f), Quaternion.identity, new Vector3(0.075f, 0.065f, 0.045f), 7301, 0.35f, 4, 8, false);
                 });
+                stake = Pivot(props, "StakeRig", StakeFoot);
+                stake.rotation = StakeRotation;
+                if (!FinaleProps.Try("Video_Stake", () => FinaleProps.Stake(stake, Vector3.zero, Vector3.zero, false, false)))
+                    Part(stake, "Fallback", m => m.Box(DetailMat.Wood, new Vector3(0f, 0.25f, 0f), Quaternion.identity, new Vector3(0.05f, 0.56f, 0.04f)));
+                chalkMark = Pivot(stake, "ChalkMark", FinaleProps.StakeChalkTop);
+                var markRoot = chalkMark;
+                FinaleProps.Try("Video_ChalkMark", () => FinaleProps.ChalkMark(markRoot, Vector3.zero, Vector3.zero));
+                stakeDirt = Part(props, "StakeDirt", m =>
+                {
+                    m.Tint = new Color(0.85f, 0.85f, 0.85f);
+                    m.Blob(DetailMat.Dirt, StakeFoot + new Vector3(0f, 0.005f, 0f), Quaternion.identity, new Vector3(0.08f, 0.035f, 0.075f), 7320, 0.35f, 4, 9, false);
+                });
                 foreach (var renderer in props.GetComponentsInChildren<MeshFilter>(true))
                 {
                     if (renderer.sharedMesh != null && AssetDatabase.Contains(renderer.sharedMesh))
                         Debug.LogWarning($"[VideoRender] Меш {renderer.sharedMesh.name} сохранён ассетом — сцена видео не безымянная?");
                 }
 
-                Lantern(props, "GroundLantern", Grave + new Vector3(0.35f, 0f, -1.6f), 1.8f);
-                handR = Hand(props, "Hand_R");
-                handL = Hand(props, "Hand_L");
+                hero = BuildFigure(props, "Hero", new Color(0.42f, 0.44f, 0.4f), new Color(0.36f, 0.36f, 0.34f), false);
+                hero.root.SetPositionAndRotation(HeroFeet, Quaternion.Euler(-90f, 0f, 0f));
+                var lying = Stance.Stand;
+                lying.kneeL = 2f;
+                lying.kneeR = 4f;
+                lying.shLz = -9f;
+                lying.shRz = 8f;
+                lying.elL = -14f;
+                lying.elR = -10f;
+                lying.headY = 7f;
+                lying.Apply(hero);
+
+                Lantern(props, "GroundLantern", Grave + new Vector3(-0.75f, 0f, -1.55f), 1.6f);
+                torch = Torch.Build(props, "Flashlight", 6f, 0.25f);
+                handR = Hand(props, "Hand_R", false);
+                handL = Hand(props, "Hand_L", true);
                 sleeveR = Sleeve(props, "Sleeve_R");
                 sleeveL = Sleeve(props, "Sleeve_L");
                 pistol = Pivot(props, "PistolRig", Vector3.zero);
                 Pistol(pistol, "Pistol");
+                magazine = Pivot(props, "Magazine", Vector3.zero);
+                Part(magazine, "Body", MagazineMesh);
+                chalk = Pivot(props, "Chalk", Vector3.zero);
+                Part(chalk, "Stick", m =>
+                {
+                    m.Tint = Color.white;
+                    m.Box(DetailMat.Chalk, new Vector3(0f, 0f, 0.022f), Quaternion.identity, new Vector3(0.011f, 0.011f, 0.045f));
+                });
                 shotLight = Flash(props, "ShotFlash");
+                handLight = Pivot(props, "HandLight", CrouchEye + CrouchForward * 0.12f - Vector3.up * 0.05f).gameObject.AddComponent<Light>();
+                handLight.type = LightType.Point;
+                handLight.color = new Color(1f, 0.85f, 0.68f);
+                handLight.range = 0.9f;
+                handLight.shadows = LightShadows.None;
                 pistolPath = new Path3(
-                    (11.3f, new Vector3(0.32f, -0.95f, 0.2f)),
-                    (11.9f, new Vector3(0.2f, -0.42f, 0.48f)),
-                    (12.25f, new Vector3(0.22f, -0.12f, 0.32f)),
-                    (12.5f, new Vector3(0.16f, 0f, 0.06f)));
+                    (ArmStart, new Vector3(0.32f, -0.95f, 0.2f)),
+                    (19.95f, new Vector3(0.24f, -0.42f, 0.42f)),
+                    (21.75f, new Vector3(0.22f, -0.38f, 0.44f)),
+                    (22.3f, new Vector3(0.22f, -0.12f, 0.32f)),
+                    (Temple, new Vector3(0.16f, 0f, 0.06f)));
 
                 SplatterTextures(out var splatter, out var splatterTime);
                 blood = stage.Screen("Blood", BloodMaterial(splatter, splatterTime, 4005), 0.1f);
+                glow = new Glow(stage, "Beam", GlowTexture(), 4004);
                 flash = stage.Screen("Flash", OverlayMaterial(4007), 0.1f);
                 black = stage.Screen("Black", OverlayMaterial(4010), 0.1f);
+                white = stage.Screen("White", OverlayMaterial(4011), 0.1f);
                 var titleColor = Resources.Load<Texture2D>("Title/Vesper_Blood");
                 var titleTime = Resources.Load<Texture2D>("Title/Vesper_Blood_Time");
                 if (titleColor != null && titleTime != null && Shader.Find("Vesper/OverlayBlood") != null)
@@ -1608,32 +2358,60 @@ namespace Vesper.EditorCutscenes
                     Debug.LogError("[VideoRender] Нет Resources/Title/Vesper_Blood(_Time) или шейдера Vesper/OverlayBlood — титра VESPER не будет.");
             }
 
-            private static Transform Hand(Transform parent, string name)
+            private static void MagazineMesh(DetailMesh m)
+            {
+                m.Tint = new Color(0.55f, 0.55f, 0.55f);
+                m.Box(DetailMat.DarkPaint, new Vector3(0f, -0.058f, 0f), Quaternion.identity, new Vector3(0.022f, 0.11f, 0.034f));
+                m.Box(DetailMat.Metal, new Vector3(0f, -0.116f, 0.002f), Quaternion.identity, new Vector3(0.026f, 0.008f, 0.04f));
+                foreach (var x in new[] { -0.0095f, 0.0095f })
+                    m.Box(DetailMat.DarkPaint, new Vector3(x, -0.001f, -0.002f), Quaternion.identity, new Vector3(0.004f, 0.008f, 0.03f));
+                m.Tint = new Color(0.3f, 0.3f, 0.3f);
+                m.Box(DetailMat.Cable, new Vector3(0f, -0.005f, -0.004f), Quaternion.identity, new Vector3(0.016f, 0.004f, 0.026f));
+                for (var i = 0; i < 5; i++)
+                    m.Box(DetailMat.Cable, new Vector3(0.0112f, -0.02f - i * 0.017f, -0.008f), Quaternion.identity, new Vector3(0.001f, 0.006f, 0.006f));
+                m.Tint = new Color(1f, 0.78f, 0.42f);
+                m.Cylinder(DetailMat.Metal, new Vector3(0f, 0.002f, -0.013f), new Vector3(0f, 0.002f, 0.008f), 0.0048f, 0.0048f, 10);
+                m.Box(DetailMat.Metal, new Vector3(0.0112f, -0.008f, -0.008f), Quaternion.identity, new Vector3(0.001f, 0.005f, 0.005f));
+                m.Tint = new Color(0.85f, 0.5f, 0.3f);
+                m.Cylinder(DetailMat.Metal, new Vector3(0f, 0.002f, 0.008f), new Vector3(0f, 0.0025f, 0.021f), 0.0046f, 0.0012f, 10);
+            }
+
+            private static Transform Hand(Transform parent, string name, bool bandaged)
             {
                 var pivot = Pivot(parent, name, Vector3.zero);
-                Part(pivot, "Glove", m =>
+                Paint(Part(pivot, "Glove", m =>
                 {
                     m.Tint = Glove;
-                    m.Blob(DetailMat.Fabric, Vector3.zero, Quaternion.identity, new Vector3(0.05f, 0.065f, 0.042f), 7310, 0.12f, 5, 9, false);
-                    m.Blob(DetailMat.Fabric, new Vector3(0.03f, 0.02f, 0.035f), Quaternion.Euler(0f, 0f, -30f), new Vector3(0.018f, 0.04f, 0.018f), 7311, 0.1f, 3, 6, false);
-                });
+                    m.Blob(DetailMat.Paper, Vector3.zero, Quaternion.identity, new Vector3(0.05f, 0.065f, 0.042f), 7310, 0.12f, 5, 9, false);
+                    m.Blob(DetailMat.Paper, new Vector3(0.03f, 0.02f, 0.035f), Quaternion.Euler(0f, 0f, -30f), new Vector3(0.018f, 0.04f, 0.018f), 7311, 0.1f, 3, 6, false);
+                }), Glove);
+                if (bandaged)
+                {
+                    Part(pivot, "Bandage", m => Bandage(m, Vector3.zero, 0.056f, 0.075f, 0.13f));
+                    Part(pivot, "Bite", m => Bite(m, new Vector3(0f, 0.045f, 0f), 0.06f));
+                }
+
                 return pivot;
             }
 
             private static Transform Sleeve(Transform parent, string name)
             {
                 var pivot = Pivot(parent, name, Vector3.zero);
-                Part(pivot, "Cloth", m =>
+                Paint(Part(pivot, "Cloth", m =>
                 {
                     m.Tint = Jacket;
-                    m.Cylinder(DetailMat.Fabric, Vector3.zero, Vector3.up, 0.052f, 0.064f, 10);
-                });
+                    m.Cylinder(DetailMat.Paper, Vector3.zero, Vector3.up, 0.036f, 0.046f, 10);
+                }), new Color(0.36f, 0.38f, 0.32f));
                 return pivot;
             }
 
             public override List<Cue> Cues()
             {
-                var cues = new List<Cue>();
+                var cues = new List<Cue>
+                {
+                    new Cue("step_gravel_3", CloseStart + 0.2f, 0.25f, 0.2f),
+                    new Cue("step_gravel_1", Cut + 0.25f, 0.3f, 0.1f)
+                };
                 for (var i = 0; i < Digs; i++)
                 {
                     cues.Add(new Cue("shovel", DigStart + (i + 0.3f) * DigPeriod, 0.85f, 0.25f));
@@ -1641,7 +2419,13 @@ namespace Vesper.EditorCutscenes
                 }
 
                 cues.Add(new Cue("step_gravel_6", PlantEnd - 0.05f, 0.35f, 0.3f));
-                cues.Add(new Cue("weapon_switch_1", 11.4f, 0.35f, 0.3f));
+                cues.Add(new Cue("step_gravel_2", PlantEnd + 0.5f, 0.35f, 0f));
+                cues.Add(new Cue("shovel", PushA, 0.45f, -0.1f));
+                cues.Add(new Cue("shovel", PushB, 0.4f, -0.1f));
+                cues.Add(new Cue("step_gravel_8", LookEnd + 0.3f, 0.35f, 0.1f));
+                cues.Add(new Cue("click", MagOut, 0.7f, 0.25f));
+                cues.Add(new Cue("click", MagIn, 0.8f, 0.25f));
+                cues.Add(new Cue("weapon_switch_1", MagIn + 0.3f, 0.4f, 0.3f));
                 cues.Add(new Cue("gunshot", ShotTime, 1f, 0.2f));
                 cues.Add(new Cue("hit_3", Land, 0.6f, -0.2f));
                 var gains = new[] { 1.3f, 1.05f, 0.8f, 0.55f, 0.32f };
@@ -1667,7 +2451,7 @@ namespace Vesper.EditorCutscenes
                 else if (index >= Digs)
                 {
                     grown = 1f;
-                    planted = S(DigStart + Digs * DigPeriod, PlantEnd, t);
+                    planted = S(DigEnd, PlantEnd, t);
                     blade = Vector3.Lerp(Rest, Plant, planted) + Vector3.up * (0.15f * Mathf.Sin(Mathf.PI * planted));
                 }
                 else
@@ -1713,29 +2497,74 @@ namespace Vesper.EditorCutscenes
                 rotation = Quaternion.AngleAxis(roll, handle) * Quaternion.LookRotation(z.normalized, handle);
             }
 
-            private Vector3 PistolHand(float t) => Eye + Body * pistolPath.At(Mathf.Clamp(t, 11.3f, 12.5f));
+            private Vector3 PistolHand(float t) => Eye + Body * pistolPath.At(Mathf.Clamp(t, ArmStart, Temple));
 
             private Quaternion PistolRotation(float t)
             {
                 var a = Quaternion.LookRotation(Body * new Vector3(0f, 0.22f, 1f), Vector3.up);
                 var b = Quaternion.LookRotation(Body * new Vector3(-1f, 0.05f, -0.25f), Vector3.up);
-                return Quaternion.Slerp(a, b, S(11.95f, 12.45f, t));
+                return Quaternion.Slerp(a, b, S(22.05f, 22.6f, t));
+            }
+
+            private static Vector3 EyeHand(float t)
+            {
+                var r0 = KneelEye + KneelRight * 0.32f - Vector3.up * 0.75f + KneelForward * 0.1f;
+                var r1 = HeroFace + Vector3.up * 0.17f - KneelForward * 0.1f;
+                var r2 = HeroFace + Vector3.up * 0.075f - KneelForward * 0.03f;
+                var r3 = HeroFace + Vector3.up * 0.07f + KneelForward * 0.05f;
+                if (t < CloseStart + 0.7f)
+                    return Vector3.Lerp(r0, r1, S(CloseStart, CloseStart + 0.7f, t));
+                if (t < CloseStart + 1.2f)
+                    return Vector3.Lerp(r1, r2, S(CloseStart + 0.7f, CloseStart + 1.2f, t));
+                if (t < CloseStart + 1.55f)
+                    return Vector3.Lerp(r2, r3, S(CloseStart + 1.2f, CloseStart + 1.55f, t));
+                return Vector3.Lerp(r3, r0, S(CloseStart + 1.55f, CloseStart + 2.3f, t));
+            }
+
+            private static float Crouch(float t) => S(PlantEnd, PlantEnd + 0.8f, t) * (1f - S(LookEnd, RiseEnd, t));
+
+            private static float StakeSink(float t) => 0.3f * (1f - 0.5f * S(PushA - 0.2f, PushA, t) - 0.5f * S(PushB - 0.2f, PushB, t));
+
+            private static Vector3 StakePosition(float t)
+            {
+                var below = CrouchEye + CrouchForward * 0.25f + CrouchRight * 0.15f - Vector3.up * 0.6f;
+                return Vector3.Lerp(below, StakeFoot + Vector3.up * StakeSink(t), S(StakeIn - 0.4f, StakeIn, t));
+            }
+
+            private static Vector3 LookHand(float t)
+            {
+                var raise = S(LookStart, LookStart + 0.6f, t) * (1f - S(LookEnd - 0.5f, LookEnd, t));
+                return CrouchEye + CrouchForward * 0.33f - CrouchRight * 0.05f + Vector3.up * Mathf.Lerp(-0.6f, -0.12f, raise);
+            }
+
+            private Vector3 MagPosition(float t)
+            {
+                var grip = PistolHand(t) + Body * new Vector3(0f, -0.07f, 0.03f);
+                var hold = Eye + Body * new Vector3(0.02f, -0.16f, 0.3f);
+                var position = Vector3.Lerp(grip, hold, S(MagOut, MagOut + 0.45f, t));
+                return Vector3.Lerp(position, grip, S(MagIn - 0.35f, MagIn, t));
             }
 
             private Vector3 Focus(float t)
             {
                 t = Mathf.Max(0f, t);
+                if (t < Cut)
+                    return HeroFace + Vector3.up * (0.05f * S(CloseStart + 1.6f, Cut, t)) + Noise3(t, 0.3f, 33) * 0.02f;
                 ShovelPose(t, out var blade, out _, out _, out _, out _);
-                var moundTop = Grave + new Vector3(0.25f, 0.2f, 0f);
+                var moundTop = Grave + new Vector3(0.1f, 0.2f, -0.2f);
                 var rails = new Vector3(0f, 0.5f, Grave.z + 1.6f);
-                var focus = Vector3.Lerp(moundTop, blade, 0.5f * (1f - S(6.8f, 7.6f, t)));
-                focus = Vector3.Lerp(focus, rails, 0.75f * S(8.8f, 11.2f, t));
-                return Vector3.Lerp(focus, PistolHand(t), 0.45f * S(11.3f, 11.8f, t) * (1f - S(12f, 12.4f, t)));
+                var focus = Vector3.Lerp(moundTop, blade, 0.5f * (1f - S(DigEnd - 0.4f, DigEnd + 0.4f, t)));
+                var stakePoint = StakeFoot + Vector3.up * Mathf.Lerp(0.32f, 0.36f, S(ChalkStart, ChalkEnd, t));
+                focus = Vector3.Lerp(focus, stakePoint, Crouch(t));
+                focus = Vector3.Lerp(focus, LookHand(t), Bump(LookStart, LookEnd, t, 0.6f));
+                focus = Vector3.Lerp(focus, rails, 0.75f * S(LookEnd, RiseEnd + 0.4f, t));
+                focus = Vector3.Lerp(focus, PistolHand(t), 0.45f * S(ArmStart, ArmStart + 0.5f, t) * (1f - S(22.1f, 22.5f, t)));
+                return Vector3.Lerp(focus, MagPosition(t), 0.95f * Bump(MagOut - 0.2f, MagIn + 0.1f, t, 0.3f));
             }
 
             private static float Lean(float t)
             {
-                if (t < DigStart || t >= DigStart + Digs * DigPeriod)
+                if (t < DigStart || t >= DigEnd)
                     return 0f;
                 var u = Mathf.Repeat((t - DigStart) / DigPeriod, 1f);
                 return 0.09f * Bump(0.12f, 0.5f, u, 0.12f);
@@ -1744,10 +2573,17 @@ namespace Vesper.EditorCutscenes
             private static Vector3 StandPosition(float t) =>
                 Eye + Forward * Lean(t) - Vector3.up * (0.5f * Lean(t)) + Vector3.up * (0.008f * Mathf.Sin(t * Mathf.PI * 2f * 0.3f));
 
-            private Quaternion StandRotation(float t)
+            private static Vector3 CameraAt(float t)
+            {
+                if (t < Cut)
+                    return KneelEye + Noise3(t, 0.4f, 31) * 0.012f + Vector3.up * (0.006f * Mathf.Sin(t * Mathf.PI * 2f * 0.25f));
+                return Vector3.Lerp(StandPosition(t), CrouchEye + Vector3.up * (0.006f * Mathf.Sin(t * 1.4f)), Crouch(t));
+            }
+
+            private Quaternion RotationAt(float t)
             {
                 var focus = (Focus(t) + Focus(t - 0.1f) + Focus(t - 0.2f) + Focus(t - 0.3f)) * 0.25f;
-                var rotation = Quaternion.LookRotation(focus - StandPosition(t), Vector3.up);
+                var rotation = Quaternion.LookRotation(focus - CameraAt(t), Vector3.up);
                 var n = Noise3(t, 0.6f, 11) * 0.6f;
                 var jolt = Decay(t, ShotTime, 0.11f);
                 return rotation * Quaternion.Euler(n.x - 3f * jolt, n.y - 7f * jolt, n.z + 14f * jolt);
@@ -1775,59 +2611,146 @@ namespace Vesper.EditorCutscenes
                 sleeve.localScale = new Vector3(1f, delta.magnitude, 1f);
             }
 
-            private void PoseProps(float t)
+            private void PoseProps(float t, Vector3 eye, Quaternion view)
             {
                 ShovelPose(t, out var blade, out var rotation, out var loaded, out var grown, out _);
-                shovel.SetPositionAndRotation(blade, rotation);
-                load.SetActive(loaded);
-                mound.localScale = new Vector3(Mathf.Lerp(0.9f, 1f, grown), Mathf.Lerp(0.28f, 1f, grown), Mathf.Lerp(0.92f, 1f, grown));
-                pile.localScale = new Vector3(Mathf.Lerp(1f, 0.8f, grown), Mathf.Lerp(1f, 0.68f, grown), Mathf.Lerp(1f, 0.8f, grown));
+                if (t < Cut)
+                {
+                    shovel.SetPositionAndRotation(PileCenter + new Vector3(0.05f, 0.08f, -0.05f), Quaternion.Euler(10f, 30f, -8f));
+                    load.SetActive(false);
+                }
+                else
+                {
+                    shovel.SetPositionAndRotation(blade, rotation);
+                    load.SetActive(loaded);
+                }
 
-                var release = S(PlantEnd - 0.1f, PlantEnd + 0.4f, t);
-                var gripR = blade + rotation * new Vector3(0f, 0.62f, 0.012f);
-                var gripL = blade + rotation * new Vector3(0f, 1f, 0.015f);
-                var right = Vector3.Lerp(gripR, RestR, release);
-                var left = Vector3.Lerp(gripL, RestL, release);
-                var rightRotation = Quaternion.Slerp(rotation, Body, release);
-                var armed = t >= 11.3f && t < ShotTime + 0.02f;
+                mound.localScale = new Vector3(Mathf.Lerp(0.8f, 1f, grown), Mathf.Lerp(0.04f, 1f, grown), Mathf.Lerp(0.88f, 1f, grown));
+                pile.localScale = new Vector3(Mathf.Lerp(1f, 0.8f, grown), Mathf.Lerp(1f, 0.68f, grown), Mathf.Lerp(1f, 0.8f, grown));
+                hero.root.position = HeroFeet + Vector3.down * (0.2f * grown);
+                hero.root.gameObject.SetActive(grown < 0.7f);
+                hero.eyes.localScale = new Vector3(1f, Mathf.Lerp(1f, 0.15f, S(CloseStart + 1.05f, CloseStart + 1.3f, t)), 1f);
+
+                var yaw = Quaternion.Euler(0f, view.eulerAngles.y, 0f);
+                var shoulderR = eye + yaw * new Vector3(0.3f, -0.42f, 0f);
+                var shoulderL = eye + yaw * new Vector3(-0.3f, -0.42f, 0f);
+                var dropR = eye + yaw * new Vector3(0.3f, -1f, -0.12f);
+                var dropL = eye + yaw * new Vector3(-0.3f, -1f, -0.12f);
+                var showR = false;
+                var showL = false;
+                var right = dropR;
+                var left = dropL;
+                var rightRotation = yaw;
+                var leftRotation = yaw;
+
+                stake.gameObject.SetActive(t >= StakeIn - 0.4f);
+                stake.SetPositionAndRotation(StakePosition(t), StakeRotation);
+                stakeDirt.SetActive(t >= PushB - 0.1f);
+                var progress = S(ChalkStart, ChalkEnd, t);
+                chalkMark.gameObject.SetActive(progress > 0.001f);
+                chalkMark.localScale = new Vector3(1f, Mathf.Max(0.001f, progress), 1f);
+                chalk.gameObject.SetActive(t >= ChalkStart - 0.35f && t < ChalkEnd + 0.4f);
+                magazine.gameObject.SetActive(t >= MagOut && t < MagIn);
+
+                if (t < Cut)
+                {
+                    var lower = S(CloseStart + 1.7f, Cut - 0.3f, t);
+                    left = KneelEye - KneelRight * 0.17f - Vector3.up * Mathf.Lerp(0.36f, 0.5f, lower) + KneelForward * 0.3f + Noise3(t, 3f, 51) * 0.006f;
+                    torch.Aim(left, Vector3.Lerp(HeroFace, HeroFace + KneelForward * 0.6f + Vector3.down * 0.1f, lower));
+                    leftRotation = torch.rig.rotation;
+                    showL = true;
+                    if (t >= CloseStart && t < CloseStart + 2.3f)
+                    {
+                        right = EyeHand(t);
+                        rightRotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);
+                        showR = true;
+                    }
+                }
+                else
+                {
+                    torch.Aim(TorchSpot, Vector3.Lerp(Grave + new Vector3(0f, 0.15f, 0.1f), StakeFoot + Vector3.up * 0.35f, Crouch(t)));
+                    var release = S(PlantEnd - 0.1f, PlantEnd + 0.4f, t);
+                    if (release < 0.999f)
+                    {
+                        right = Vector3.Lerp(blade + rotation * new Vector3(0f, 0.62f, 0.012f), dropR, release);
+                        left = Vector3.Lerp(blade + rotation * new Vector3(0f, 1f, 0.015f), dropL, release);
+                        rightRotation = Quaternion.Slerp(rotation, yaw, release);
+                        leftRotation = rightRotation;
+                        showR = true;
+                        showL = true;
+                    }
+
+                    if (t >= StakeIn - 0.4f && t < ChalkEnd + 0.5f)
+                    {
+                        var top = stake.TransformPoint(0f, 0.56f, 0f) + Vector3.up * 0.07f;
+                        var tip = stake.TransformPoint(FinaleProps.StakeChalkTop + new Vector3(0f, -0.17f * progress, -0.006f));
+                        var reach = (CrouchRight * 0.8f + StakeFacing * 0.45f + Vector3.up * 0.25f).normalized;
+                        var grip = tip + reach * 0.07f;
+                        chalk.SetPositionAndRotation(tip, Quaternion.LookRotation(reach, Vector3.up));
+                        right = Vector3.Lerp(top, dropR, S(PushB, PushB + 0.25f, t));
+                        right = Vector3.Lerp(right, grip, S(ChalkStart - 0.5f, ChalkStart - 0.1f, t));
+                        right = Vector3.Lerp(right, dropR, S(ChalkEnd, ChalkEnd + 0.5f, t));
+                        rightRotation = Quaternion.LookRotation(Vector3.Lerp(CrouchForward, -reach, S(PushB, ChalkStart, t)), Vector3.up);
+                        showR = true;
+                    }
+
+                    if (t >= LookStart && t < LookEnd)
+                    {
+                        left = LookHand(t);
+                        leftRotation = Quaternion.LookRotation(eye - left, Vector3.up) * Quaternion.Euler(0f, 18f * Mathf.Sin((t - LookStart) * 0.9f), 0f);
+                        showL = true;
+                    }
+
+                    if (t >= MagOut && t < MagIn)
+                    {
+                        var position = MagPosition(t);
+                        var up = ((eye - position).normalized + Vector3.up * 0.6f).normalized;
+                        var magRotation = Quaternion.LookRotation(Perpendicular(Right, up), up);
+                        magazine.SetPositionAndRotation(position, magRotation);
+                        left = position - up * 0.08f;
+                        leftRotation = magRotation;
+                        showL = true;
+                    }
+                }
+
+                var armed = t >= ArmStart && t < ShotTime + 0.02f;
                 if (armed)
                 {
                     right = PistolHand(t);
                     rightRotation = PistolRotation(t);
                     pistol.SetPositionAndRotation(right + rightRotation * new Vector3(0f, 0.05f, 0.055f), rightRotation);
+                    showR = true;
                 }
 
                 pistol.gameObject.SetActive(armed);
-                var rightVisible = (release < 0.999f || armed) && t < ShotTime + 0.02f;
-                var leftVisible = release < 0.999f;
-                handR.gameObject.SetActive(rightVisible);
-                sleeveR.gameObject.SetActive(rightVisible);
-                handL.gameObject.SetActive(leftVisible);
-                sleeveL.gameObject.SetActive(leftVisible);
+                showR &= t < ShotTime + 0.02f;
+                handR.gameObject.SetActive(showR);
+                sleeveR.gameObject.SetActive(showR);
+                handL.gameObject.SetActive(showL);
+                sleeveL.gameObject.SetActive(showL);
                 handR.SetPositionAndRotation(right, rightRotation);
-                handL.SetPositionAndRotation(left, Quaternion.Slerp(rotation, Body, release));
-                Place(sleeveR, right, ShoulderR);
-                Place(sleeveL, left, ShoulderL);
+                handL.SetPositionAndRotation(left, leftRotation);
+                Place(sleeveR, right, shoulderR);
+                Place(sleeveL, left, shoulderL);
             }
 
             public override void Pose(float t)
             {
-                PoseProps(t);
                 Vector3 position;
                 Quaternion rotation;
                 var beats = Beats(t);
                 if (t < FallStart)
                 {
-                    position = StandPosition(t);
-                    rotation = StandRotation(t);
+                    position = CameraAt(t);
+                    rotation = RotationAt(t);
                 }
                 else
                 {
                     var k = Mathf.Clamp01((t - FallStart) / (Land - FallStart));
-                    var from = StandPosition(FallStart);
+                    var from = CameraAt(FallStart);
                     var lie = Quaternion.LookRotation(Grave + Vector3.up * 0.25f - Lie, Vector3.up) * Quaternion.Euler(0f, 0f, 78f);
                     position = new Vector3(Mathf.Lerp(from.x, Lie.x, S(0f, 1f, k)), Mathf.Lerp(from.y, Lie.y, k * k), Mathf.Lerp(from.z, Lie.z, S(0f, 1f, k)));
-                    rotation = Quaternion.Slerp(StandRotation(FallStart), lie, Mathf.Pow(k, 1.4f));
+                    rotation = Quaternion.Slerp(RotationAt(FallStart), lie, Mathf.Pow(k, 1.4f));
                     if (t > Land)
                     {
                         position.y += 0.04f * Mathf.Abs(Mathf.Sin((t - Land) * 20f)) * Decay(t, Land, 0.1f);
@@ -1839,12 +2762,30 @@ namespace Vesper.EditorCutscenes
                 if (t >= TitleStart - 0.3f)
                     rotation = Quaternion.LookRotation(Forward, Vector3.up);
                 stage.camera.transform.SetPositionAndRotation(position, rotation);
+                PoseProps(t, position, rotation);
                 shotLight.transform.position = Eye + Right * 0.2f + Forward * 0.05f;
                 shotLight.intensity = 40f * Decay(t, ShotTime, 0.05f);
                 shotLight.enabled = shotLight.intensity > 0.05f;
+                handLight.transform.position = CameraAt(Mathf.Min(t, FallStart)) + Vector3.down * 0.08f;
+                handLight.intensity = 0.9f * Bump(LookStart, LookEnd, t, 0.5f) + 0.6f * Bump(ChalkStart - 0.3f, ChalkEnd + 0.3f, t, 0.3f) + 1.2f * Bump(MagOut - 0.2f, MagIn + 0.1f, t, 0.3f);
+                handLight.enabled = handLight.intensity > 0.01f;
 
-                var dark = Mathf.Pow(S(Land + 0.1f, 19.1f, t), 1.3f);
-                var blackAlpha = Mathf.Max(1f - S(0f, 0.8f, t), Mathf.Clamp01(dark + 0.3f * beats * (1f - dark)));
+                if (t < Cut)
+                {
+                    var size = Mathf.Lerp(1.6f, 0.3f, S(0.5f, 2.2f, t));
+                    var alpha = Mathf.Lerp(1f, 0.32f, S(1.2f, 3.2f, t)) * (1f - S(CloseStart + 1.6f, Cut - 0.3f, t));
+                    glow.Set(HeroFace, size, new Color(1f, 0.96f, 0.88f, alpha));
+                }
+                else
+                    glow.Off();
+
+                var whiteColor = FloodColor;
+                whiteColor.a = 1f - S(WhiteHold, WhiteGone, t);
+                white.Set(whiteColor);
+
+                var dark = Mathf.Pow(S(Land + 0.1f, TitleStart - 0.6f, t), 1.3f);
+                var blackAlpha = Mathf.Clamp01(dark + 0.3f * beats * (1f - dark));
+                blackAlpha = Mathf.Max(blackAlpha, Bump(Cut - 0.7f, Cut + 0.7f, t, 0.5f));
                 if (t >= TitleStart - 0.3f)
                     blackAlpha = 1f;
                 black.Set(new Color(0f, 0f, 0f, blackAlpha));
@@ -1858,8 +2799,8 @@ namespace Vesper.EditorCutscenes
                     title.Set(Color.white, progress);
                 }
 
-                stage.volume.weight = 1f - S(19f, 19.3f, t);
-                stage.SetVignette(0.3f * S(Land, 18f, t) + 0.15f * beats);
+                stage.volume.weight = 1f - S(TitleStart - 0.5f, TitleStart - 0.2f, t);
+                stage.SetVignette(0.3f * S(Land, TitleStart - 1.5f, t) + 0.15f * beats + 0.12f * (1f - S(WhiteGone, Cut, t)));
             }
         }
 

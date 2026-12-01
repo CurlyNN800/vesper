@@ -45,11 +45,11 @@ namespace Vesper.EditorCutscenes
             {
                 id = VideoCutscene.PrologueId,
                 path = "Video/Prologue.mp4",
-                seconds = 14f,
+                seconds = 20.5f,
                 pulse = false,
                 onStart = true,
                 line = "[ВИДЕО ПРОЛОГА]",
-                voices = new[] { V(8.9f, "voice_companion_prologue", "Зажми. Сильнее зажми. Сейчас… сейчас что-нибудь придумаем.", 4.5f) },
+                voices = new[] { V(9.5f, "voice_companion_prologue", "Зажми. Сильнее зажми. Сейчас… сейчас что-нибудь придумаем.", 4.8f) },
                 marks = new[]
                 {
                     M(0f, CutsceneMotionKind.Level, 0f, 0f, 0.5f, 1f, "старт, капсула в 0"),
@@ -57,29 +57,29 @@ namespace Vesper.EditorCutscenes
                     M(3.3f, CutsceneMotionKind.Jolt, 6f, -4f, 0.6f, 1f, "удар: герой смертельно ранен"),
                     M(3.6f, CutsceneMotionKind.Fall, 8f, -6f, 0.5f, 1f, "герой падает"),
                     M(6f, CutsceneMotionKind.Gunshot, -3f, 0f, 0.4f, 1f, "товарищ стреляет в монстра"),
-                    M(12f, CutsceneMotionKind.Level, 0f, 0f, 2f, 1f, "выравнивание перед игрой")
+                    M(15.2f, CutsceneMotionKind.Level, 0f, 0f, 2f, 1f, "затемнение, выравнивание перед игрой у путей")
                 }
             },
             new Spec
             {
                 id = VideoCutscene.FinaleId,
                 path = "Video/Finale.mp4",
-                seconds = 22f,
+                seconds = 32.5f,
                 pulse = true,
                 onStart = false,
                 line = "[ВИДЕО ФИНАЛА]",
-                voices = new[] { V(7.8f, "voice_companion_grave", "Меня тоже зацепило. Я ненадолго.", 3.5f) },
+                voices = new[] { V(15.9f, "voice_companion_grave", "Меня тоже зацепило. Я ненадолго.", 3.6f) },
                 marks = new[]
                 {
                     M(0f, CutsceneMotionKind.Level, 0f, 0f, 0.5f, 1f, "старт, капсула в 0"),
-                    M(12.6f, CutsceneMotionKind.Gunshot, -4f, 0f, 0.5f, 1f, "выстрел товарища"),
-                    M(12.85f, CutsceneMotionKind.Fall, 9.5f, 6.5f, 0.6f, 1f, "падение (рывок капсулы)"),
-                    M(13.9f, CutsceneMotionKind.Pulse, -1.5f, 0f, 0.3f, 1f, "пульс товарища, громкий"),
-                    M(15.1f, CutsceneMotionKind.Pulse, -1.2f, 0f, 0.3f, 0.8f, "пульс"),
-                    M(16.5f, CutsceneMotionKind.Pulse, -1f, 0f, 0.3f, 0.6f, "пульс угасает"),
-                    M(17.9f, CutsceneMotionKind.Pulse, -0.8f, 0f, 0.3f, 0.4f, "пульс угасает"),
-                    M(19.2f, CutsceneMotionKind.Pulse, -0.6f, 0f, 0.3f, 0.25f, "последний удар"),
-                    M(19.5f, CutsceneMotionKind.Level, 0f, 0f, 2.5f, 1f, "надпись VESPER, выравнивание")
+                    M(22.8f, CutsceneMotionKind.Gunshot, -4f, 0f, 0.5f, 1f, "выстрел товарища"),
+                    M(23.05f, CutsceneMotionKind.Fall, 9.5f, 6.5f, 0.6f, 1f, "падение (рывок капсулы)"),
+                    M(24.1f, CutsceneMotionKind.Pulse, -1.5f, 0f, 0.3f, 1f, "пульс товарища, громкий"),
+                    M(25.3f, CutsceneMotionKind.Pulse, -1.2f, 0f, 0.3f, 0.8f, "пульс"),
+                    M(26.7f, CutsceneMotionKind.Pulse, -1f, 0f, 0.3f, 0.6f, "пульс угасает"),
+                    M(28.1f, CutsceneMotionKind.Pulse, -0.8f, 0f, 0.3f, 0.4f, "пульс угасает"),
+                    M(29.4f, CutsceneMotionKind.Pulse, -0.6f, 0f, 0.3f, 0.25f, "последний удар"),
+                    M(29.7f, CutsceneMotionKind.Level, 0f, 0f, 2.5f, 1f, "надпись VESPER, выравнивание")
                 }
             }
         };
@@ -175,7 +175,13 @@ namespace Vesper.EditorCutscenes
             var path = $"{TrackFolder}/Motion_{spec.id}.asset";
             var track = AssetDatabase.LoadAssetAtPath<CutsceneMotionTrack>(path);
             if (track != null)
+            {
+                track.marks = new List<CutsceneMotionMark>(spec.marks);
+                track.Sort();
+                EditorUtility.SetDirty(track);
+                AssetDatabase.SaveAssetIfDirty(track);
                 return track;
+            }
             GrayboxKit.EnsureFolder(TrackFolder);
             track = ScriptableObject.CreateInstance<CutsceneMotionTrack>();
             track.marks = new List<CutsceneMotionMark>(spec.marks);
@@ -189,7 +195,25 @@ namespace Vesper.EditorCutscenes
             var path = $"{TrackFolder}/Voice_{spec.id}.asset";
             var track = AssetDatabase.LoadAssetAtPath<CutsceneVoiceTrack>(path);
             if (track != null)
+            {
+                var lines = new List<CutsceneVoiceLine>(spec.voices ?? new CutsceneVoiceLine[0]);
+                for (var i = 0; i < lines.Count; i++)
+                {
+                    var old = track.lines.Find(l => l.resourceId == lines[i].resourceId);
+                    if (old.clip != null)
+                    {
+                        var line = lines[i];
+                        line.clip = old.clip;
+                        lines[i] = line;
+                    }
+                }
+
+                track.lines = lines;
+                track.Sort();
+                EditorUtility.SetDirty(track);
+                AssetDatabase.SaveAssetIfDirty(track);
                 return track;
+            }
             GrayboxKit.EnsureFolder(TrackFolder);
             track = ScriptableObject.CreateInstance<CutsceneVoiceTrack>();
             track.lines = new List<CutsceneVoiceLine>(spec.voices ?? new CutsceneVoiceLine[0]);
@@ -203,7 +227,7 @@ namespace Vesper.EditorCutscenes
             GrayboxKit.EnsureFolder(VideoFolder);
             var path = $"{VideoFolder}/Stub_{spec.id}.webm";
             var existing = AssetDatabase.LoadAssetAtPath<VideoClip>(path);
-            if (existing != null && !force)
+            if (existing != null && !force && Mathf.Abs((float)existing.length - spec.seconds) < 0.5f)
                 return existing;
 
             var frames = Mathf.CeilToInt(spec.seconds * Fps);
