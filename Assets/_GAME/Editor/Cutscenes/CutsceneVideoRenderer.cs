@@ -512,7 +512,15 @@ namespace Vesper.EditorCutscenes
             public Volume volume;
             public Vignette vignette;
             public float vignetteBase;
+            public ColorAdjustments adjust;
+            public float exposureBase;
             public Mesh quad;
+
+            public void SetExposure(float extra)
+            {
+                if (adjust != null)
+                    adjust.postExposure.Override(exposureBase + extra);
+            }
 
             public Overlay Screen(string name, Material material, float distance)
             {
@@ -631,6 +639,11 @@ namespace Vesper.EditorCutscenes
                 stage.vignette = vignette;
                 stage.vignetteBase = values.vignette;
             }
+
+            if (!profile.TryGet(out ColorAdjustments adjust))
+                adjust = profile.Add<ColorAdjustments>();
+            stage.adjust = adjust;
+            stage.exposureBase = adjust.postExposure.overrideState ? adjust.postExposure.value : 0f;
 
             var camera = new GameObject("VideoCamera").AddComponent<Camera>();
             camera.enabled = false;
@@ -2148,9 +2161,10 @@ namespace Vesper.EditorCutscenes
                 red.Set(new Color(0.6f, 0.04f, 0.03f, 0.5f * Decay(t, Hit, 0.15f)));
                 flash.Set(new Color(1f, 0.9f, 0.75f, 0.22f * (Decay(t, ShotA, 0.045f) + Decay(t, ShotB, 0.045f))));
                 var vignette = awake
-                    ? 0.3f * (1f - S(Wake + 1.5f, End, t))
-                    : 0.12f * S(Land, 5f, t) + 0.14f * S(9f, 13f, t) + 0.2f * S(Close, Close + 1f, t);
+                    ? 0.3f * (1f - S(Wake + 1f, Wake + 2f, t))
+                    : 0.12f * S(Land, 5f, t) + 0.14f * S(9f, 13f, t) * (1f - 0.6f * Bump(9.4f, 11f, t, 0.4f)) + 0.2f * S(Close, Close + 1f, t);
                 stage.SetVignette(vignette);
+                stage.SetExposure(awake ? 1.1f * S(Wake + 0.3f, Wake + 1.6f, t) : 0.6f * Bump(9.4f, 11f, t, 0.4f));
             }
         }
 
@@ -2537,6 +2551,8 @@ namespace Vesper.EditorCutscenes
                 return CrouchEye + CrouchForward * 0.33f - CrouchRight * 0.05f + Vector3.up * Mathf.Lerp(-0.6f, -0.12f, raise);
             }
 
+            private Vector3 StakeCenter() => stake.TransformPoint(0f, 0.28f, 0f);
+
             private Vector3 MagPosition(float t)
             {
                 var grip = PistolHand(t) + Body * new Vector3(0f, -0.07f, 0.03f);
@@ -2743,6 +2759,13 @@ namespace Vesper.EditorCutscenes
                 {
                     position = CameraAt(t);
                     rotation = RotationAt(t);
+                    var center = StakeCenter();
+                    var weight = Crouch(t) * S(StakeIn - 0.4f, StakeIn + 0.2f, t) * (1f - Bump(LookStart, LookEnd, t, 0.6f));
+                    if (weight > 0.001f)
+                    {
+                        var local = Quaternion.Inverse(rotation) * (center - position);
+                        rotation *= Quaternion.Euler(0f, weight * (Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg - 1f), 0f);
+                    }
                 }
                 else
                 {
