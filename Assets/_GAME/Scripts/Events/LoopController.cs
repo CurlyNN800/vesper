@@ -35,7 +35,7 @@ namespace Vesper.Events
         [SerializeField] private LevelLayout layout;
         [Tooltip("Сколько раз игрок проезжает участок петли: 3 — проезд и два незаметных возврата в начало. 1 — без повторов")]
         [FormerlySerializedAs("repeats")]
-        [SerializeField, Min(1)] private int laps = 3;
+        [SerializeField, Min(1)] private int laps = 2;
         [Tooltip("За сколько метров до конца петли переносить дрезину назад")]
         [SerializeField, Min(0.1f)] private float wrapMargin = 0.6f;
 
@@ -162,6 +162,7 @@ namespace Vesper.Events
                 return;
             }
 
+            laps = 1;
             progress = director.Progress;
             director.Subscribe(TrackEventKind.Loop, Enter, Exit);
             director.Jumped += _ => Abort("прыжок по событиям");

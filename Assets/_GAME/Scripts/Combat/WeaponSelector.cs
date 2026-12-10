@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Unity.XR.CoreUtils;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -30,6 +31,8 @@ namespace Vesper.Combat
         private readonly List<DraisineTurret> turrets = new List<DraisineTurret>();
         private readonly List<XRBaseInteractable> turretHandles = new List<XRBaseInteractable>();
         private int lastFireFrame = -1;
+        private Transform personalHolster;
+        private bool acquired;
 
         public static WeaponSelector Instance { get; private set; }
 
@@ -40,6 +43,7 @@ namespace Vesper.Combat
         public Transform Holster => holster;
         public XRGrabInteractable PistolGrab => pistolGrab;
         public IReadOnlyList<DraisineTurret> Turrets => turrets;
+        public bool PistolAcquired => acquired || (DesktopInput.Enabled && Current == WeaponMode.Pistol);
         public bool PistolHeld => pistolGrab != null && pistolGrab.isSelected;
         public int FireRequests { get; private set; }
 
@@ -165,6 +169,7 @@ namespace Vesper.Combat
 
         private void OnGrabbed(SelectEnterEventArgs args)
         {
+            acquired = true;
             var t = pistol != null ? pistol.transform : null;
             if (t != null && t.parent == null && t.gameObject.scene != gameObject.scene)
                 SceneManager.MoveGameObjectToScene(t.gameObject, gameObject.scene);
@@ -220,8 +225,25 @@ namespace Vesper.Combat
             if (pistol == null || holster == null || PistolHeld)
                 return;
             var t = pistol.transform;
-            if (t.parent != holster || t.localPosition.sqrMagnitude > 1e-6f)
+            if (t.parent != Destination() || t.localPosition.sqrMagnitude > 1e-6f)
                 ReturnToHolster();
+        }
+
+        private Transform Destination()
+        {
+            if (!acquired)
+                return holster;
+            if (personalHolster != null)
+                return personalHolster;
+            var rig = FindFirstObjectByType<XROrigin>();
+            if (rig == null || rig.Camera == null || DesktopInput.Enabled)
+                return holster;
+            personalHolster = new GameObject("PersonalHolster").transform;
+            personalHolster.SetParent(rig.transform, false);
+            var eye = rig.transform.InverseTransformPoint(rig.Camera.transform.position);
+            personalHolster.localPosition = new Vector3(eye.x, eye.y - 0.48f, eye.z + 0.28f);
+            personalHolster.localRotation = Quaternion.Euler(80f, 0f, 0f);
+            return personalHolster;
         }
 
         private void ReturnToHolster()
@@ -229,7 +251,7 @@ namespace Vesper.Combat
             if (pistol == null || holster == null || PistolHeld)
                 return;
             var t = pistol.transform;
-            t.SetParent(holster, false);
+            t.SetParent(Destination(), false);
             t.localPosition = Vector3.zero;
             t.localRotation = Quaternion.identity;
             var body = pistol.GetComponent<Rigidbody>();

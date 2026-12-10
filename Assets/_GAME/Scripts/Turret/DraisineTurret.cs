@@ -354,6 +354,8 @@ namespace Vesper.Turret
                 mid += hand.position;
             mid /= hands.Count;
             var grip = (handleLeft.position + handleRight.position) * 0.5f;
+            if (hands.Count == 1)
+                grip = Vector3.Distance(mid, handleLeft.position) < Vector3.Distance(mid, handleRight.position) ? handleLeft.position : handleRight.position;
             var gripLocal = pitchPivot.InverseTransformPoint(grip);
             var away = yawPivot.position - mid;
             var lift = Mathf.Atan2(-gripLocal.y, -gripLocal.z) * Mathf.Rad2Deg;

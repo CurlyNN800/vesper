@@ -65,6 +65,9 @@ namespace Vesper.Flashbacks
         [SerializeField, Min(0f)] private float joltDegrees = 2.4f;
 
         private static bool played;
+        private bool stationRepeated;
+        private bool stationApproached;
+        private bool recognitionShown;
 
         private readonly List<Mutant> attackers = new List<Mutant>();
         private float[] lightBase = Array.Empty<float>();
@@ -172,7 +175,13 @@ namespace Vesper.Flashbacks
                 Instance = null;
         }
 
-        private static void OnRestarting() => played = false;
+        private void OnRestarting()
+        {
+            played = false;
+            stationRepeated = false;
+            stationApproached = false;
+            recognitionShown = false;
+        }
 
         private void Bind()
         {
@@ -214,6 +223,21 @@ namespace Vesper.Flashbacks
                 return;
             }
 
+            if (!stationRepeated && AutoTrigger && !played && dt > 0f)
+            {
+                if (!jumped && d >= station.x && d < station.y - 8f)
+                    stationApproached = true;
+                if (stationApproached && !jumped && d >= station.y - 8f && d < station.y && progress is ITrackTeleport teleport && (dismount == null || !dismount.OnFoot))
+                {
+                    stationRepeated = true;
+                    MutantSpawner.Instance?.DespawnAll();
+                    GlitchLook.Tear(1f, 2.4f);
+                    teleport.Teleport(station.x - 2f);
+                    lastDistance = progress.GlobalDistance;
+                    Debug.Log("[Flashback] Station pass 2");
+                }
+                return;
+            }
             Watch(d, jumped, dt);
         }
 
@@ -235,6 +259,7 @@ namespace Vesper.Flashbacks
             {
                 armed = true;
                 stopped = 0f;
+                if (d >= bodyDistance) Begin();
                 return;
             }
 
@@ -258,7 +283,10 @@ namespace Vesper.Flashbacks
             RunCount++;
             Running = true;
             elapsed = 0f;
-            scale = duration / ScriptLength;
+            var available = stationRepeated && progress != null
+                ? Mathf.Max(3f, (station.y - 7f - progress.GlobalDistance) / Mathf.Max(0.5f, Mathf.Abs(progress.Speed)))
+                : duration;
+            scale = Mathf.Min(duration, available) / ScriptLength;
             armed = false;
             stopped = 0f;
             wave = 0;
@@ -275,7 +303,6 @@ namespace Vesper.Flashbacks
             hunterThird = null;
             hunterComrade = null;
 
-            limiter?.SetSpeedLimit(this, 0f);
             RealityBreaks.Suppressed = true;
             health = PlayerHealth.Instance;
             if (health != null)
@@ -331,6 +358,7 @@ namespace Vesper.Flashbacks
                 Remove(m);
             attackers.Clear();
             Remove(hunterThird);
+            ClearGuardMark();
             Remove(hunterComrade);
             hunterThird = null;
             hunterComrade = null;
@@ -350,6 +378,47 @@ namespace Vesper.Flashbacks
             Ended?.Invoke(skipped);
         }
 
+        private GameObject guardMark;
+        private Material guardMaterial;
+
+        private void MarkGuard(Mutant mutant)
+        {
+            var spine = mutant.transform.Find("Visual/HipsBone/SpineBone");
+            if (spine == null)
+                return;
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+                return;
+            guardMaterial = new Material(shader);
+            guardMaterial.SetColor("_BaseColor", new Color(0.75f, 0.78f, 0.72f));
+            guardMaterial.EnableKeyword("_EMISSION");
+            guardMaterial.SetColor("_EmissionColor", new Color(0.25f, 0.28f, 0.24f));
+            guardMark = new GameObject("GuardStripe");
+            guardMark.transform.SetParent(spine, false);
+            foreach (var side in new[] { -1f, 1f })
+            {
+                var stripe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                stripe.transform.SetParent(guardMark.transform, false);
+                stripe.transform.localPosition = new Vector3(side * 0.23f, 0.28f, 0.66f);
+                stripe.transform.localScale = new Vector3(0.12f, 0.065f, 0.035f);
+                stripe.GetComponent<Collider>().enabled = false;
+                stripe.GetComponent<Renderer>().sharedMaterial = guardMaterial;
+            }
+        }
+
+        private void ClearGuardMark()
+        {
+            if (guardMark != null)
+            {
+                guardMark.SetActive(false);
+                Destroy(guardMark);
+            }
+            if (guardMaterial != null)
+                Destroy(guardMaterial);
+            guardMark = null;
+            guardMaterial = null;
+        }
+
         private static void Remove(Mutant m)
         {
             if (m == null || m.Current == Mutant.State.Inactive)
@@ -364,7 +433,7 @@ namespace Vesper.Flashbacks
             elapsed += dt;
             var t = elapsed / Mathf.Max(0.01f, scale);
             Lights(t);
-            Waves(t);
+
             ThirdBeat(t);
             ComradeBeat(t);
             if (!closing && t >= ScriptLength - 2.5f)
@@ -377,7 +446,7 @@ namespace Vesper.Flashbacks
             if (heroBreath != null && heroBreath.isPlaying)
                 heroBreath.volume = Mathf.Lerp(0.3f, 0.6f, Mathf.Clamp01(t / 30f)) * AudioManager.EffectsMaster;
             PeakMutants = Mathf.Max(PeakMutants, CountLive());
-            if (elapsed >= duration)
+            if (elapsed >= scale * ScriptLength || (stationRepeated && progress != null && progress.GlobalDistance >= station.y - 7f))
                 Finish(false);
         }
 
@@ -635,6 +704,12 @@ namespace Vesper.Flashbacks
             if (t < free)
             {
                 var hunter = Hunter(ref hunterComrade, hallComrade);
+                if (stationRepeated && !recognitionShown && hunter != null)
+                {
+                    recognitionShown = true;
+                    MarkGuard(hunter);
+                    SubtitleCard.Show("Я его узнал по куртке. Он дежурил у ворот.", 4f);
+                }
                 if (t < grab)
                 {
                     var u = (t - spawn) / (grab - spawn);
@@ -701,6 +776,7 @@ namespace Vesper.Flashbacks
             else if (comradeStep < 3)
             {
                 comradeStep = 3;
+                ClearGuardMark();
                 Remove(hunterComrade);
                 hunterComrade = null;
             }

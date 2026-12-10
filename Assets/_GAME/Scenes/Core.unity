@@ -2993,7 +2993,7 @@ Transform:
   m_GameObject: {fileID: 695008913}
   serializedVersion: 2
   m_LocalRotation: {x: 0.64278764, y: 0, z: 0, w: 0.7660445}
-  m_LocalPosition: {x: 0, y: 1.35, z: -0.45}
+  m_LocalPosition: {x: 0, y: 1.35, z: -0.28}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -3963,11 +3963,11 @@ MonoBehaviour:
   spawner: {fileID: 853623058}
   layout: {fileID: 11400000, guid: 4abb37c9731525141a3cdebecd692343, type: 2}
   kind: 9
-  speedLimit: 3
+  speedLimit: 4
   firstWaveDelay: 1
-  waveInterval: 5
-  firstWaveSize: 3
-  maxWaveSize: 5
+  waveInterval: 9
+  firstWaveSize: 1
+  maxWaveSize: 2
   aheadRange: {x: 6, y: 45}
   behindRange: {x: 14, y: 24}
   behindShare: 0.35
@@ -4552,7 +4552,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Vesper.Events.LoopController
   layout: {fileID: 11400000, guid: 4abb37c9731525141a3cdebecd692343, type: 2}
-  laps: 3
+  laps: 2
   wrapMargin: 0.6
   lapStrength:
   - 0.3
@@ -8044,7 +8044,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Vesper.Events.DarkHourDirector
   duration: 18
-  speedLimit: 0.8
+  speedLimit: 2
   lampFlicker: 2.2
   lanternFlicker: 3.4
   returnLead: 3
@@ -8497,7 +8497,7 @@ MonoBehaviour:
   heartbeat: 0.4
   darkHour: 0.6
   leverStroke: 0.6
-  darkHourInterval: 0.45
+  darkHourInterval: 3.5
 --- !u!1 &2065410189
 GameObject:
   m_ObjectHideFlags: 0

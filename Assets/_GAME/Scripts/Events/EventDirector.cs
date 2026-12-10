@@ -37,6 +37,23 @@ namespace Vesper.Events
         private float lastDistance;
         private bool started;
         private GUIStyle hintStyle;
+        private readonly HashSet<TrackEventKind> locationTitles = new HashSet<TrackEventKind>();
+
+        private void ShowLocationTitle(TrackEvent e)
+        {
+            string title;
+            switch (e.kind)
+            {
+                case TrackEventKind.HutStop: title = "1. Путевой дом"; break;
+                case TrackEventKind.Station: title = "2. Станция"; break;
+                case TrackEventKind.BaseView: title = "3. VESPER"; break;
+                default: return;
+            }
+            var flow = Vesper.UI.GameFlow.Instance;
+            if (flow != null && flow.Current != Vesper.UI.GameFlow.State.Playing) return;
+            if (Vesper.Cutscenes.SubtitleCard.Visible || Camera.main == null) return;
+            if (locationTitles.Add(e.kind)) Vesper.Cutscenes.SubtitleCard.Show(title, 2.8f);
+        }
 
         public static EventDirector Instance { get; private set; }
 

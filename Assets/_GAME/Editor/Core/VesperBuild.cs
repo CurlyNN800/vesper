@@ -35,6 +35,7 @@ namespace Vesper.EditorSetup
             var ok = false;
             try
             {
+                PrepareStory();
                 ok = Run(out _);
             }
             catch (Exception e)
@@ -43,6 +44,39 @@ namespace Vesper.EditorSetup
             }
 
             EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        private static void PrepareStory()
+        {
+            var texts = new Dictionary<string, string> {
+                {"Note_Forest_HutDoor", "Всю ночь его трясло. Накрыл своей курткой. Под утро попросил отвернуть фонарь — говорит, в глазах всё ещё светло"},
+                {"Note_Forest_HutInside", "Попросил его подержать фонарь, пока меняю бинт. Фонарь выпал. Он даже не почувствовал. Замотал потуже. Пошли дальше"},
+                {"Note_Metro_Order", "При прорыве выходить через станцию в лес. Дежурному оставить путевые огни включёнными"},
+                {"Note_Metro_Third", "Если разойдёмся в темноте, жду у дрезины. Ключ у меня. В этот раз точно у меня"}
+            };
+            foreach(var guid in AssetDatabase.FindAssets("t:NoteData", new[]{"Assets/_GAME/Data/Notes"}))
+            {
+                var note=AssetDatabase.LoadAssetAtPath<Vesper.Notes.NoteData>(AssetDatabase.GUIDToAssetPath(guid));
+                if(note == null || !texts.TryGetValue(note.name,out var body)) continue;
+                note.body=body;
+                if(note.name=="Note_Forest_HutInside") note.title="Бинт";
+                if(note.name=="Note_Metro_Order") note.title="Распоряжение";
+                EditorUtility.SetDirty(note);
+            }
+            var hidden=new HashSet<string>{"Note_Forest_Track","Note_Forest_House2","Note_Forest_SwampPost","Note_Forest_Swamp","Note_Base_Shift"};
+            foreach(var name in new[]{"Forest","Metro","Base"})
+            {
+                var scene=EditorSceneManager.OpenScene(GrayboxKit.ScenePath(name),OpenSceneMode.Single);
+                foreach(var note in UnityEngine.Object.FindObjectsByType<Vesper.Notes.Note>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+                {
+                    if(note.Data==null) continue;
+                    if(hidden.Contains(note.Data.name)) note.gameObject.SetActive(false);
+                    else note.SetData(note.Data);
+                }
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+            AssetDatabase.SaveAssets();
         }
 
         public static void Check()

@@ -153,6 +153,7 @@ namespace Vesper.Combat
         {
             Instance = this;
             backend ??= new BhapticsBackend(appId, apiKey);
+            if (GetComponent<VestFeedback>() == null) gameObject.AddComponent<VestFeedback>();
         }
 
         private void OnDestroy()
@@ -202,7 +203,7 @@ namespace Vesper.Combat
 
         private void Update()
         {
-            backend?.Tick(GloveSettings.Enabled);
+            backend?.Tick(GloveSettings.Enabled || VestFeedback.Enabled);
             if (Time.unscaledTime >= nextLookup)
             {
                 nextLookup = Time.unscaledTime + 1f;
@@ -380,6 +381,92 @@ namespace Vesper.Combat
             LeverStroked = null;
             Application.quitting -= OnQuit;
             Application.quitting += OnQuit;
+        }
+    }
+}
+
+namespace Vesper.Combat
+{
+    public sealed class VestFeedback : MonoBehaviour
+    {
+        public static bool Enabled = true;
+        private float until, nextPrickle, nextRecoil;
+        private string last = "Ready";
+        private int[] dots = new int[8];
+        private bool front;
+        private EventDirector director;
+        private void OnEnable()
+        {
+            PlayerHealth.PlayerHit += Hit;
+            CutsceneEvents.Heartbeat += Beat;
+            Pistol.PistolFired += OnVestPistol;
+            DraisineTurret.TurretFired += Turret;
+        }
+        private void OnDisable()
+        {
+            PlayerHealth.PlayerHit -= Hit;
+            CutsceneEvents.Heartbeat -= Beat;
+            Pistol.PistolFired -= OnVestPistol;
+            DraisineTurret.TurretFired -= Turret;
+            if (director != null) director.Entered -= Enter;
+        }
+        private void Update()
+        {
+            if (director != EventDirector.Instance)
+            {
+                if (director != null) director.Entered -= Enter;
+                director = EventDirector.Instance;
+                if (director != null) director.Entered += Enter;
+            }
+            if (DarkHourEvents.Active && Time.timeScale > 0 && Time.unscaledTime >= nextPrickle)
+            {
+                nextPrickle = Time.unscaledTime + UnityEngine.Random.Range(2f, 4f);
+                var m = new int[8]; m[UnityEngine.Random.Range(0,8)] = 22;
+                Send("Hallucination", UnityEngine.Random.value > .5f, m, 110);
+            }
+        }
+        private void Enter(TrackEvent e)
+        {
+            if (e.kind == TrackEventKind.DeadEnd) Send("Impact", true, new[]{65,65,75,75,50,50,30,30}, 180);
+        }
+        private void Hit(PlayerHitInfo hit)
+        {
+            var m = new int[8];
+            int v = Mathf.RoundToInt(Mathf.Lerp(25,75,hit.strength));
+            for(int i=0;i<8;i++) m[i] = Mathf.Abs(hit.side)<.2f || (i%2==0)==(hit.side<0) ? v : v/4;
+            Send("Mutant contact", hit.localDirection.z <= 0, m, 160);
+        }
+        private void Beat(string id) { StartCoroutine(DoubleBeat()); }
+        private System.Collections.IEnumerator DoubleBeat()
+        {
+            Send("Heartbeat", true, new[]{0,0,22,22,0,0,0,0}, 85);
+            yield return new WaitForSecondsRealtime(.22f);
+            Send("Heartbeat", true, new[]{0,0,16,16,0,0,0,0}, 75);
+        }
+        private void OnVestPistol(PistolShot shot) { Recoil("Pistol", 24); }
+        private void Turret(TurretShot shot) { Recoil("Turret", 16); }
+        private void Recoil(string name, int v)
+        {
+            if (Time.unscaledTime < nextRecoil) return;
+            nextRecoil = Time.unscaledTime + .22f;
+            Send(name, true, new[]{v,v,0,0,0,0,0,0}, 65);
+        }
+        private void Send(string name, bool isFront, int[] m, int ms)
+        {
+            if (!Enabled) return;
+            last=name; front=isFront; dots=m; until=Time.unscaledTime+ms/1000f;
+            if (HapticsOutput.Backend is BhapticsBackend b) b.PlayVest(front,m,ms);
+        }
+        private void OnGUI()
+        {
+            if (UnityEngine.XR.XRSettings.isDeviceActive) return;
+            var b=HapticsOutput.Backend as BhapticsBackend;
+            GUILayout.BeginArea(new Rect(Screen.width-245, 12, 235, 155), GUI.skin.box);
+            GUILayout.Label("Vest: " + (b != null && b.VestConnected ? "connected" : "emulator"));
+            Enabled=GUILayout.Toggle(Enabled,"Vest enabled");
+            GUILayout.Label(last + (front ? " / front" : " / back"));
+            for(int i=0;i<4;i++) GUILayout.Label((Time.unscaledTime<until?dots[i*2]:0)+"   |   "+(Time.unscaledTime<until?dots[i*2+1]:0));
+            GUILayout.EndArea();
         }
     }
 }

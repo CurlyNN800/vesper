@@ -112,7 +112,7 @@ namespace Vesper.Enemies
 
         public Mutant Spawn(Vector3 position, Quaternion rotation, float strength, Mutant.Behaviour behaviour)
         {
-            if (PeacefulMode.Enabled || active.Count >= maxActive)
+            if (PeacefulMode.Enabled || active.Count >= maxActive || progress == null || progress.GlobalDistance < 30f || Vesper.Combat.WeaponSelector.Instance == null || !Vesper.Combat.WeaponSelector.Instance.PistolAcquired)
                 return null;
             var mutant = free.Count > 0 ? free.Pop() : null;
             if (mutant == null)

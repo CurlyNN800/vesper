@@ -17,7 +17,7 @@ namespace Vesper.EditorCombat
         public const string MuzzleName = Pistol.MuzzleName;
         private const string ShotClipPath = "Assets/_GAME/Resources/Audio/gunshot.wav";
 
-        public static readonly Vector3 HolsterLocal = new Vector3(0f, 1.35f, -0.45f);
+        public static readonly Vector3 HolsterLocal = new Vector3(0f, 1.35f, -0.28f);
         public static readonly Vector3 HolsterEuler = new Vector3(80f, 0f, 0f);
         private static readonly Vector3 MuzzleLocal = new Vector3(0f, 0.012f, 0.118f);
 

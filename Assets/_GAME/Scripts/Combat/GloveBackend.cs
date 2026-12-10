@@ -48,6 +48,8 @@ namespace Vesper.Combat
         private volatile bool closed;
         private volatile bool left;
         private volatile bool right;
+        private volatile bool vest;
+        public bool VestConnected => !broken && vest;
         private volatile string status = "SDK не найден";
 
         public BhapticsBackend(string appId, string apiKey, string typeName = TypeName)
@@ -121,6 +123,7 @@ namespace Vesper.Combat
                 {
                     left = false;
                     right = false;
+                    vest = false;
                     status = "bHaptics Player не запущен";
                     return;
                 }
@@ -136,12 +139,14 @@ namespace Vesper.Combat
                 {
                     left = false;
                     right = false;
+                    vest = false;
                     status = "нет связи с bHaptics Player";
                     return;
                 }
 
                 left = isDeviceConnected(LeftPosition);
                 right = isDeviceConnected(RightPosition);
+                vest = isDeviceConnected(3);
                 status = left && right ? "обе перчатки" : left ? "левая перчатка" : right ? "правая перчатка" : "перчаток нет";
             }
             catch (Exception e)
@@ -149,6 +154,7 @@ namespace Vesper.Combat
                 broken = true;
                 left = false;
                 right = false;
+                    vest = false;
                 status = "SDK недоступен: " + e.GetType().Name;
             }
             finally
@@ -170,6 +176,13 @@ namespace Vesper.Combat
                 broken = true;
                 status = "SDK недоступен: " + e.GetType().Name;
             }
+        }
+
+        public void PlayVest(bool front, int[] motors, int milliseconds)
+        {
+            if (!VestConnected || closed) return;
+            try { playDot(-1, front ? 1 : 2, milliseconds, motors, motors.Length); }
+            catch (Exception e) { Debug.LogWarning("[Vest] " + e.GetType().Name); }
         }
 
         public void StopAll()

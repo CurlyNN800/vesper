@@ -14,13 +14,13 @@ namespace Vesper.Enemies
 
         [Header("Дрезина")]
         [Tooltip("Ограничение скорости дрезины во время засады, м/с")]
-        [SerializeField, Min(0f)] private float speedLimit = 3f;
+        [SerializeField, Min(0f)] private float speedLimit = 4f;
 
         [Header("Волны")]
         [SerializeField, Min(0.1f)] private float firstWaveDelay = 1f;
-        [SerializeField, Min(0.5f)] private float waveInterval = 5f;
-        [SerializeField, Min(1)] private int firstWaveSize = 3;
-        [SerializeField, Min(1)] private int maxWaveSize = 5;
+        [SerializeField, Min(0.5f)] private float waveInterval = 9f;
+        [SerializeField, Min(1)] private int firstWaveSize = 1;
+        [SerializeField, Min(1)] private int maxWaveSize = 2;
         [Tooltip("Боковые проходы впереди: от и до, м от дрезины")]
         [SerializeField] private Vector2 aheadRange = new Vector2(6f, 45f);
         [Tooltip("Сзади по тоннелю, м от дрезины")]

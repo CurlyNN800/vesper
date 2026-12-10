@@ -78512,6 +78512,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Note_Base_Shift
       objectReference: {fileID: 0}
+    - target: {fileID: 8774465309633476638, guid: 794175903ce3d6c45ba0ddb3c0d9614f, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
