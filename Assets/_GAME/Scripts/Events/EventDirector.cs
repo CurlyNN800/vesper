@@ -39,20 +39,103 @@ namespace Vesper.Events
         private GUIStyle hintStyle;
         private readonly HashSet<TrackEventKind> locationTitles = new HashSet<TrackEventKind>();
 
-        private void ShowLocationTitle(TrackEvent e)
+
+        private static readonly (string clip, float distance, string text)[] Thoughts =
         {
-            string title;
-            switch (e.kind)
+            ("vesper_thought_arrival", 0f, "Две тысячи сорок первый. Надо добраться до «Веспера». Если там ещё кто-то жив, они оставят огни."),
+            ("vesper_thought_outbreak", 15f, "После прорыва почти все погибли. От укуса сначала немеют пальцы. Потом человек перестаёт быть собой."),
+            ("vesper_thought_route", 35f, "Нас было трое. Помню фонарь у самого лица. Дальше путевой дом и станция. Посмотрю, что мы там оставили."),
+            ("vesper_thought_hut", 108f, "В доме кто-то пытался согреться. Зачем я помню, куда он положил куртку?"),
+            ("vesper_thought_swamp", 190f, "У воды виден ремень рюкзака. Мы проходили здесь в темноте. Тогда я не оглянулся."),
+            ("vesper_thought_bridge", 420f, "Рельсы ещё держатся. Если огни на базе горят, у них должно было хватить времени ответить."),
+            ("vesper_thought_finger", 770f, "На базе нас учили проверять пальцы. Если больше не чувствуешь их, яд уже пошёл дальше."),
+            ("vesper_thought_station", 810f, "Я помню эти дома с другой стороны. Странно, что вспомнил именно сейчас."),
+            ("vesper_thought_second_pass", 1080f, "Я видел эту платформу дважды. На втором проезде всё было на своём месте. Кроме него."),
+            ("vesper_thought_tunnel", 1240f, "Когда гаснет свет, держись за рычаг. Это он мне сказал. Или я ему?"),
+            ("vesper_thought_gate", 1370f, "Три черты на воротах. Я помню, кто их сделал. Почему тогда мне кажется, что я здесь впервые?"),
+            ("vesper_thought_base", 1410f, "Огни горят. Почему тогда никто не отвечает? У ворот тела. Может, здесь уже все мертвы. Проверю передатчик."),
+            ("vesper_thought_radio", 1490f, "Огни остались, а голоса пропали. Надо дойти до передатчика. Может, запись ещё крутится."),
+        };
+        private AudioSource narration;
+        private int thoughtIndex;
+        private float nextThought;
+        private bool routeStarted;
+
+        private void PlayThought(float distance)
+        {
+            if (thoughtIndex >= Thoughts.Length || Camera.main == null ||
+                Vesper.UI.GameFlow.Instance?.Current != Vesper.UI.GameFlow.State.Playing ||
+                Vesper.Cutscenes.VideoCutscene.Active != null ||
+                Vesper.Flashbacks.Flashback.Instance?.Running == true)
+                return;
+
+            if (!routeStarted)
             {
-                case TrackEventKind.HutStop: title = "1. Путевой дом"; break;
-                case TrackEventKind.Station: title = "2. Станция"; break;
-                case TrackEventKind.BaseView: title = "3. VESPER"; break;
-                default: return;
+                routeStarted = true;
+                nextThought = Time.time + 1.8f;
+                if (distance > 120f)
+                {
+                    while (thoughtIndex + 1 < Thoughts.Length && Thoughts[thoughtIndex + 1].distance <= distance)
+                        thoughtIndex++;
+                }
             }
-            var flow = Vesper.UI.GameFlow.Instance;
-            if (flow != null && flow.Current != Vesper.UI.GameFlow.State.Playing) return;
-            if (Vesper.Cutscenes.SubtitleCard.Visible || Camera.main == null) return;
-            if (locationTitles.Add(e.kind)) Vesper.Cutscenes.SubtitleCard.Show(title, 2.8f);
+
+            var line = Thoughts[thoughtIndex];
+            if (distance < line.distance || Time.time < nextThought || Vesper.Cutscenes.SubtitleCard.Visible)
+                return;
+
+            thoughtIndex++;
+            nextThought = Time.time + PlayNarration(line.clip, line.text) + 1.65f;
+        }
+
+        public float PlayNarration(string clip, string text)
+        {
+            if (narration == null)
+            {
+                narration = gameObject.AddComponent<AudioSource>();
+                narration.playOnAwake = false;
+                narration.spatialBlend = 0f;
+                narration.priority = 0;
+            }
+
+            narration.Stop();
+            narration.clip = Resources.Load<AudioClip>("Audio/" + clip);
+            narration.volume = Vesper.Audio.AudioManager.MasterVolume;
+            var duration = Mathf.Max(6f, narration.clip != null ? narration.clip.length + 0.6f : 0f);
+            Vesper.Cutscenes.SubtitleCard.Show(text, duration);
+            if (narration.clip != null)
+                narration.Play();
+            else
+                Debug.LogWarning("[Narration] Не найден клип " + clip, this);
+            return duration;
+        }
+
+        private void ShowStopMarker(float distance)
+        {
+            if (Vesper.UI.GameFlow.Instance?.Current != Vesper.UI.GameFlow.State.Playing ||
+                Vesper.Cutscenes.VideoCutscene.Active != null || Vesper.Cutscenes.SubtitleCard.Visible ||
+                Camera.main == null)
+                return;
+
+            foreach (var e in eventList.events)
+            {
+                if (distance < e.distance - 14f || distance >= e.End || locationTitles.Contains(e.kind))
+                    continue;
+
+                var text = e.kind switch
+                {
+                    TrackEventKind.HutStop => "Путевой дом. Сбавьте ход и осмотрите дверь и дом.",
+                    TrackEventKind.Station => "Станция. Затормозите у турели в середине правой платформы. Возьмите пистолет.",
+                    TrackEventKind.BaseView => "VESPER. Продолжайте до конца путей. У ворот найдите передатчик.",
+                    _ => null
+                };
+                if (text == null)
+                    continue;
+                Vesper.Cutscenes.SubtitleCard.Show(text, 6f);
+                if (Vesper.Cutscenes.SubtitleCard.Visible)
+                    locationTitles.Add(e.kind);
+                return;
+            }
         }
 
         public static EventDirector Instance { get; private set; }
@@ -63,6 +146,7 @@ namespace Vesper.Events
 
         public TrackEventList List => eventList;
         public ITrackProgress Progress => progress;
+        public bool Narrating => narration != null && narration.isPlaying;
         public float Distance => progress != null ? progress.GlobalDistance : 0f;
 
         public void Setup(TrackEventList list, MonoBehaviour source)
@@ -248,6 +332,8 @@ namespace Vesper.Events
                 }
             }
 
+            ShowStopMarker(d);
+            PlayThought(d);
             lastDistance = d;
         }
 

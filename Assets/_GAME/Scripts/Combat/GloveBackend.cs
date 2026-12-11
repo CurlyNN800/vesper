@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -29,10 +30,13 @@ namespace Vesper.Combat
         public const int LeftPosition = 8;
         public const int RightPosition = 9;
 
-        private const float PollSeconds = 5f;
+        private const int VestPosition = 0;
+        private const float PollSeconds = 2f;
 
         private readonly string appId;
         private readonly string apiKey;
+        private readonly string defaultConfig;
+        private readonly Action close;
         private readonly Func<bool> isPlayerRunning;
         private readonly Func<string, string, string, bool> registryAndInit;
         private readonly Func<bool> wsIsConnected;
@@ -49,13 +53,20 @@ namespace Vesper.Combat
         private volatile bool left;
         private volatile bool right;
         private volatile bool vest;
+        private volatile bool playerConnected;
+        private int connectionPolls;
+        private bool vestFailureLogged;
         public bool VestConnected => !broken && vest;
+        public bool CanSendVest => !broken && playerConnected && (vest || string.IsNullOrEmpty(apiKey));
         private volatile string status = "SDK не найден";
 
         public BhapticsBackend(string appId, string apiKey, string typeName = TypeName)
         {
-            this.appId = appId;
-            this.apiKey = apiKey;
+            this.appId = string.IsNullOrWhiteSpace(appId) ? Environment.GetEnvironmentVariable("VESPER_BHAPTICS_APP_ID") : appId;
+            this.apiKey = string.IsNullOrWhiteSpace(apiKey) ? Environment.GetEnvironmentVariable("VESPER_BHAPTICS_API_KEY") : apiKey;
+            if (string.IsNullOrWhiteSpace(this.appId))
+                this.appId = "VESPER";
+            defaultConfig = ReadDefaultConfig();
             var type = FindType(typeName);
             if (type == null)
                 return;
@@ -66,6 +77,7 @@ namespace Vesper.Combat
             playDot = Bind<Func<int, int, int, int[], int, int>>(type, "playDot");
             stopAll = Bind<Func<bool>>(type, "stopAll");
             shutdown = Bind<Action>(type, "bHapticsShutdown");
+            close = Bind<Action>(type, "wsClose");
             Available = isPlayerRunning != null && registryAndInit != null && wsIsConnected != null && isDeviceConnected != null && playDot != null;
             status = Available ? "ожидание bHaptics Player" : "SDK другой версии";
         }
@@ -75,6 +87,21 @@ namespace Vesper.Combat
         public bool Connected => !broken && (left || right);
 
         public string Status => status;
+
+        private static string ReadDefaultConfig()
+        {
+            var directory = Path.GetDirectoryName(Application.dataPath);
+            var config = Path.Combine(directory, "bHapticsDefaultConfig.json");
+            try
+            {
+                return File.Exists(config) ? File.ReadAllText(config) : string.Empty;
+            }
+            catch (IOException)
+            {
+                Debug.LogWarning("[Vest] Не удалось прочитать локальный bHapticsDefaultConfig.json.");
+                return string.Empty;
+            }
+        }
 
         public static Type FindType(string typeName)
         {
@@ -121,6 +148,11 @@ namespace Vesper.Combat
                     return;
                 if (!isPlayerRunning())
                 {
+                    if (started)
+                        close?.Invoke();
+                    started = false;
+                    playerConnected = false;
+                    connectionPolls = 0;
                     left = false;
                     right = false;
                     vest = false;
@@ -130,13 +162,21 @@ namespace Vesper.Combat
 
                 if (!started)
                 {
-                    started = registryAndInit(apiKey ?? "", appId ?? "", "{}");
-                    status = "подключение к bHaptics Player";
-                    return;
+                    close?.Invoke();
+                    var accepted = registryAndInit(apiKey ?? string.Empty, appId, defaultConfig);
+                    started = true;
+                    status = accepted ? "подключение к bHaptics Player" : "SDK ожидает ответа bHaptics Player";
                 }
 
-                if (!wsIsConnected())
+                playerConnected = wsIsConnected();
+                if (!playerConnected)
                 {
+                    if (++connectionPolls >= 5)
+                    {
+                        close?.Invoke();
+                        connectionPolls = 0;
+                        started = false;
+                    }
                     left = false;
                     right = false;
                     vest = false;
@@ -144,17 +184,19 @@ namespace Vesper.Combat
                     return;
                 }
 
+                connectionPolls = 0;
                 left = isDeviceConnected(LeftPosition);
                 right = isDeviceConnected(RightPosition);
-                vest = isDeviceConnected(3);
-                status = left && right ? "обе перчатки" : left ? "левая перчатка" : right ? "правая перчатка" : "перчаток нет";
+                vest = isDeviceConnected(VestPosition);
+                status = vest ? "TactSuit подключён" : string.IsNullOrEmpty(apiKey) ? "Player подключён, прямой вывод без ключа" : left && right ? "обе перчатки" : left ? "левая перчатка" : right ? "правая перчатка" : "перчаток нет";
             }
             catch (Exception e)
             {
                 broken = true;
+                playerConnected = false;
                 left = false;
                 right = false;
-                    vest = false;
+                vest = false;
                 status = "SDK недоступен: " + e.GetType().Name;
             }
             finally
@@ -178,11 +220,30 @@ namespace Vesper.Combat
             }
         }
 
-        public void PlayVest(bool front, int[] motors, int milliseconds)
+        public int PlayVest(bool front, int[] motors, int milliseconds)
         {
-            if (!VestConnected || closed) return;
-            try { playDot(-1, front ? 1 : 2, milliseconds, motors, motors.Length); }
-            catch (Exception e) { Debug.LogWarning("[Vest] " + e.GetType().Name); }
+            if (!CanSendVest || closed) return -1;
+            var frame = new int[32];
+            var offset = front ? 0 : 16;
+            Array.Copy(motors, 0, frame, offset, 4);
+            Array.Copy(motors, 4, frame, offset + 12, 4);
+            try
+            {
+                var request = playDot(-1, VestPosition, milliseconds, frame, frame.Length);
+                if (request < 0 && !vestFailureLogged)
+                {
+                    vestFailureLogged = true;
+                    Debug.LogWarning("[Vest] bHaptics Player отклонил импульс TactSuit.");
+                }
+                return request;
+            }
+            catch (Exception e)
+            {
+                if (!vestFailureLogged)
+                    Debug.LogWarning("[Vest] " + e.GetType().Name);
+                vestFailureLogged = true;
+                return -1;
+            }
         }
 
         public void StopAll()

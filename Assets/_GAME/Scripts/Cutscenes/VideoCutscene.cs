@@ -274,12 +274,20 @@ namespace Vesper.Cutscenes
                         break;
                 }
 
+                if (screenInstance != null)
+                {
+                    var edge = Mathf.Min(Mathf.Clamp01(Time / .55f), Mathf.Clamp01((Duration - Time) / .7f));
+                    var fade = Mathf.SmoothStep(0f, 1f, edge);
+                    var tint = id == PrologueId ? new Color(1f, .93f, .84f) : new Color(.93f, .96f, 1f);
+                    screenInstance.SetColor("_Color", tint * fade);
+                }
                 FireMarks(Time);
                 PlayVoices(Time);
                 yield return null;
             }
 
-            FireMarks(float.PositiveInfinity);
+            if (!skip)
+                FireMarks(Time);
             Debug.Log($"[Video] ■ {id}: {Time:0.0} с, меток сработало {MarksFired}, пульс ×{Pulses}, реплик {VoicesPlayed} (заглушек {VoiceStubs}){(skip ? ", пропущено" : "")}", this);
             Cleanup();
             CutsceneEvents.RaiseEnded(id);

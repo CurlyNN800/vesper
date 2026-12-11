@@ -59,6 +59,10 @@ namespace Vesper.Platform
         private Vector2 pathTerm;
         private Vector2 cueTerm;
         private Vector2 tremorTerm;
+        private Vector2 travelTerm;
+        private Vector3 previousWalkingPosition;
+        private bool walkingSampled;
+        private float walkingPhase;
         private Vector2 cueingTerm;
         private Vector2 manualTerm;
         private DraisineDismount dismount;
@@ -95,6 +99,7 @@ namespace Vesper.Platform
         {
             into.Clear();
             into.Add(new KeyValuePair<string, Vector2>("path", pathTerm));
+            into.Add(new KeyValuePair<string, Vector2>("travel", travelTerm));
             into.Add(new KeyValuePair<string, Vector2>("cue", cueTerm));
             into.Add(new KeyValuePair<string, Vector2>("tremor", tremorTerm));
             into.Add(new KeyValuePair<string, Vector2>("video", VideoOffset));
@@ -378,6 +383,37 @@ namespace Vesper.Platform
                 surface != null ? surface.Tilt.roughness : 0f, PlatformSettings.Intensity);
         }
 
+        private Vector2 TravelMotion(bool active)
+        {
+            if (!active)
+            {
+                walkingSampled = false;
+                return Vector2.zero;
+            }
+
+            var walking = OnFoot ? dismount.WalkingRig : null;
+            if (walking != null)
+            {
+                var position = walking.position;
+                var distance = walkingSampled ? Vector3.ProjectOnPlane(position - previousWalkingPosition, Vector3.up).magnitude : 0f;
+                previousWalkingPosition = position;
+                walkingSampled = true;
+                if (distance > 0.18f || distance < 0.0005f || Time.deltaTime <= 0f)
+                    return Vector2.zero;
+                walkingPhase = Mathf.Repeat(walkingPhase + distance * 6.6f, Mathf.PI * 2f);
+                var strength = Mathf.Clamp01(distance / Time.deltaTime / 1.6f);
+                return new Vector2(0.65f * Mathf.Cos(walkingPhase * 2f), 1.3f * Mathf.Sin(walkingPhase)) * strength;
+            }
+
+            walkingSampled = false;
+            var progress = EventDirector.Instance?.Progress;
+            if (progress == null || progress.Speed <= 0.12f)
+                return Vector2.zero;
+            var strengthAtSpeed = Mathf.Clamp01(progress.Speed / 4f);
+            var phase = progress.GlobalDistance;
+            return new Vector2(1.05f * Mathf.Sin(phase * 0.62f), 1.7f * Mathf.Sin(phase * 0.43f)) * strengthAtSpeed;
+        }
+
         private void Update()
         {
             var path = Vector2.zero;
@@ -401,7 +437,9 @@ namespace Vesper.Platform
             pathTerm = Vector2.Lerp(pathTerm, path, blend);
             cueTerm = Vector2.Lerp(cueTerm, cue, blend);
             tremorTerm = Vector2.Lerp(tremorTerm, tremor, blend);
-            track = pathTerm + cueTerm + tremorTerm;
+            var travel = TravelMotion(playing && !finished && !Failing && VideoCutscene.Active == null);
+            travelTerm = Vector2.Lerp(travelTerm, travel * PlatformSettings.Intensity, blend);
+            track = pathTerm + cueTerm + tremorTerm + travelTerm;
 
             var video = Video();
             VideoOffset = Failing ? Vector2.zero : video;

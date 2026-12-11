@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using Vesper.Combat;
 
 namespace Vesper.Level
@@ -19,7 +20,8 @@ namespace Vesper.Level
         [SerializeField] private float force;
         private XRSimpleInteractable interactable;
         private ITrackDrive drive;
-        private Transform hand;
+        private IXRSelectInteractor hand;
+        private float grabAngle;
         private bool ready;
         private float nextHapticTime;
 
@@ -44,7 +46,10 @@ namespace Vesper.Level
 
         private void OnGrab(SelectEnterEventArgs args)
         {
-            hand = args.interactorObject.transform;
+            hand = args.interactorObject;
+            grabAngle = HandAngle();
+            force = 0.4f;
+            drive.SetBrake(force);
             nextHapticTime = 0f;
         }
 
@@ -80,16 +85,21 @@ namespace Vesper.Level
             force = 0f;
         }
 
+        private float HandAngle()
+        {
+            var toHand = hand.GetAttachTransform(interactable).position - pivot.position;
+            if (pivot.parent != null)
+                toHand = pivot.parent.InverseTransformDirection(toHand);
+            return Mathf.Atan2(toHand.z, toHand.y) * Mathf.Rad2Deg;
+        }
+
         private void Update()
         {
             if (hand != null)
             {
-                var toHand = hand.position - pivot.position;
-                if (pivot.parent != null)
-                    toHand = pivot.parent.InverseTransformDirection(toHand);
-
-                nowAngle = Mathf.Clamp(Mathf.Atan2(toHand.z, toHand.y) * Mathf.Rad2Deg, minAngle, maxAngle);
-                force = Mathf.InverseLerp(restAngle, minAngle, nowAngle);
+                var pull = Mathf.DeltaAngle(HandAngle(), grabAngle);
+                force = Mathf.Lerp(0.4f, 1f, Mathf.InverseLerp(0f, restAngle - minAngle, pull));
+                nowAngle = Mathf.Lerp(restAngle, minAngle, force);
                 drive.SetBrake(force);
 
                 if (force > hapticThreshold && Time.time >= nextHapticTime)

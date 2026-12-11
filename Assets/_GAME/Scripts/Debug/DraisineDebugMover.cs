@@ -174,7 +174,7 @@ namespace Vesper.Debugging
             }
 
             var limit = SpeedLimit;
-            var wanted = Mathf.Min(targetSpeed, limit);
+            var wanted = braking ? 0f : Mathf.Min(targetSpeed, limit);
             var rate = braking ? brakeDeceleration * Mathf.Max(brake, 0.1f) : speed > limit ? brakeDeceleration : acceleration;
             speed = Mathf.MoveTowards(speed, wanted, rate * Time.deltaTime);
             distance += speed * Time.deltaTime;

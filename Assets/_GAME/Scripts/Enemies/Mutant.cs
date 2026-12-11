@@ -81,7 +81,9 @@ namespace Vesper.Enemies
 
         private static readonly Mutant[] ClingOwners = new Mutant[4];
 
-        private readonly RaycastHit[] hits = new RaycastHit[8];
+        private const float Pace = 0.72f;
+        private const float CollisionSkin = 0.055f;
+        private readonly RaycastHit[] hits = new RaycastHit[24];
         private MaterialPropertyBlock block;
         private Collider[] colliders;
         private LevelLayout layout;
@@ -103,6 +105,8 @@ namespace Vesper.Enemies
         private float strength = 1f;
         private float damageScale = 1f;
         private MutantRig rig;
+        private MutantAppearance appearance;
+        private float displayedFlash;
         private MutantAudio sounds;
         private Renderer[] skins = Array.Empty<Renderer>();
         private Color skinColor;
@@ -129,6 +133,7 @@ namespace Vesper.Enemies
         public int Leaps { get; private set; }
         public float Stagger => stagger;
         public MutantRig Rig => rig;
+        internal Transform GuardMarkAnchor => appearance?.GuardMarkAnchor;
         public MutantAudio Sounds => sounds;
         public bool HuntingOnFoot => FootTarget() != null;
         public bool Scripted { get; private set; }
@@ -141,6 +146,14 @@ namespace Vesper.Enemies
                 visual = transform;
             rig = GetComponent<MutantRig>();
             sounds = GetComponent<MutantAudio>();
+            if (visual != transform)
+            {
+                var replacement = gameObject.AddComponent<MutantAppearance>();
+                if (replacement.Install(visual))
+                    appearance = replacement;
+                else
+                    Destroy(replacement);
+            }
             if (body != null)
                 skins = Array.FindAll(GetComponentsInChildren<Renderer>(true), r => r.sharedMaterial == body.sharedMaterial);
         }
@@ -179,10 +192,18 @@ namespace Vesper.Enemies
                 c.enabled = true;
             gameObject.SetActive(true);
             rig?.ResetPose();
+            displayedFlash = 0f;
+            appearance?.ResetPose();
             sounds?.ResetCounters();
             SetState(State.Idle);
             Snap();
             Spawned?.Invoke(this);
+        }
+
+        public void AdvanceFromEntrance()
+        {
+            if (state == State.Idle)
+                SetState(State.Chase);
         }
 
         public void Despawn()
@@ -299,7 +320,13 @@ namespace Vesper.Enemies
             if (state == State.Leap)
             {
                 var t = Mathf.Clamp01(stateTime / leapSeconds);
-                transform.position = Vector3.Lerp(leapFrom, anchor, t) + Vector3.up * (leapHeight * 4f * t * (1f - t));
+                var next = Vector3.Lerp(leapFrom, anchor, t) + Vector3.up * (leapHeight * 4f * t * (1f - t));
+                var delta = next - transform.position;
+                if (delta.sqrMagnitude > 0.0001f && MoveSwept(delta.normalized, delta.magnitude).magnitude + CollisionSkin < delta.magnitude)
+                {
+                    Drop();
+                    return;
+                }
                 if (t < 1f)
                     return;
                 SetState(State.Cling);
@@ -337,7 +364,7 @@ namespace Vesper.Enemies
                 mutant = this,
                 position = transform.position,
                 direction = direction,
-                damage = attackDamage * damageScale,
+                damage = attackDamage * damageScale * .75f,
                 side = hitSide
             });
         }
@@ -350,6 +377,7 @@ namespace Vesper.Enemies
         {
             if (rig != null)
                 rig.Animate(state, state == State.Dead || state == State.Idle ? 0f : velocity.magnitude, AttackPhase, Hiding, Time.deltaTime);
+            appearance?.UpdatePose(state, velocity.magnitude);
         }
 
         private void Fall(float dt)
@@ -493,13 +521,12 @@ namespace Vesper.Enemies
             var distance = away.magnitude;
             var dir = distance > 1e-3f ? away / distance : -transform.forward;
             var gap = MonsterGrace.Radius + 0.5f - distance;
-            speed = Mathf.MoveTowards(speed, gap > 0f ? sprintSpeed : 0f, acceleration * 2f * dt);
+            speed = Mathf.MoveTowards(speed, gap > 0f ? sprintSpeed * Pace : 0f, acceleration * 2f * dt);
             if (gap > 0f)
             {
                 var move = Avoid(dir);
                 var step = Mathf.Min(speed * dt, gap);
-                velocity = move * (step / dt);
-                transform.position += move * step;
+                velocity = MoveSwept(move, step) / dt;
             }
             else
             {
@@ -589,11 +616,11 @@ namespace Vesper.Enemies
             }
 
             var chasing = behaviour == Behaviour.Chaser;
-            var wanted = behind > (chasing ? 4f : sprintDistance) ? sprintSpeed : runSpeed;
+            var wanted = (behind > (chasing ? 4f : sprintDistance) ? sprintSpeed : runSpeed) * Pace;
             if (chasing)
-                wanted *= chaserSpeed;
+                wanted *= Mathf.Lerp(1f, chaserSpeed, .6f);
             if (state == State.Attack)
-                wanted = Mathf.Min(sprintSpeed, targetVelocity.magnitude + 2f);
+                wanted = Mathf.Min(sprintSpeed * Pace, targetVelocity.magnitude + 1.2f);
             if (stagger > 0f && state == State.Chase)
                 wanted *= staggerSpeed;
             speed = Mathf.MoveTowards(speed, wanted, acceleration * dt);
@@ -605,8 +632,7 @@ namespace Vesper.Enemies
             var step = Mathf.Min(speed * dt, to.magnitude + (state == State.Attack ? targetVelocity.magnitude * dt : 0f));
             if (state == State.Attack && to.magnitude < 0.3f)
                 step = targetVelocity.magnitude * dt;
-            velocity = dir * (step / dt);
-            transform.position += dir * step;
+            velocity = MoveSwept(dir, step) / dt;
 
             var look = state == State.Attack ? Vector3.ProjectOnPlane(targetTransform.position - transform.position, Vector3.up) : dir;
             if (look.sqrMagnitude > 1e-4f)
@@ -617,7 +643,7 @@ namespace Vesper.Enemies
             {
                 var lunge = Mathf.Clamp01(1f - (nextAttack - Time.time) / attackInterval);
                 visual.localRotation = Quaternion.Euler(Mathf.Sin(lunge * Mathf.PI) * 25f, 0f, 0f);
-                if (Time.time >= nextAttack && distance <= attackRange)
+                if (Time.time >= nextAttack && distance <= attackRange && AttackPathClear(targetTransform.position + Vector3.up * .9f))
                 {
                     Strike((targetTransform.position - transform.position).normalized, side);
                 }
@@ -663,7 +689,7 @@ namespace Vesper.Enemies
             else if (state == State.Attack && distance > attackRange * 2.5f)
                 SetState(State.Chase);
 
-            var wanted = state == State.Attack ? 0f : runSpeed * Mathf.Lerp(0.6f, 1f, strength);
+            var wanted = state == State.Attack ? 0f : runSpeed * Pace * Mathf.Lerp(0.55f, .9f, strength);
             if (stagger > 0f)
                 wanted *= staggerSpeed;
             speed = Mathf.MoveTowards(speed, wanted, acceleration * dt);
@@ -671,8 +697,7 @@ namespace Vesper.Enemies
             if (state != State.Attack && distance > 2.5f)
                 dir = Avoid(dir);
             var step = Mathf.Min(speed * dt, Mathf.Max(0f, distance - attackRange * 0.6f));
-            velocity = dir * (step / dt);
-            transform.position += dir * step;
+            velocity = MoveSwept(dir, step) / dt;
             if (to.sqrMagnitude > 1e-4f)
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(to.normalized, Vector3.up), turnSpeed * dt);
             Snap();
@@ -681,7 +706,7 @@ namespace Vesper.Enemies
             {
                 var lunge = Mathf.Clamp01(1f - (nextAttack - Time.time) / attackInterval);
                 visual.localRotation = Quaternion.Euler(Mathf.Sin(lunge * Mathf.PI) * 25f, 0f, 0f);
-                if (Time.time >= nextAttack && distance <= attackRange)
+                if (Time.time >= nextAttack && distance <= attackRange && AttackPathClear(foot.position - Vector3.up * .45f))
                 {
                     Strike(to.normalized, Mathf.Sign(Vector3.Dot(foot.right, transform.position - foot.position)));
                 }
@@ -692,28 +717,66 @@ namespace Vesper.Enemies
             }
         }
 
-        private Vector3 Avoid(Vector3 dir)
+        private bool EnvironmentCollider(Collider c) => c != null &&
+            c.GetComponentInParent<Mutant>() == null &&
+            c.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>() == null &&
+            (targetTransform == null || !c.transform.IsChildOf(targetTransform));
+
+        private float ClearDistance(Vector3 direction, float distance, out Vector3 wallNormal)
         {
-            var origin = transform.position + Vector3.up * 0.9f;
-            var count = Physics.SphereCastNonAlloc(origin, radius, dir, hits, 1.6f, ~0, QueryTriggerInteraction.Ignore);
-            var blocked = false;
+            wallNormal = Vector3.zero;
+            if (distance <= .001f)
+                return 0f;
+            var origin = transform.position;
+            var count = Physics.CapsuleCastNonAlloc(origin + Vector3.up * .48f, origin + Vector3.up * 1.16f,
+                radius, direction, hits, distance + CollisionSkin, ~0, QueryTriggerInteraction.Ignore);
+            var clear = distance;
             for (var i = 0; i < count; i++)
             {
-                var c = hits[i].collider;
-                if (c == null || c.transform.IsChildOf(transform) || c.GetComponentInParent<Mutant>() != null)
+                var hit = hits[i];
+                if (!EnvironmentCollider(hit.collider) || hit.normal.y > .64f || Vector3.Dot(direction, hit.normal) >= -.02f)
                     continue;
-                if (targetTransform != null && c.transform.IsChildOf(targetTransform))
+                var allowed = Mathf.Max(0f, hit.distance - CollisionSkin);
+                if (allowed >= clear)
                     continue;
-                if (hits[i].normal.y > 0.6f)
-                    continue;
-                blocked = true;
-                break;
+                clear = allowed;
+                wallNormal = hit.normal;
             }
+            return clear;
+        }
 
-            if (!blocked)
-                return dir;
-            var sideways = Vector3.Cross(Vector3.up, dir) * -side;
-            return (dir * 0.3f + sideways).normalized;
+        private Vector3 Avoid(Vector3 direction)
+        {
+            if (ClearDistance(direction, 1.45f, out var normal) >= 1.45f)
+                return direction;
+            var tangent = Vector3.ProjectOnPlane(direction, normal);
+            tangent.y = 0f;
+            if (tangent.sqrMagnitude < .04f)
+                tangent = Vector3.Cross(Vector3.up, normal) * side;
+            tangent.Normalize();
+            var first = ClearDistance(tangent, .9f, out _);
+            var second = ClearDistance(-tangent, .9f, out _);
+            return second > first + .2f ? -tangent : tangent;
+        }
+
+        private Vector3 MoveSwept(Vector3 direction, float distance)
+        {
+            var step = direction * ClearDistance(direction, distance, out _);
+            transform.position += step;
+            return step;
+        }
+
+        private bool AttackPathClear(Vector3 point)
+        {
+            var origin = transform.position + Vector3.up * .9f;
+            var delta = point - origin;
+            var count = Physics.RaycastNonAlloc(origin, delta.normalized, hits, delta.magnitude, ~0, QueryTriggerInteraction.Ignore);
+            for (var i = 0; i < count; i++)
+            {
+                if (EnvironmentCollider(hits[i].collider))
+                    return false;
+            }
+            return true;
         }
 
         private void Snap()
@@ -729,7 +792,7 @@ namespace Vesper.Enemies
                     continue;
                 if (targetTransform != null && c.transform.IsChildOf(targetTransform))
                     continue;
-                if (hits[i].distance < best)
+                if (hits[i].normal.y > .5f && hits[i].point.y <= transform.position.y + 1.02f && hits[i].distance < best)
                 {
                     best = hits[i].distance;
                     y = hits[i].point.y;
@@ -748,6 +811,15 @@ namespace Vesper.Enemies
             if (body == null)
                 return;
             flash = Mathf.MoveTowards(flash, 0f, dt * 4f);
+            if (appearance != null)
+            {
+                if (!Mathf.Approximately(displayedFlash, flash))
+                {
+                    displayedFlash = flash;
+                    appearance.SetHit(flash);
+                }
+                return;
+            }
             var color = state == State.Dead
                 ? Color.Lerp(new Color(0.32f, 0.16f, 0.13f), new Color(0.05f, 0.04f, 0.04f), Mathf.Clamp01(stateTime * 0.8f))
                 : new Color(0.32f, 0.16f, 0.13f);

@@ -82,6 +82,14 @@ namespace Vesper.Flashbacks
         private float stopped;
         private float elapsed;
         private float scale = 1f;
+        private int voiceBeat;
+        private static readonly (float time, string clip, string text)[] MemoryThoughts =
+        {
+            (2f, "vesper_thought_memory_start", "Эта станция. Мы бежали отсюда в лес. Я слышу наши шаги так, будто это происходит опять."),
+            (15f, "vesper_thought_memory_third", "Третий остался у платформы. Мы звали его, пока слышали ответ. Потом из туннеля донёсся другой голос."),
+            (31f, "vesper_thought_memory_guard", "Я его узнал по куртке. Он дежурил у ворот. После укуса ещё двое суток разговаривал с нами через дверь."),
+            (42f, "vesper_thought_memory_end", "Пальцы перестали слушаться. Он спрятал руку под куртку и сказал, что всё в порядке."),
+        };
         private int wave;
         private int thirdStep;
         private int comradeStep;
@@ -283,10 +291,14 @@ namespace Vesper.Flashbacks
             RunCount++;
             Running = true;
             elapsed = 0f;
-            var available = stationRepeated && progress != null
-                ? Mathf.Max(3f, (station.y - 7f - progress.GlobalDistance) / Mathf.Max(0.5f, Mathf.Abs(progress.Speed)))
-                : duration;
-            scale = Mathf.Min(duration, available) / ScriptLength;
+            var playback = stationRepeated ? Mathf.Clamp(duration + 6f, 48f, 56f) : duration;
+            voiceBeat = 0;
+            scale = playback / ScriptLength;
+            if (stationRepeated && progress != null)
+            {
+                var room = Mathf.Max(1f, station.y - 7f - progress.GlobalDistance - 2f);
+                limiter?.SetSpeedLimit(this, Mathf.Min(1.35f, room / playback));
+            }
             armed = false;
             stopped = 0f;
             wave = 0;
@@ -304,6 +316,8 @@ namespace Vesper.Flashbacks
             hunterComrade = null;
 
             RealityBreaks.Suppressed = true;
+            MemoryLook.FadeTo(.68f, 2.2f);
+            CutsceneEvents.RaiseMemoryStarted("Flashback_Metro");
             health = PlayerHealth.Instance;
             if (health != null)
                 health.FlashbackShield = true;
@@ -372,6 +386,8 @@ namespace Vesper.Flashbacks
             GlitchKit.RestoreAll(this);
             limiter?.ClearSpeedLimit(this);
             RealityBreaks.Suppressed = false;
+            MemoryLook.FadeTo(0f, 2f);
+            CutsceneEvents.RaiseMemoryEnded("Flashback_Metro");
             if (health != null)
                 health.FlashbackShield = false;
             Debug.Log($"[Flashback] Конец{(skipped ? " (пропуск)" : "")}: мутантов было до {PeakMutants}, рывков {Jolts}", this);
@@ -383,7 +399,8 @@ namespace Vesper.Flashbacks
 
         private void MarkGuard(Mutant mutant)
         {
-            var spine = mutant.transform.Find("Visual/HipsBone/SpineBone");
+            var modelSpine = mutant.GuardMarkAnchor;
+            var spine = modelSpine != null ? modelSpine : mutant.transform.Find("Visual/HipsBone/SpineBone");
             if (spine == null)
                 return;
             var shader = Shader.Find("Universal Render Pipeline/Lit");
@@ -399,8 +416,18 @@ namespace Vesper.Flashbacks
             {
                 var stripe = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 stripe.transform.SetParent(guardMark.transform, false);
-                stripe.transform.localPosition = new Vector3(side * 0.23f, 0.28f, 0.66f);
-                stripe.transform.localScale = new Vector3(0.12f, 0.065f, 0.035f);
+                if (modelSpine != null)
+                {
+                    stripe.transform.SetParent(null, true);
+                    stripe.transform.SetPositionAndRotation(mutant.transform.TransformPoint(new Vector3(side * .18f, 1.28f, .20f)), mutant.transform.rotation);
+                    stripe.transform.localScale = new Vector3(.105f, .044f, .032f);
+                    stripe.transform.SetParent(guardMark.transform, true);
+                }
+                else
+                {
+                    stripe.transform.localPosition = new Vector3(side * 0.23f, 0.28f, 0.66f);
+                    stripe.transform.localScale = new Vector3(0.12f, 0.065f, 0.035f);
+                }
                 stripe.GetComponent<Collider>().enabled = false;
                 stripe.GetComponent<Renderer>().sharedMaterial = guardMaterial;
             }
@@ -433,6 +460,11 @@ namespace Vesper.Flashbacks
             elapsed += dt;
             var t = elapsed / Mathf.Max(0.01f, scale);
             Lights(t);
+            if (voiceBeat < MemoryThoughts.Length && t >= MemoryThoughts[voiceBeat].time)
+            {
+                var thought = MemoryThoughts[voiceBeat++];
+                EventDirector.Instance?.PlayNarration(thought.clip, thought.text);
+            }
 
             ThirdBeat(t);
             ComradeBeat(t);
@@ -446,7 +478,7 @@ namespace Vesper.Flashbacks
             if (heroBreath != null && heroBreath.isPlaying)
                 heroBreath.volume = Mathf.Lerp(0.3f, 0.6f, Mathf.Clamp01(t / 30f)) * AudioManager.EffectsMaster;
             PeakMutants = Mathf.Max(PeakMutants, CountLive());
-            if (elapsed >= scale * ScriptLength || (stationRepeated && progress != null && progress.GlobalDistance >= station.y - 7f))
+            if (elapsed >= scale * ScriptLength)
                 Finish(false);
         }
 
@@ -708,7 +740,6 @@ namespace Vesper.Flashbacks
                 {
                     recognitionShown = true;
                     MarkGuard(hunter);
-                    SubtitleCard.Show("Я его узнал по куртке. Он дежурил у ворот.", 4f);
                 }
                 if (t < grab)
                 {

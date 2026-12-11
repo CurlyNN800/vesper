@@ -25,7 +25,6 @@ namespace Vesper.Enemies
         [SerializeField] private Vector2 aheadRange = new Vector2(6f, 45f);
         [Tooltip("Сзади по тоннелю, м от дрезины")]
         [SerializeField] private Vector2 behindRange = new Vector2(14f, 24f);
-        [SerializeField, Range(0f, 1f)] private float behindShare = 0.35f;
         [Tooltip("Сила мутантов туннеля: множитель здоровья, урона и скорости (1 — полная)")]
         [SerializeField, Range(0.1f, 1f)] private float strength = 0.45f;
 
@@ -96,37 +95,30 @@ namespace Vesper.Enemies
         {
             var d = spawner.Progress.GlobalDistance;
             var size = Mathf.Min(maxWaveSize, firstWaveSize + wave);
-            var behind = Mathf.RoundToInt(size * behindShare);
-            var ahead = size - behind;
             var candidates = new List<SpawnPoint>();
             foreach (var point in current.spawns)
             {
                 var delta = point.distance - d;
-                if (delta >= aheadRange.x && delta <= aheadRange.y && Mathf.Abs(point.lateral) > 3f)
+                var ahead = delta >= aheadRange.x && delta <= aheadRange.y;
+                var behind = -delta >= behindRange.x && -delta <= behindRange.y;
+                if (point.distance >= 0f && (layout == null || point.distance <= layout.TotalLength) &&
+                    Mathf.Abs(point.lateral) > 3f && (ahead || behind))
                     candidates.Add(point);
             }
 
             var spawned = 0;
-            for (var i = 0; i < ahead && candidates.Count > 0; i++)
+            for (var i = 0; i < Mathf.Min(size, candidates.Count); i++)
             {
-                var point = candidates[UnityEngine.Random.Range(0, candidates.Count)];
-                var jitter = new Vector3(UnityEngine.Random.Range(-0.8f, 0.8f), 0f, UnityEngine.Random.Range(-0.8f, 0.8f));
-                if (spawner.Spawn(point.position + jitter, point.rotation, strength, i % 2 == 0 ? Mutant.Behaviour.Ambush : Mutant.Behaviour.Leaper) != null)
-                    spawned++;
-            }
-
-            if (candidates.Count == 0)
-                behind += ahead;
-            for (var i = 0; i < behind; i++)
-            {
-                var pose = layout.EvaluateGlobal(d - UnityEngine.Random.Range(behindRange.x, behindRange.y));
-                var lateral = UnityEngine.Random.Range(-1.6f, 1.6f);
-                if (spawner.Spawn(pose.position + pose.Right * lateral, Quaternion.LookRotation(pose.FlatForward), strength, Mutant.Behaviour.Chaser) != null)
-                    spawned++;
+                var point = candidates[(i + wave) % candidates.Count];
+                var mutant = spawner.Spawn(point.position, point.rotation, strength, Mutant.Behaviour.Ambush);
+                if (mutant == null)
+                    continue;
+                mutant.AdvanceFromEntrance();
+                spawned++;
             }
 
             wave++;
-            Debug.Log($"[TunnelAmbush] Волна {wave}: {spawned} мутантов (впереди из проходов {candidates.Count} точек), живых {spawner.ActiveCount}", this);
+            Debug.Log($"[TunnelAmbush] Волна {wave}: {spawned} мутантов (из размеченных проходов {candidates.Count} точек), живых {spawner.ActiveCount}", this);
             WaveSpawned?.Invoke(wave, spawned);
         }
     }

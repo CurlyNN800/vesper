@@ -25,10 +25,10 @@ namespace Vesper.Visuals
 
         public const string ObjectName = "RealityBreaks";
         public const string StainName = "BloodStain";
-        public const float MinDuration = 0.3f;
-        public const float MaxDuration = 0.7f;
+        public const float MinDuration = 1.3f;
+        public const float MaxDuration = 2.35f;
 
-        private const float Fade = 0.08f;
+        private const float Fade = 0.28f;
         private const float BreakDistance = 0.85f;
         private const float BreakHeight = 1.05f;
         private const float VignetteDistance = 1.2f;
@@ -392,9 +392,11 @@ namespace Vesper.Visuals
             var image = images[kind];
             breakMaterial.SetTexture(MainTexId, image);
             var aspect = image != null && image.height > 0 ? (float)image.width / image.height : 1f;
-            breakQuad.localScale = new Vector3(BreakHeight * aspect, BreakHeight, 1f);
+            var height = Mathf.Max(BreakHeight, 2f * BreakDistance * Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad * .5f) * 1.17f);
+            var width = Mathf.Max(height * aspect, height * cam.aspect);
+            breakQuad.localScale = new Vector3(width, height, 1f);
             breakQuad.localPosition = new Vector3(Random.Range(-0.04f, 0.04f), kind == (int)Kind.Face || kind == (int)Kind.Sky ? 0.06f : Random.Range(-0.04f, 0.02f), BreakDistance);
-            breakDuration = Random.Range(Mathf.Lerp(MinDuration, 0.45f, strength), Mathf.Lerp(0.45f, MaxDuration, strength));
+            breakDuration = Random.Range(Mathf.Lerp(MinDuration, 1.7f, strength), Mathf.Lerp(1.7f, MaxDuration, strength));
             breakPeak = Mathf.Lerp(0.3f, 0.85f, strength);
             breakStart = Time.unscaledTime;
             showing = true;
@@ -440,7 +442,7 @@ namespace Vesper.Visuals
             }
 
             var envelope = Mathf.Clamp01(Mathf.Min(t / Fade, (breakDuration - t) / Fade));
-            var flash = Mathf.Clamp01(1f - t / 0.16f) * 0.55f * Mathf.Lerp(0.5f, 1f, BreakSettings.Strength);
+            var flash = Mathf.Clamp01(1f - t / 0.16f) * 0.25f * Mathf.Lerp(0.5f, 1f, BreakSettings.Strength);
             breakMaterial.SetColor(ColorId, new Color(1f, 1f, 1f, breakPeak * envelope));
             breakMaterial.SetFloat(FlashId, flash * envelope);
         }

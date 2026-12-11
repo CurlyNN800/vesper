@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using Vesper.Events;
 
 namespace Vesper.Finale
@@ -13,6 +14,7 @@ namespace Vesper.Finale
         [SerializeField] private XRSimpleInteractable lever;
         [SerializeField] private Transform leverPivot;
         [SerializeField] private Renderer lamp;
+        [SerializeField] private GameObject lanternModel;
         [Tooltip("Место под рацию: сюда ставится/привязывается рация игрока")]
         [SerializeField] private Transform radioSlot;
         [Tooltip("Включать только когда рация стоит в слоте (SetRadioDocked)")]
@@ -33,10 +35,12 @@ namespace Vesper.Finale
         private bool activated;
         private bool radioDocked;
         private float leverAngle;
+        private FinaleControls controls;
 
         public static Transmitter Current => All.Count > 0 ? All[0] : null;
 
         public Transform RadioSlot => radioSlot;
+        internal GameObject LanternModel => lanternModel;
         public bool PlayerNear => near;
         public bool Activated => activated;
         public bool RadioDocked => radioDocked;
@@ -60,6 +64,9 @@ namespace Vesper.Finale
             block = new MaterialPropertyBlock();
             leverAngle = leverOffAngle;
             ApplyVisual(0f);
+            controls = GetComponent<FinaleControls>();
+            if (controls == null)
+                controls = gameObject.AddComponent<FinaleControls>();
         }
 
         private void OnEnable()
@@ -68,7 +75,7 @@ namespace Vesper.Finale
             if (lever == null)
                 return;
             lever.selectEntered.AddListener(OnLeverSelected);
-            lever.activated.AddListener(OnLeverActivated);
+            lever.selectExited.AddListener(OnLeverReleased);
         }
 
         private void OnDisable()
@@ -77,7 +84,7 @@ namespace Vesper.Finale
             if (lever != null)
             {
                 lever.selectEntered.RemoveListener(OnLeverSelected);
-                lever.activated.RemoveListener(OnLeverActivated);
+                lever.selectExited.RemoveListener(OnLeverReleased);
             }
 
             if (near)
@@ -87,9 +94,11 @@ namespace Vesper.Finale
             }
         }
 
-        private void OnLeverSelected(SelectEnterEventArgs args) => Activate();
+        private void OnLeverSelected(SelectEnterEventArgs args) => controls?.GrabTuner(args.interactorObject);
 
-        private void OnLeverActivated(ActivateEventArgs args) => Activate();
+        private void OnLeverReleased(SelectExitEventArgs args) => controls?.ReleaseTuner(args.interactorObject);
+
+        internal Vector3 GripPosition(IXRSelectInteractor hand) => hand.GetAttachTransform(lever).position;
 
         public void SetRadioDocked(bool docked)
         {
@@ -144,7 +153,7 @@ namespace Vesper.Finale
                 }
             }
 
-            var target = activated ? leverOnAngle : leverOffAngle;
+            var target = activated ? leverOnAngle : Mathf.Lerp(leverOffAngle, leverOnAngle, controls != null ? controls.Tuned : 0f);
             leverAngle = Mathf.MoveTowards(leverAngle, target, 260f * Time.deltaTime);
             var pulse = activated ? 0.6f + 0.4f * Mathf.Sin(Time.time * 7f) : (near ? 0.35f + 0.25f * Mathf.Sin(Time.time * 2.5f) : 0.15f);
             ApplyVisual(pulse);

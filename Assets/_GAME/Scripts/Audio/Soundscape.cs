@@ -169,7 +169,8 @@ namespace Vesper.Audio
                     beds[bed] = source;
             }
 
-            var full = ambientVolume * AudioManager.MasterVolume;
+            var voice = Vesper.Events.EventDirector.Instance?.Narrating == true;
+            var full = ambientVolume * AudioManager.MasterVolume * (voice ? 0.38f : 1f);
             var step = Time.unscaledDeltaTime / fadeSeconds * Mathf.Max(full, 0.1f);
             foreach (var pair in beds)
             {

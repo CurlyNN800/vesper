@@ -35,7 +35,6 @@ namespace Vesper.EditorSetup
             var ok = false;
             try
             {
-                PrepareStory();
                 ok = Run(out _);
             }
             catch (Exception e)
@@ -46,37 +45,25 @@ namespace Vesper.EditorSetup
             EditorApplication.Exit(ok ? 0 : 1);
         }
 
-        private static void PrepareStory()
+        private static void ValidateStory()
         {
-            var texts = new Dictionary<string, string> {
-                {"Note_Forest_HutDoor", "Всю ночь его трясло. Накрыл своей курткой. Под утро попросил отвернуть фонарь — говорит, в глазах всё ещё светло"},
-                {"Note_Forest_HutInside", "Попросил его подержать фонарь, пока меняю бинт. Фонарь выпал. Он даже не почувствовал. Замотал потуже. Пошли дальше"},
-                {"Note_Metro_Order", "При прорыве выходить через станцию в лес. Дежурному оставить путевые огни включёнными"},
-                {"Note_Metro_Third", "Если разойдёмся в темноте, жду у дрезины. Ключ у меня. В этот раз точно у меня"}
+            var required = new HashSet<string>
+            {
+                "Note_Forest_HutDoor", "Note_Forest_HutInside",
+                "Note_Metro_Order", "Note_Metro_Third", "Note_Base_Journal"
             };
-            foreach(var guid in AssetDatabase.FindAssets("t:NoteData", new[]{"Assets/_GAME/Data/Notes"}))
+            foreach (var name in new[] { "Forest", "Metro", "Base" })
             {
-                var note=AssetDatabase.LoadAssetAtPath<Vesper.Notes.NoteData>(AssetDatabase.GUIDToAssetPath(guid));
-                if(note == null || !texts.TryGetValue(note.name,out var body)) continue;
-                note.body=body;
-                if(note.name=="Note_Forest_HutInside") note.title="Бинт";
-                if(note.name=="Note_Metro_Order") note.title="Распоряжение";
-                EditorUtility.SetDirty(note);
-            }
-            var hidden=new HashSet<string>{"Note_Forest_Track","Note_Forest_House2","Note_Forest_SwampPost","Note_Forest_Swamp","Note_Base_Shift"};
-            foreach(var name in new[]{"Forest","Metro","Base"})
-            {
-                var scene=EditorSceneManager.OpenScene(GrayboxKit.ScenePath(name),OpenSceneMode.Single);
-                foreach(var note in UnityEngine.Object.FindObjectsByType<Vesper.Notes.Note>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+                EditorSceneManager.OpenScene(GrayboxKit.ScenePath(name), OpenSceneMode.Single);
+                foreach (var note in UnityEngine.Object.FindObjectsByType<Vesper.Notes.Note>(FindObjectsSortMode.None))
                 {
-                    if(note.Data==null) continue;
-                    if(hidden.Contains(note.Data.name)) note.gameObject.SetActive(false);
-                    else note.SetData(note.Data);
+                    if (note.Data != null && !string.IsNullOrWhiteSpace(note.Data.body))
+                        required.Remove(note.Data.name);
                 }
-                EditorSceneManager.MarkSceneDirty(scene);
-                EditorSceneManager.SaveScene(scene);
             }
-            AssetDatabase.SaveAssets();
+
+            if (required.Count != 0)
+                throw new InvalidOperationException("В сценах не найдены активные сюжетные записки: " + string.Join(", ", required));
         }
 
         public static void Check()
@@ -144,6 +131,18 @@ namespace Vesper.EditorSetup
                     problems.Add($"Нет сцены {GrayboxKit.ScenePath(name)}.");
             }
 
+            foreach (var name in new[] { "InfectedWorker", "InfectedGuard" })
+            {
+                var resource = "Infected/" + name;
+                var model = Resources.Load<GameObject>(resource);
+                var clips = Resources.LoadAll<AnimationClip>(resource);
+                if (model == null || model.GetComponentInChildren<SkinnedMeshRenderer>(true) == null)
+                    problems.Add($"Не импортировалась модель мутанта {name}.");
+                foreach (var pose in new[] { "Idle", "Run", "Death" })
+                    if (!clips.Any(clip => string.Equals(clip.name.Substring(clip.name.LastIndexOf('|') + 1), pose, StringComparison.OrdinalIgnoreCase)))
+                        problems.Add($"У модели {name} отсутствует анимация {pose}.");
+            }
+
             var xr = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTargetGroup.Standalone);
             if (xr == null)
                 problems.Add("Нет настроек XR Plug-in Management для Windows.");
@@ -152,6 +151,15 @@ namespace Vesper.EditorSetup
 
             if (problems.Count > 0)
                 return problems;
+
+            try
+            {
+                ValidateStory();
+            }
+            catch (InvalidOperationException e)
+            {
+                problems.Add(e.Message);
+            }
 
             EditorSceneManager.OpenScene(GrayboxKit.ScenePath("Core"), OpenSceneMode.Single);
             var futurift = UnityEngine.Object.FindFirstObjectByType<FuturiftOutput>(FindObjectsInactive.Include);

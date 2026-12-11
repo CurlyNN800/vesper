@@ -22547,6 +22547,7 @@ MonoBehaviour:
   lever: {fileID: 1584776248}
   leverPivot: {fileID: 774507924}
   lamp: {fileID: 188755694}
+  lanternModel: {fileID: 100100000, guid: 45ef1708f3745d3448f8b0f74f4c0763, type: 3}
   radioSlot: {fileID: 1874263586}
   requireRadio: 0
   nearRadius: 2.4

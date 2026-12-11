@@ -390,7 +390,12 @@ namespace Vesper.Combat
     public sealed class VestFeedback : MonoBehaviour
     {
         public static bool Enabled = true;
-        private float until, nextPrickle, nextRecoil;
+        private float until, nextPrickle, nextRecoil, nextRide, nextPump, nextBrake;
+        private bool wasConnected;
+        private string lastStatus;
+        private readonly LocalVestPlayer localPlayer = new LocalVestPlayer();
+        private bool heartbeatPlayed;
+        private float nextSceneCue;
         private string last = "Ready";
         private int[] dots = new int[8];
         private bool front;
@@ -398,17 +403,40 @@ namespace Vesper.Combat
         private void OnEnable()
         {
             PlayerHealth.PlayerHit += Hit;
+            CutsceneEvents.Started += SceneStarted;
+            Vesper.Level.DrivingEvents.LeverPushed += Pump;
+            Vesper.Level.DrivingEvents.BrakeChanged += Brake;
+            Vesper.Notes.NoteEvents.Read += ReadNote;
             CutsceneEvents.Heartbeat += Beat;
+            CutsceneEvents.MemoryStarted += Memory;
+            CutsceneEvents.FinaleShot += Finale;
+            CutsceneEvents.Motion += SceneMotion;
+            CutsceneEvents.RadioBeep += SceneRadio;
+            CutsceneEvents.MemoryEnded += MemoryEnd;
+            Vesper.Finale.FinaleEvents.Flooding += SceneFlood;
             Pistol.PistolFired += OnVestPistol;
             DraisineTurret.TurretFired += Turret;
         }
         private void OnDisable()
         {
             PlayerHealth.PlayerHit -= Hit;
+            CutsceneEvents.Started -= SceneStarted;
+            Vesper.Level.DrivingEvents.LeverPushed -= Pump;
+            Vesper.Level.DrivingEvents.BrakeChanged -= Brake;
+            Vesper.Notes.NoteEvents.Read -= ReadNote;
             CutsceneEvents.Heartbeat -= Beat;
+            CutsceneEvents.MemoryStarted -= Memory;
+            CutsceneEvents.FinaleShot -= Finale;
+            CutsceneEvents.Motion -= SceneMotion;
+            CutsceneEvents.RadioBeep -= SceneRadio;
+            CutsceneEvents.MemoryEnded -= MemoryEnd;
+            Vesper.Finale.FinaleEvents.Flooding -= SceneFlood;
+            StopAllCoroutines();
+            localPlayer.Dispose();
             Pistol.PistolFired -= OnVestPistol;
             DraisineTurret.TurretFired -= Turret;
             if (director != null) director.Entered -= Enter;
+            director = null;
         }
         private void Update()
         {
@@ -418,6 +446,36 @@ namespace Vesper.Combat
                 director = EventDirector.Instance;
                 if (director != null) director.Entered += Enter;
             }
+            var backend = HapticsOutput.Backend as BhapticsBackend;
+            if (Enabled && backend?.VestConnected != true)
+                localPlayer.Tick(Time.unscaledTime);
+            var connectionStatus = VestStatus(backend);
+            var connected = backend != null && backend.VestConnected;
+            if (connectionStatus != lastStatus)
+            {
+                lastStatus = connectionStatus;
+                Debug.Log("[Vest] " + lastStatus);
+            }
+            if (UnityEngine.InputSystem.Keyboard.current?.vKey.wasPressedThisFrame == true)
+            {
+                var result = Send("Тест жилета", true, new[] { 40, 45, 45, 40, 28, 35, 35, 28 }, 380);
+                Debug.Log($"[Vest] Тест: {connectionStatus}, {result}");
+            }
+            if (connected != wasConnected)
+            {
+                wasConnected = connected;
+                Debug.Log(connected ? "[Vest] TactSuit подключён." : "[Vest] TactSuit отключён.");
+            }
+
+            var now = Time.unscaledTime;
+            if (Time.timeScale > 0 && VideoCutscene.Active == null &&
+                Vesper.UI.GameFlow.Instance?.Current == Vesper.UI.GameFlow.State.Playing &&
+                director?.Progress?.Speed > 0.6f && now >= nextRide && now >= until)
+            {
+                nextRide = now + 1.55f;
+                Send("Ход дрезины", false, new[] { 0, 0, 0, 0, 12, 19, 19, 12 }, 155);
+            }
+
             if (DarkHourEvents.Active && Time.timeScale > 0 && Time.unscaledTime >= nextPrickle)
             {
                 nextPrickle = Time.unscaledTime + UnityEngine.Random.Range(2f, 4f);
@@ -425,6 +483,28 @@ namespace Vesper.Combat
                 Send("Hallucination", UnityEngine.Random.value > .5f, m, 110);
             }
         }
+        private void Pump(float amount)
+        {
+            if (Time.unscaledTime < nextPump || amount <= 0f)
+                return;
+            nextPump = Time.unscaledTime + 0.34f;
+            Send("Рычаг", false, new[] { 0, 0, 0, 0, 12, 24, 24, 12 }, 125);
+        }
+
+        private void Brake(float force)
+        {
+            if (force < 0.35f || Time.unscaledTime < nextBrake)
+                return;
+            nextBrake = Time.unscaledTime + 0.5f;
+            Send("Торможение", true, new[] { 10, 21, 21, 10, 0, 0, 0, 0 }, 135);
+        }
+
+        private void ReadNote(Vesper.Notes.NoteData data)
+        {
+            if (data != null && Time.unscaledTime >= until)
+                Send("Записка", true, new[] { 0, 12, 12, 0, 0, 0, 0, 0 }, 100);
+        }
+
         private void Enter(TrackEvent e)
         {
             if (e.kind == TrackEventKind.DeadEnd) Send("Impact", true, new[]{65,65,75,75,50,50,30,30}, 180);
@@ -433,15 +513,58 @@ namespace Vesper.Combat
         {
             var m = new int[8];
             int v = Mathf.RoundToInt(Mathf.Lerp(25,75,hit.strength));
-            for(int i=0;i<8;i++) m[i] = Mathf.Abs(hit.side)<.2f || (i%2==0)==(hit.side<0) ? v : v/4;
+            var hitFront = hit.localDirection.z <= 0f;
+            for (var i = 0; i < m.Length; i++)
+            {
+                var left = hitFront ? i % 4 < 2 : i % 4 >= 2;
+                m[i] = Mathf.Abs(hit.side) < .2f || left == (hit.side < 0f) ? v : v / 4;
+            }
             Send("Mutant contact", hit.localDirection.z <= 0, m, 160);
         }
-        private void Beat(string id) { StartCoroutine(DoubleBeat()); }
+        private void SceneStarted(string id)
+        {
+            heartbeatPlayed = false;
+            if (id == VideoCutscene.PrologueId)
+                Beat(id);
+            else if (id == VideoCutscene.FinaleId)
+                Send("Финал", true, new[] { 10, 18, 18, 10, 0, 0, 0, 0 }, 180);
+        }
+
+        private void Memory(string id) => Send("Воспоминание", false, new[] { 22, 32, 32, 22, 0, 0, 0, 0 }, 200);
+        private void Finale(string id)
+        {
+            Send("Финальный импульс", true, new[] { 22, 38, 38, 22, 12, 22, 22, 12 }, 155);
+        }
+
+        private void SceneMotion(string id, CutsceneMotionMark mark)
+        {
+            if (Time.unscaledTime < nextSceneCue || mark.strength < .12f)
+                return;
+            if (mark.kind != CutsceneMotionKind.Jolt && mark.kind != CutsceneMotionKind.Shake && mark.kind != CutsceneMotionKind.Fall)
+                return;
+            nextSceneCue = Time.unscaledTime + .42f;
+            var value = Mathf.RoundToInt(Mathf.Lerp(13f, 34f, mark.strength));
+            Send("Движение в катсцене", mark.pitch < 0f, new[] { value / 2, value, value, value / 2, 0, 0, 0, 0 }, 170);
+        }
+
+        private void SceneRadio(string id) => Send("Сигнал передатчика", true, new[] { 8, 24, 24, 8, 0, 0, 0, 0 }, 130);
+
+        private void MemoryEnd(string id) => Send("Возвращение из воспоминания", true, new[] { 0, 16, 16, 0, 0, 0, 0, 0 }, 170);
+
+        private void SceneFlood() => Send("Финальная вспышка", true, new[] { 14, 26, 26, 14, 0, 0, 0, 0 }, 255);
+
+        private void Beat(string id)
+        {
+            if (heartbeatPlayed)
+                return;
+            heartbeatPlayed = true;
+            StartCoroutine(DoubleBeat());
+        }
         private System.Collections.IEnumerator DoubleBeat()
         {
-            Send("Heartbeat", true, new[]{0,0,22,22,0,0,0,0}, 85);
+            Send("Heartbeat", true, new[] { 0, 22, 22, 0, 0, 0, 0, 0 }, 110);
             yield return new WaitForSecondsRealtime(.22f);
-            Send("Heartbeat", true, new[]{0,0,16,16,0,0,0,0}, 75);
+            Send("Heartbeat", true, new[] { 0, 16, 16, 0, 0, 0, 0, 0 }, 100);
         }
         private void OnVestPistol(PistolShot shot) { Recoil("Pistol", 24); }
         private void Turret(TurretShot shot) { Recoil("Turret", 16); }
@@ -449,23 +572,39 @@ namespace Vesper.Combat
         {
             if (Time.unscaledTime < nextRecoil) return;
             nextRecoil = Time.unscaledTime + .22f;
-            Send(name, true, new[]{v,v,0,0,0,0,0,0}, 65);
+            Send(name, true, new[] { v / 2, v, v, v / 2, 0, 0, 0, 0 }, 110);
         }
-        private void Send(string name, bool isFront, int[] m, int ms)
+        private string VestStatus(BhapticsBackend backend) =>
+            backend?.VestConnected == true ? backend.Status : localPlayer.Status;
+
+        private string Send(string name, bool isFront, int[] m, int ms)
         {
-            if (!Enabled) return;
+            if (!Enabled) return "жилет выключен в игре";
             last=name; front=isFront; dots=m; until=Time.unscaledTime+ms/1000f;
-            if (HapticsOutput.Backend is BhapticsBackend b) b.PlayVest(front,m,ms);
+            var backend = HapticsOutput.Backend as BhapticsBackend;
+            if (backend?.VestConnected != true && localPlayer.Play(isFront, m, ms))
+                return "кадр передан в локальный канал";
+            var request = backend?.PlayVest(front, m, ms) ?? -1;
+            if (request < 0 && backend?.VestConnected == true && localPlayer.Play(isFront, m, ms))
+                return "кадр передан в локальный канал";
+            return $"SDK request={request}";
         }
         private void OnGUI()
         {
             if (UnityEngine.XR.XRSettings.isDeviceActive) return;
             var b=HapticsOutput.Backend as BhapticsBackend;
             GUILayout.BeginArea(new Rect(Screen.width-245, 12, 235, 155), GUI.skin.box);
-            GUILayout.Label("Vest: " + (b != null && b.VestConnected ? "connected" : "emulator"));
+            GUILayout.Label(VestStatus(b));
+            GUILayout.Label("V — тест жилета");
             Enabled=GUILayout.Toggle(Enabled,"Vest enabled");
             GUILayout.Label(last + (front ? " / front" : " / back"));
-            for(int i=0;i<4;i++) GUILayout.Label((Time.unscaledTime<until?dots[i*2]:0)+"   |   "+(Time.unscaledTime<until?dots[i*2+1]:0));
+            for (var row = 0; row < 2; row++)
+            {
+                var i = row * 4;
+                GUILayout.Label(Time.unscaledTime < until
+                    ? $"{dots[i]}   {dots[i + 1]}   {dots[i + 2]}   {dots[i + 3]}"
+                    : "0   0   0   0");
+            }
             GUILayout.EndArea();
         }
     }

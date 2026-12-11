@@ -32,13 +32,13 @@ namespace Vesper.Cutscenes
         {
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             var adjust = profile.Add<ColorAdjustments>(true);
-            adjust.saturation.Override(-80f);
-            adjust.colorFilter.Override(new Color(0.85f, 0.8f, 1f));
-            adjust.contrast.Override(25f);
+            adjust.saturation.Override(19f);
+            adjust.colorFilter.Override(new Color(0.91f, 0.79f, 1f));
+            adjust.contrast.Override(17f);
             var grain = profile.Add<FilmGrain>(true);
-            grain.intensity.Override(0.7f);
+            grain.intensity.Override(0.28f);
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.5f);
+            vignette.intensity.Override(0.3f);
             vignette.color.Override(Color.black);
             var lens = profile.Add<LensDistortion>(true);
             lens.intensity.Override(-0.2f);

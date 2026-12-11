@@ -43,13 +43,6 @@ namespace Vesper.UI
         [SerializeField] private Key restartKey = Key.F10;
         [SerializeField] private InputAction menuButton = new InputAction("Menu", InputActionType.Button, "<XRController>{LeftHand}/menu");
 
-        [Header("Конец игры")]
-        [Tooltip("Сколько секунд держать финальный титр, прежде чем выравнивать капсулу, с")]
-        [SerializeField, Min(0f)] private float endDelay = 5f;
-        [Tooltip("Сколько максимум ждать, пока капсула придёт в 0, с")]
-        [SerializeField, Min(0f)] private float endLevelTimeout = 8f;
-        [SerializeField, Range(0.05f, 2f)] private float endLevelTolerance = 0.3f;
-
         private const float SettingsLeft = -222f;
         private const float SettingsRight = 222f;
         private const int SettingsFont = 26;
@@ -68,7 +61,6 @@ namespace Vesper.UI
         private GameObject settingsPage;
         private bool settingsOpen;
         private GameObject endPage;
-        private Coroutine ending;
         private Text intensityLabel;
         private Text hapticsLabel;
         private Text peacefulLabel;
@@ -147,29 +139,40 @@ namespace Vesper.UI
 
         private void OnFinaleEnded()
         {
-            if (ending == null && state != State.End)
-                ending = StartCoroutine(EndRoutine());
-        }
-
-        private IEnumerator EndRoutine()
-        {
-            Debug.Log($"[GameFlow] Финал: титр {endDelay:0.#} с, затем выравнивание капсулы и «Конец»");
-            yield return new WaitForSecondsRealtime(endDelay);
-            while (CutscenePlayer.Instance != null && CutscenePlayer.Instance.Playing)
-                yield return null;
-            var futurift = FindFirstObjectByType<FuturiftOutput>();
-            for (var waited = 0f; waited < endLevelTimeout && !CapsuleLevel(futurift); waited += Time.unscaledDeltaTime)
-                yield return null;
-            ending = null;
+            if (state == State.End)
+                return;
             TitleCard.HideText();
             SetState(State.End);
+            StartCoroutine(ShowMetroAfterFinale());
         }
 
-        private bool CapsuleLevel(FuturiftOutput futurift)
+        private IEnumerator ShowMetroAfterFinale()
         {
-            if (futurift == null || !futurift.IsRunning)
-                return true;
-            return Mathf.Abs(futurift.SentPitch) <= endLevelTolerance && Mathf.Abs(futurift.SentRoll) <= endLevelTolerance;
+            var director = Vesper.Events.EventDirector.Instance;
+            var station = director?.List?.Find(Vesper.Events.TrackEventKind.Station);
+            if (station == null || director.Progress is not Component draisine)
+                yield break;
+
+            var dismount = draisine.GetComponent<DraisineDismount>();
+            dismount?.ForceMount();
+            director.Progress.PlaceAt(station.distance + 18f);
+            var deadline = Time.realtimeSinceStartup + 8f;
+            var metro = SceneManager.GetSceneByName(station.scene);
+            while (state == State.End && !metro.isLoaded && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+                metro = SceneManager.GetSceneByName(station.scene);
+            }
+
+            if (state != State.End || !metro.isLoaded)
+                yield break;
+            var atmosphere = Vesper.Atmosphere.LocationAtmosphere.ForScene(metro);
+            var time = Vesper.Atmosphere.TimeOfDayController.Instance;
+            if (time != null && atmosphere?.DefaultPreset != null)
+                time.SetImmediate(atmosphere.DefaultPreset);
+            if (dismount != null && dismount.FindExit(out var point, out var outward))
+                dismount.PlaceOnFoot(point, draisine.transform.forward - outward * 0.8f);
+            PlaceCanvas();
         }
 
         private void OnDestroy()
@@ -484,7 +487,7 @@ namespace Vesper.UI
 
             endPage = Page(go.transform, "End");
             var backdrop = Element<Image>(endPage.transform, "Backdrop", Vector2.zero, new Vector2(900f, 640f));
-            backdrop.color = new Color(0.02f, 0.02f, 0.022f, 1f);
+            backdrop.color = new Color(0.02f, 0.02f, 0.022f, 0.55f);
             Label(endPage.transform, "Конец", new Vector2(0f, 190f), 96, FontStyle.Bold, new Color(0.6f, 0.05f, 0.05f), 130f);
             Button(endPage.transform, "Начать заново", new Vector2(0f, 10f), new Vector2(460f, 100f), Restart);
             Button(endPage.transform, "Выход", new Vector2(0f, -130f), new Vector2(460f, 100f), Quit);

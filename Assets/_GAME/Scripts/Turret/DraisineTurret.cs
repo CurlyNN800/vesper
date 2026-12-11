@@ -57,7 +57,7 @@ namespace Vesper.Turret
 
         private readonly List<Transform> hands = new List<Transform>();
         private readonly HashSet<Transform> triggers = new HashSet<Transform>();
-        private readonly RaycastHit[] hitBuffer = new RaycastHit[16];
+        private readonly RaycastHit[] hitBuffer = new RaycastHit[64];
         private MaterialPropertyBlock block;
         private float yaw;
         private float pitch;
@@ -67,6 +67,7 @@ namespace Vesper.Turret
         private float flashUntil;
         private bool overheated;
         private bool desktopManned;
+        private bool stationMounted;
 
         [Header("Отладка: клавиатура")]
         [SerializeField] private bool keyboardDebug = true;
@@ -198,7 +199,9 @@ namespace Vesper.Turret
             {
                 if (t == null || !t.isActiveAndEnabled)
                     continue;
-                var score = t.AimScore(direction);
+                if (t.stationMounted && (Camera.main == null || Vector3.Distance(Camera.main.transform.position, t.transform.position) > 4f))
+                    continue;
+                var score = t.AimScore(direction) + (t.stationMounted ? 1.5f : 0f);
                 if (score <= bestScore)
                     continue;
                 bestScore = score;
@@ -237,6 +240,22 @@ namespace Vesper.Turret
             desktopManned = value;
             Debug.Log($"[Turret] Пулемёт {name} {(value ? "взят (мышь — наведение, ЛКМ — огонь)" : "отпущен")}", this);
             HandsChanged?.Invoke(HandCount + (value ? 1 : 0));
+        }
+
+        public void ConfigureStationMount(Transform stand)
+        {
+            owner = stand;
+            stationMounted = true;
+            primary = false;
+            enabled = true;
+            yawLimits = new Vector2(-105f, 105f);
+            pitchLimits = new Vector2(-35f, 45f);
+            damage = 26f;
+            fireRate = 10f;
+            heatPerShot = 0.029f;
+            ResetAim();
+            foreach (var grip in GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable>(true))
+                grip.enabled = true;
         }
 
         public void ResetAim()
@@ -366,17 +385,17 @@ namespace Vesper.Turret
         {
             var ray = DesktopInput.AimRay;
             var point = ray.origin + ray.direction * 60f;
-            var count = Physics.RaycastNonAlloc(ray, hitBuffer, 120f, ~0, QueryTriggerInteraction.Ignore);
+            var count = Physics.RaycastNonAlloc(ray, hitBuffer, 120f, ~0, QueryTriggerInteraction.Collide);
             var best = float.MaxValue;
             for (var i = 0; i < count; i++)
             {
-                if (IsOwn(hitBuffer[i].collider) || hitBuffer[i].distance < 1.5f || hitBuffer[i].distance >= best)
+                if (IgnoreShotCollider(hitBuffer[i].collider) || hitBuffer[i].distance < 1.5f || hitBuffer[i].distance >= best)
                     continue;
                 best = hitBuffer[i].distance;
                 point = hitBuffer[i].point;
             }
 
-            return (point - yawPivot.position).normalized;
+            return (point - muzzle.position).normalized;
         }
 
         private void Aim(Vector3 worldDirection, float dt)
@@ -406,20 +425,42 @@ namespace Vesper.Turret
             var end = origin + direction * range;
             Collider hit = null;
             var damaged = false;
-            var count = Physics.RaycastNonAlloc(origin, direction, hitBuffer, range, ~0, QueryTriggerInteraction.Ignore);
+            var count = Physics.RaycastNonAlloc(origin, direction, hitBuffer, range, ~0, QueryTriggerInteraction.Collide);
             var best = float.MaxValue;
             for (var i = 0; i < count; i++)
             {
-                if (IsOwn(hitBuffer[i].collider) || hitBuffer[i].distance >= best)
+                if (IgnoreShotCollider(hitBuffer[i].collider) || hitBuffer[i].distance >= best)
                     continue;
                 best = hitBuffer[i].distance;
                 hit = hitBuffer[i].collider;
                 end = hitBuffer[i].point;
             }
 
+            var target = hit != null ? hit.GetComponentInParent<IDamageable>() : null;
+            if (target == null)
+            {
+                var blockedAt = best;
+                count = Physics.SphereCastNonAlloc(origin, 0.13f, direction, hitBuffer, Mathf.Min(range, blockedAt), ~0, QueryTriggerInteraction.Collide);
+                for (var i = 0; i < count; i++)
+                {
+                    var candidate = hitBuffer[i];
+                    if (candidate.distance <= 0f || candidate.distance >= best || IsOwn(candidate.collider))
+                        continue;
+                    var damageable = candidate.collider.GetComponentInParent<IDamageable>();
+                    if (damageable?.IsAlive != true)
+                        continue;
+                    if (Physics.Linecast(origin, candidate.point, out var obstruction, ~0, QueryTriggerInteraction.Ignore) &&
+                        !IsOwn(obstruction.collider) && obstruction.collider.GetComponentInParent<IDamageable>() != damageable)
+                        continue;
+                    target = damageable;
+                    best = candidate.distance;
+                    hit = candidate.collider;
+                    end = candidate.point;
+                }
+            }
+
             if (hit != null)
             {
-                var target = hit.GetComponentInParent<IDamageable>();
                 if (target != null && target.IsAlive)
                 {
                     target.TakeDamage(damage, end, direction);
@@ -476,6 +517,8 @@ namespace Vesper.Turret
             block.SetColor(EmissionId, new Color(2.5f, 0.45f, 0.1f) * glow * (overheated ? 1.6f : 1f));
             barrel.SetPropertyBlock(block);
         }
+
+        private bool IgnoreShotCollider(Collider c) => IsOwn(c) || (c.isTrigger && c.GetComponentInParent<IDamageable>()?.IsAlive != true);
 
         private bool IsOwn(Collider c)
         {

@@ -68,6 +68,7 @@ namespace Vesper.Level
 
         public bool LeashEnabled { get; set; } = true;
         public bool OnFoot => onFoot;
+        public Transform WalkingRig => onFoot && rider != null ? rider.transform : null;
         public float LeashRadius => leashRadius;
         public float LeashDistance => leashDistance;
         public bool InFreeZone => inFreeZone;
@@ -238,7 +239,8 @@ namespace Vesper.Level
             var head = HeadPosition();
             var offset = Flat(head - transform.position);
             var distance = offset.magnitude;
-            inFreeZone = !LeashEnabled || LeashFreeZone.Contains(head) || LeashFreeZone.Contains(rider.transform.position);
+            inFreeZone = !LeashEnabled || Vesper.Events.EventDirector.Instance?.IsInside(Vesper.Events.TrackEventKind.Station) == true ||
+                         LeashFreeZone.Contains(head) || LeashFreeZone.Contains(rider.transform.position);
 
             if (!inFreeZone && hasLast && distance > 1e-4f)
             {
