@@ -1,0 +1,13 @@
+Security Guard by vinish.dev, CC BY 4.0
+https://vinish.dev/free-3d-models/workers-and-jobs
+Modified for Vesper: posed and retargeted to the cinematic controls.
+
+Worker male T pose rigged by Innerscene, CC0
+https://www.innerscene.com/tools/library/3d-parts/low-poly-character-worker-male-t-pose-rigged-42e268c8
+
+Service Pistol by Mateusz Sadek / Poly Haven, CC0
+https://polyhaven.com/a/service_pistol
+
+Monster Mutant 7 is a Unity Asset Store package. Each developer imports their licensed copy
+under Assets/MonsterMutant 7. Run VesperMutant7Batch.Build in Unity batch mode to generate
+the mutant prefab and motion clips, render the videos, and build the Windows player.

@@ -30,12 +30,14 @@ namespace Vesper.EditorSetup
             EditorUtility.DisplayDialog("Vesper", message, "OK");
         }
 
-        public static void Batch()
+        public static void Batch() => BatchTo("Build");
+
+        internal static void BatchTo(string folder)
         {
             var ok = false;
             try
             {
-                ok = Run(out _);
+                ok = Run(out _, folder);
             }
             catch (Exception e)
             {
@@ -86,7 +88,7 @@ namespace Vesper.EditorSetup
             EditorApplication.Exit(ok ? 0 : 1);
         }
 
-        private static bool Run(out string message)
+        private static bool Run(out string message, string outputFolder = "Build")
         {
             var problems = Validate();
             if (problems.Count > 0)
@@ -97,7 +99,7 @@ namespace Vesper.EditorSetup
             }
 
             var root = Directory.GetParent(Application.dataPath).FullName;
-            var folder = Path.Combine(root, "Build");
+            var folder = Path.Combine(root, outputFolder);
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, ExeName);
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

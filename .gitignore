@@ -107,3 +107,11 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Locally imported Asset Store package and its generated resources
+/Assets/MonsterMutant 7/
+/Assets/MonsterMutant 7.meta
+/Assets/_GAME/Resources/MonsterMutant7/
+/Assets/_GAME/Resources/MonsterMutant7.meta
+/Build-Stride/
+/Build-POV/

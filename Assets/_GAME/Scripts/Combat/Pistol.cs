@@ -44,6 +44,11 @@ namespace Vesper.Combat
 
         private readonly RaycastHit[] hitBuffer = new RaycastHit[16];
         private AudioSource source;
+        private AudioClip slideCycle;
+        private Transform slide;
+        private Vector3 slideRest;
+        private Vector3 slideTravel;
+        private float slideStarted = float.NegativeInfinity;
         private XRGrabInteractable grab;
         private DraisineDismount dismount;
         private float nextShot;
@@ -68,6 +73,19 @@ namespace Vesper.Combat
             if (muzzle == null)
                 muzzle = transform.Find(MuzzleName);
             source = GetComponent<AudioSource>();
+            slideCycle = Resources.Load<AudioClip>("Audio/pistol_slide_cycle");
+            var model = muzzle != null ? muzzle.parent.Find("ServicePistolMesh") : null;
+            if (model)
+            {
+                foreach (var part in model.GetComponentsInChildren<Transform>(true))
+                {
+                    if (!part.name.EndsWith("slide_a", StringComparison.Ordinal)) continue;
+                    slide = part;
+                    slideRest = slide.localPosition;
+                    slideTravel = slide.parent.InverseTransformVector(-muzzle.forward * .026f);
+                    break;
+                }
+            }
             grab = GetComponent<XRGrabInteractable>();
             if (impactGlow != null)
                 impactGlow.transform.SetParent(null, true);
@@ -83,7 +101,16 @@ namespace Vesper.Combat
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => PistolFired = null;
 
-        private void Update() => Show(Time.time < flashUntil, Time.time < impactUntil);
+        private void Update()
+        {
+            Show(Time.time < flashUntil, Time.time < impactUntil);
+            if (slide)
+            {
+                var elapsed = Time.time - slideStarted;
+                var travel = Mathf.InverseLerp(0f, .036f, elapsed) * (1f - Mathf.InverseLerp(.048f, .115f, elapsed));
+                slide.localPosition = slideRest + slideTravel * travel;
+            }
+        }
 
         private void Show(bool flash, bool impact)
         {
@@ -135,6 +162,7 @@ namespace Vesper.Combat
             }
 
             flashUntil = Time.time + flashTime;
+            slideStarted = Time.time;
             Show(true, hit != null);
             PlaySound();
             Kick(direction);
@@ -150,6 +178,8 @@ namespace Vesper.Combat
                 return;
             source.pitch = UnityEngine.Random.Range(0.94f, 1.06f);
             source.PlayOneShot(clip, AudioManager.EffectsMaster);
+            if (slideCycle)
+                source.PlayOneShot(slideCycle, AudioManager.EffectsMaster * .30f);
         }
 
         private void Kick(Vector3 direction)

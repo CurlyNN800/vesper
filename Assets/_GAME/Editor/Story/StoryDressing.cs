@@ -29,6 +29,7 @@ namespace Vesper.EditorStory
         private const float RouteReach = 3.6f;
 
         private static Transform solids;
+        private static Transform dressingRoot;
         private static List<Vector3> route;
 
         public static int Corpses { get; private set; }
@@ -89,7 +90,9 @@ namespace Vesper.EditorStory
                 scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
             var root = GrayboxKit.BeginRoot(scene, RootName);
             Physics.SyncTransforms();
-            build(scene, root.transform);
+            dressingRoot = root.transform;
+            try { build(scene, dressingRoot); }
+            finally { dressingRoot = null; }
             GrayboxKit.EndRoot(scene, root);
             if (opened)
                 EditorSceneManager.CloseScene(scene, true);
@@ -102,59 +105,9 @@ namespace Vesper.EditorStory
             m.Cylinder(mat, b, c, mid, r1, 6);
         }
 
-        private static void Corpse(DetailMesh m, Vector3 ground, Quaternion q, int pose, int seed, DetailMat coat, Color coatTint, float blood = 1f)
+        private static void Corpse(DetailMesh m, Vector3 ground, Quaternion q, int pose, int seed, float blood = 1f)
         {
             Vector3 L(float x, float y, float z) => ground + q * new Vector3(x, y, z);
-            Vector3 torso, torsoRadii, pelvis, pelvisRadii, head;
-            Vector3[] armL, armR, legL, legR;
-            switch (pose)
-            {
-                case 1:
-                    torso = new Vector3(0f, 0.12f, 0.25f);
-                    torsoRadii = new Vector3(0.2f, 0.12f, 0.32f);
-                    pelvis = new Vector3(0f, 0.11f, -0.12f);
-                    pelvisRadii = new Vector3(0.17f, 0.11f, 0.16f);
-                    head = new Vector3(0.03f, 0.1f, 0.7f);
-                    armR = new[] { new Vector3(0.2f, 0.1f, 0.48f), new Vector3(0.3f, 0.06f, 0.8f), new Vector3(0.26f, 0.04f, 1.08f) };
-                    armL = new[] { new Vector3(-0.2f, 0.1f, 0.48f), new Vector3(-0.3f, 0.06f, 0.2f), new Vector3(-0.28f, 0.04f, -0.08f) };
-                    legR = new[] { new Vector3(0.1f, 0.1f, -0.2f), new Vector3(0.32f, 0.08f, -0.5f), new Vector3(0.2f, 0.06f, -0.85f) };
-                    legL = new[] { new Vector3(-0.1f, 0.1f, -0.2f), new Vector3(-0.13f, 0.08f, -0.62f), new Vector3(-0.16f, 0.06f, -1.02f) };
-                    break;
-                case 2:
-                    torso = new Vector3(0f, 0.2f, 0.25f);
-                    torsoRadii = new Vector3(0.13f, 0.2f, 0.32f);
-                    pelvis = new Vector3(0f, 0.18f, -0.12f);
-                    pelvisRadii = new Vector3(0.12f, 0.17f, 0.16f);
-                    head = new Vector3(0.03f, 0.11f, 0.7f);
-                    armR = new[] { new Vector3(0.05f, 0.3f, 0.48f), new Vector3(0.3f, 0.15f, 0.5f), new Vector3(0.42f, 0.06f, 0.7f) };
-                    armL = new[] { new Vector3(0.05f, 0.1f, 0.45f), new Vector3(0.28f, 0.06f, 0.3f), new Vector3(0.4f, 0.05f, 0.48f) };
-                    legR = new[] { new Vector3(0f, 0.28f, -0.2f), new Vector3(0.4f, 0.26f, -0.3f), new Vector3(0.22f, 0.2f, -0.72f) };
-                    legL = new[] { new Vector3(0f, 0.12f, -0.2f), new Vector3(0.42f, 0.1f, -0.38f), new Vector3(0.3f, 0.07f, -0.78f) };
-                    break;
-                case 3:
-                    torso = new Vector3(0f, 0.42f, -0.05f);
-                    torsoRadii = new Vector3(0.2f, 0.3f, 0.13f);
-                    pelvis = new Vector3(0f, 0.12f, 0f);
-                    pelvisRadii = new Vector3(0.18f, 0.12f, 0.17f);
-                    head = new Vector3(0.02f, 0.78f, 0.07f);
-                    armR = new[] { new Vector3(0.22f, 0.62f, -0.04f), new Vector3(0.27f, 0.34f, 0.04f), new Vector3(0.2f, 0.1f, 0.2f) };
-                    armL = new[] { new Vector3(-0.22f, 0.62f, -0.04f), new Vector3(-0.29f, 0.34f, 0.02f), new Vector3(-0.34f, 0.06f, 0.1f) };
-                    legR = new[] { new Vector3(0.1f, 0.1f, 0.1f), new Vector3(0.13f, 0.12f, 0.52f), new Vector3(0.16f, 0.07f, 0.95f) };
-                    legL = new[] { new Vector3(-0.1f, 0.1f, 0.1f), new Vector3(-0.2f, 0.2f, 0.45f), new Vector3(-0.24f, 0.07f, 0.8f) };
-                    break;
-                default:
-                    torso = new Vector3(0f, 0.12f, 0.25f);
-                    torsoRadii = new Vector3(0.2f, 0.12f, 0.32f);
-                    pelvis = new Vector3(0f, 0.11f, -0.12f);
-                    pelvisRadii = new Vector3(0.17f, 0.11f, 0.16f);
-                    head = new Vector3(-0.02f, 0.11f, 0.71f);
-                    armR = new[] { new Vector3(0.2f, 0.12f, 0.48f), new Vector3(0.48f, 0.07f, 0.4f), new Vector3(0.62f, 0.05f, 0.12f) };
-                    armL = new[] { new Vector3(-0.2f, 0.12f, 0.48f), new Vector3(-0.44f, 0.07f, 0.62f), new Vector3(-0.5f, 0.05f, 0.92f) };
-                    legR = new[] { new Vector3(0.1f, 0.1f, -0.2f), new Vector3(0.18f, 0.1f, -0.62f), new Vector3(0.24f, 0.07f, -1.02f) };
-                    legL = new[] { new Vector3(-0.1f, 0.1f, -0.2f), new Vector3(-0.2f, 0.16f, -0.55f), new Vector3(-0.12f, 0.07f, -0.92f) };
-                    break;
-            }
-
             if (blood > 0f)
             {
                 m.Tint = Color.white;
@@ -163,33 +116,7 @@ namespace Vesper.EditorStory
                 m.Disc(DetailMat.Blood, L(pool.x + 0.5f * blood, 0.021f, pool.z - 0.35f), 0.3f * blood, 0.22f * blood, seed * 11f, seed + 1, 9);
             }
 
-            m.Tint = coatTint;
-            m.Blob(coat, L(torso.x, torso.y, torso.z), q, torsoRadii, seed + 2, 0.12f, 5, 8, false);
-            foreach (var arm in new[] { armL, armR })
-                Limb(m, coat, L(arm[0].x, arm[0].y, arm[0].z), L(arm[1].x, arm[1].y, arm[1].z), L(arm[2].x, arm[2].y, arm[2].z), 0.055f, 0.04f);
-
-            m.Tint = Trousers;
-            m.Blob(DetailMat.Fabric, L(pelvis.x, pelvis.y, pelvis.z), q, pelvisRadii, seed + 3, 0.1f, 4, 8, false);
-            foreach (var leg in new[] { legL, legR })
-                Limb(m, DetailMat.Fabric, L(leg[0].x, leg[0].y, leg[0].z), L(leg[1].x, leg[1].y, leg[1].z), L(leg[2].x, leg[2].y, leg[2].z), 0.08f, 0.055f);
-
-            m.Tint = Boots;
-            foreach (var leg in new[] { legL, legR })
-            {
-                var foot = L(leg[2].x, leg[2].y, leg[2].z);
-                var dir = (foot - L(leg[1].x, leg[1].y, leg[1].z)).normalized;
-                var toe = Vector3.Cross(dir, q * Vector3.right);
-                if (toe.y < 0f)
-                    toe = -toe;
-                if (pose == 1)
-                    toe = -toe;
-                m.Box(DetailMat.DarkPaint, foot + toe * 0.07f, Quaternion.LookRotation(toe, -dir), new Vector3(0.1f, 0.1f, 0.24f));
-            }
-
-            m.Tint = Skin;
-            m.Blob(DetailMat.Chalk, L(head.x, head.y, head.z), q, new Vector3(0.095f, 0.105f, 0.115f), seed + 4, 0.08f, 5, 8, false);
-            foreach (var arm in new[] { armL, armR })
-                m.Blob(DetailMat.Chalk, L(arm[2].x, arm[2].y, arm[2].z), q, new Vector3(0.045f, 0.03f, 0.06f), seed + 5, 0.1f, 3, 6, false);
+            Vesper.EditorArt.VesperHumanModels.Body(dressingRoot, ground, q, pose, seed);
             m.Tint = Color.white;
             Corpses++;
             switch (pose)
@@ -461,7 +388,7 @@ namespace Vesper.EditorStory
 
             var body = S(2.75f, top, mid);
             BloodTrail(m, S(7.6f, top, mid + 1.7f), S(3.3f, top, mid + 0.15f), 61, 9);
-            Corpse(m, body, R(-90f), 1, 601, DetailMat.Fabric, Olive, 1.15f);
+            Corpse(m, body, R(-90f), 1, 601, 1.15f);
             Backpack(m, S(3.35f, top, mid - 0.85f), R(-35f), random);
             Rifle(m, S(2.35f, top + 0.012f, mid - 0.55f), R(-62f) * Quaternion.Euler(0f, 0f, 90f));
 
@@ -543,9 +470,9 @@ namespace Vesper.EditorStory
             route.Add(P(BaseGraybox.DoorX, inner, BaseGraybox.RadioDoorZ));
             route.Add(P(14.2f, inner, BaseGraybox.RadioDoorZ));
 
-            Corpse(m, P(6.4f, inner, 28.4f), R(10f), 1, 701, DetailMat.Fabric, Grey);
-            Corpse(m, P(4.78f, inner, 26.75f), R(90f), 3, 702, DetailMat.Fabric, Olive, 0.8f);
-            Corpse(m, P(7.3f, inner, 31.9f), R(-140f), 2, 703, DetailMat.Cloth, Grey, 0.9f);
+            Corpse(m, P(6.4f, inner, 28.4f), R(10f), 1, 701);
+            Corpse(m, P(4.78f, inner, 26.75f), R(90f), 3, 702, 0.8f);
+            Corpse(m, P(7.3f, inner, 31.9f), R(-140f), 2, 703, 0.9f);
             Table(m, P(6.5f, inner + 0.4f, 26.1f), R(25f) * Quaternion.Euler(0f, 0f, 92f), new Vector3(0.8f, 0.75f, 1.4f));
             Stool(m, P(7.2f, inner + 0.16f, 25.2f), R(40f) * Quaternion.Euler(88f, 0f, 0f));
             Stool(m, P(5.9f, inner + 0.16f, 30.3f), R(-70f) * Quaternion.Euler(88f, 0f, 0f));
@@ -558,11 +485,16 @@ namespace Vesper.EditorStory
             Casings(m, P(6.6f, inner, 27.6f), rotation, 1.1f, 1.6f, 22, random);
             BloodTrail(m, P(7.9f, inner, 27.2f), P(6.6f, inner, 28.2f), 73, 5);
 
-            Corpse(m, P(9.3f, inner, 32.6f), R(0f), 0, 704, DetailMat.Fabric, Brown);
-            Corpse(m, P(8.86f, inner, 25.1f), R(4f), 2, 705, DetailMat.Fabric, Olive, 0.8f);
+            Corpse(m, P(9.3f, inner, 32.6f), R(0f), 0, 704);
+            Corpse(m, P(8.86f, inner, 25.1f), R(4f), 2, 705, 0.8f);
             var barricade = P(9.3f, inner, 28.9f);
             m.Tint = Color.white;
-            m.Box(DetailMat.Metal, barricade + rotation * new Vector3(-0.2f, 0.26f, 0f), R(68f) * Quaternion.Euler(0f, 0f, 4f), new Vector3(0.5f, 0.52f, 1.5f));
+            var barricadeCenter = barricade + rotation * new Vector3(-0.2f, 0.26f, 0f);
+            var barricadeRotation = R(68f) * Quaternion.Euler(0f, 0f, 4f);
+            var barricadeSize = new Vector3(0.5f, 0.52f, 1.5f);
+            m.Box(DetailMat.Metal, barricadeCenter, barricadeRotation, barricadeSize);
+            DetailKit.Collider(solids, "Barricade_Metal", barricadeCenter, barricadeRotation, barricadeSize);
+            Solids++;
             Table(m, barricade + rotation * new Vector3(0.38f, 0.38f, 0.35f), R(-12f) * Quaternion.Euler(86f, 0f, 0f), new Vector3(0.7f, 0.72f, 1.0f));
             Plank(m, barricade + rotation * new Vector3(-0.3f, 0.62f, 0.2f), R(80f) * Quaternion.Euler(22f, 0f, 0f), 1.5f, true);
             Plank(m, barricade + rotation * new Vector3(0.1f, 0.03f, -0.7f), R(35f), 1.3f);
@@ -573,8 +505,8 @@ namespace Vesper.EditorStory
             Casings(m, P(9.3f, inner, 30.6f), rotation, 0.6f, 1.2f, 18, random);
             BloodTrail(m, P(9.5f, inner, 29.8f), P(9.3f, inner, 32.1f), 74, 6);
 
-            Corpse(m, P(11.9f, inner, 25.6f), R(95f), 1, 706, DetailMat.Fabric, Grey);
-            Corpse(m, P(11.0f, inner, 20.66f), R(0f), 3, 707, DetailMat.Fabric, Brown, 0.8f);
+            Corpse(m, P(11.9f, inner, 25.6f), R(95f), 1, 706);
+            Corpse(m, P(11.0f, inner, 20.66f), R(0f), 3, 707, 0.8f);
             Stool(m, P(12.05f, inner + 0.16f, 22.5f), R(110f) * Quaternion.Euler(88f, 0f, 0f));
             Papers(m, P(12.2f, inner, 22.6f), rotation, 0.9f, 14, random);
             m.Tint = Color.white;
@@ -583,8 +515,8 @@ namespace Vesper.EditorStory
             BloodTrail(m, P(10.7f, inner, 23.6f), P(11.6f, inner, 25.4f), 75, 5);
             Casings(m, P(11.4f, inner, 22.6f), rotation, 0.7f, 0.9f, 14, random);
 
-            Corpse(m, P(14.55f, inner + 0.6f, 32.5f), R(90f), 0, 708, DetailMat.Cloth, Grey, 0.55f);
-            Corpse(m, P(11.6f, inner, 29.3f), R(-30f), 2, 709, DetailMat.Cloth, Grey);
+            Corpse(m, P(14.55f, inner + 0.6f, 32.5f), R(90f), 0, 708, 0.55f);
+            Corpse(m, P(11.6f, inner, 29.3f), R(-30f), 2, 709);
             Table(m, P(12.25f, inner + 0.3f, 32.3f), R(60f) * Quaternion.Euler(0f, 0f, 90f), new Vector3(0.6f, 0.75f, 0.5f));
             m.Tint = Color.white;
             m.Cylinder(DetailMat.Metal, P(12.4f, inner + 0.03f, 28.2f), P(13.9f, inner + 0.05f, 28.9f), 0.015f, 0.015f, 5);
@@ -597,13 +529,13 @@ namespace Vesper.EditorStory
             BrokenFixture(m, Fixture(13f, 30.2f), rotation, 0.5f, random);
             BrokenFixture(m, Fixture(BaseGraybox.DoorX, 31.5f), R(90f), 0.38f, random);
 
-            Corpse(outside, P(-3.6f, yard, -2f), R(30f), 0, 801, DetailMat.Fabric, Olive);
-            Corpse(outside, P(11.8f, yard, 12.4f), R(-60f), 1, 802, DetailMat.Fabric, Grey);
-            Corpse(outside, P(1.8f, yard, 4.5f), R(160f), 2, 803, DetailMat.Fabric, Brown);
-            Corpse(outside, P(-2f, yard, 18.5f), R(75f), 0, 804, DetailMat.Fabric, Grey);
-            Corpse(outside, P(18f, yard, 27f), R(-110f), 1, 805, DetailMat.Fabric, Olive);
-            Corpse(outside, P(6.9f, yard, 12.3f), R(200f), 2, 806, DetailMat.Cloth, Grey);
-            Corpse(outside, P(-4.6f, yard, 31.2f), R(20f), 0, 807, DetailMat.Fabric, Brown, 0.9f);
+            Corpse(outside, P(-3.6f, yard, -2f), R(30f), 0, 801);
+            Corpse(outside, P(11.8f, yard, 12.4f), R(-60f), 1, 802);
+            Corpse(outside, P(1.8f, yard, 4.5f), R(160f), 2, 803);
+            Corpse(outside, P(-2f, yard, 18.5f), R(75f), 0, 804);
+            Corpse(outside, P(18f, yard, 27f), R(-110f), 1, 805);
+            Corpse(outside, P(6.9f, yard, 12.3f), R(200f), 2, 806);
+            Corpse(outside, P(-4.6f, yard, 31.2f), R(20f), 0, 807, 0.9f);
             BloodTrail(outside, P(0.4f, yard, z0 + 3f), P(1.6f, yard, 4.2f), 81, 8);
             BloodTrail(outside, P(9.3f, yard, 10.5f), P(7.2f, yard, 12.2f), 82, 5);
             BloodTrail(outside, P(9.3f, yard, 13.2f), P(9.3f, yard - 0.02f, 13.9f), 83, 2);

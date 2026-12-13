@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using Unity.Collections;
 using UnityEditor;
 using UnityEditor.Media;
@@ -11,7 +10,6 @@ using UnityEngine.Rendering.Universal;
 using Vesper.Atmosphere;
 using Vesper.Cutscenes;
 using Vesper.Detail;
-using Vesper.EditorEnemies;
 
 namespace Vesper.EditorCutscenes
 {
@@ -643,7 +641,11 @@ namespace Vesper.EditorCutscenes
             if (!profile.TryGet(out ColorAdjustments adjust))
                 adjust = profile.Add<ColorAdjustments>();
             stage.adjust = adjust;
-            stage.exposureBase = adjust.postExposure.overrideState ? adjust.postExposure.value : 0f;
+            adjust.saturation.Override(-24f);
+            adjust.colorFilter.Override(new Color(.96f, .97f, .94f));
+            moon.color = new Color(.86f, .88f, .86f);
+            stage.exposureBase = (adjust.postExposure.overrideState ? adjust.postExposure.value : 0f) + 0.35f;
+            stage.SetExposure(0f);
 
             var camera = new GameObject("VideoCamera").AddComponent<Camera>();
             camera.enabled = false;
@@ -687,6 +689,9 @@ namespace Vesper.EditorCutscenes
             for (var j = 0; j < nz; j++)
             for (var i = 0; i < nx; i++)
             {
+                // Leave the two ground cells around the burial site open.
+                if (i == 62 && (j == 34 || j == 35))
+                    continue;
                 var a = index[j * (nx + 1) + i];
                 var b = index[j * (nx + 1) + i + 1];
                 var c = index[(j + 1) * (nx + 1) + i];
@@ -695,6 +700,17 @@ namespace Vesper.EditorCutscenes
                 m.Face(DetailMat.Dirt, b, c, d, Vector3.up);
             }
 
+            // The surrounding banks meet the exact edges of the terrain grid.
+            void Bank(float x, float z, float width, float length)
+            {
+                m.Tint = new Color(.71f, .64f, .55f);
+                m.Box(DetailMat.Dirt, Grave + new Vector3(x, -.32f, z), Quaternion.identity, new Vector3(width, .64f, length));
+            }
+            Bank(-.55f, -.5f, .10f, 3f);
+            Bank(.70f, -.5f, .40f, 3f);
+            Bank(0f, -1.55f, 1f, .90f);
+            Bank(0f, .975f, 1f, .05f);
+            m.Box(DetailMat.Dirt, Grave + new Vector3(0f, -.65f, -.05f), Quaternion.identity, new Vector3(1.02f, .10f, 2.12f));
             Emit(root, "Ground", m, false);
         }
 
@@ -824,23 +840,12 @@ namespace Vesper.EditorCutscenes
             Emit(root, "Undergrowth", m, false);
         }
 
-        private static DetailMesh PistolMesh()
-        {
-            var method = typeof(Vesper.EditorCombat.PistolBuilder).GetMethod("PistolMesh", BindingFlags.NonPublic | BindingFlags.Static);
-            if (method != null && method.Invoke(null, null) is DetailMesh mesh)
-                return mesh;
-            Debug.LogWarning("[VideoRender] Нет PistolBuilder.PistolMesh — стоит упрощённый пистолет.");
-            var m = new DetailMesh(Vector3.zero);
-            m.Box(DetailMat.Metal, new Vector3(0f, 0.017f, 0.03f), Quaternion.identity, new Vector3(0.026f, 0.03f, 0.18f));
-            m.Box(DetailMat.DarkPaint, new Vector3(0f, -0.052f, -0.052f), Quaternion.Euler(-16f, 0f, 0f), new Vector3(0.026f, 0.095f, 0.036f));
-            return m;
-        }
-
         private static Transform Pistol(Transform parent, string name)
         {
             var pivot = Pivot(parent, name, Vector3.zero);
-            Emit(pivot, "Model", PistolMesh(), true);
-            return Pivot(pivot, "Muzzle", new Vector3(0f, 0.012f, 0.118f));
+            var muzzle = new Vector3(0f, 0.012f, 0.118f);
+            Vesper.EditorArt.VesperPistolVisual.Attach(pivot, muzzle, .205f);
+            return Pivot(pivot, "Muzzle", muzzle);
         }
 
         private static Light Lantern(Transform parent, string name, Vector3 local, float intensity)
@@ -984,7 +989,7 @@ namespace Vesper.EditorCutscenes
 
                 torch.spot = Pivot(rig, "Spot", new Vector3(0f, 0f, 0.21f)).gameObject.AddComponent<Light>();
                 torch.spot.type = LightType.Spot;
-                torch.spot.color = new Color(1f, 0.93f, 0.8f);
+                torch.spot.color = new Color(.97f, .96f, .91f);
                 torch.spot.intensity = intensity;
                 torch.spot.range = 16f;
                 torch.spot.spotAngle = 44f;
@@ -994,7 +999,7 @@ namespace Vesper.EditorCutscenes
                 torch.spot.shadowNormalBias = 0.3f;
                 torch.fill = Pivot(rig, "Fill", new Vector3(0f, 0.05f, 0.12f)).gameObject.AddComponent<Light>();
                 torch.fill.type = LightType.Point;
-                torch.fill.color = new Color(1f, 0.82f, 0.62f);
+                torch.fill.color = new Color(.92f, .92f, .87f);
                 torch.fill.intensity = fillIntensity;
                 torch.fill.range = 2.4f;
                 torch.fill.shadows = LightShadows.None;
@@ -1168,93 +1173,36 @@ namespace Vesper.EditorCutscenes
             public Transform hipR;
             public Transform kneeL;
             public Transform kneeR;
-            public Transform eyes;
+
+            public System.Action sync;
+            public Transform visibleHandL;
+            public Transform visibleHandR;
 
             public Vector3 HeadPoint => head.TransformPoint(0f, 0.1f, 0.06f);
         }
 
-        private static Figure BuildFigure(Transform parent, string name, Color jacket, Color pants, bool bandaged)
+        private static Figure BuildFigure(Transform parent, string name, bool bandaged, bool bareheaded = false)
         {
             var f = new Figure();
             f.root = Pivot(parent, name, Vector3.zero);
             f.hips = Pivot(f.root, "Hips", new Vector3(0f, 0.95f, 0f));
             f.spine = Pivot(f.hips, "Spine", Vector3.zero);
-            Paint(Part(f.hips, "Pelvis", m =>
-            {
-                m.Tint = pants;
-                m.Blob(DetailMat.Paper, new Vector3(0f, -0.02f, 0f), Quaternion.identity, new Vector3(0.17f, 0.12f, 0.12f), 9301, 0.05f, 5, 10, false);
-            }), pants);
-            Paint(Part(f.spine, "Torso", m =>
-            {
-                m.Tint = jacket;
-                m.Blob(DetailMat.Paper, new Vector3(0f, 0.28f, 0f), Quaternion.identity, new Vector3(0.21f, 0.31f, 0.14f), 9302, 0.06f, 6, 12, false);
-                m.Cylinder(DetailMat.Paper, new Vector3(0f, 0.54f, 0f), new Vector3(0f, 0.65f, 0.01f), 0.075f, 0.062f, 8);
-                m.Tint = Glove;
-                m.Box(DetailMat.Cable, new Vector3(0f, 0.31f, -0.17f), Quaternion.Euler(-4f, 0f, 0f), new Vector3(0.3f, 0.38f, 0.14f));
-                m.Box(DetailMat.Cable, new Vector3(0f, 0.04f, 0f), Quaternion.identity, new Vector3(0.36f, 0.05f, 0.25f));
-                foreach (var x in new[] { -0.11f, 0.11f })
-                    m.Box(DetailMat.Cable, new Vector3(x, 0.38f, -0.02f), Quaternion.Euler(0f, 0f, x * 30f), new Vector3(0.03f, 0.5f, 0.3f));
-            }), jacket);
-            f.head = Pivot(f.spine, "Head", new Vector3(0f, 0.64f, 0.01f));
-            Paint(Part(f.head, "Hood", m =>
-            {
-                m.Tint = Hood;
-                m.Blob(DetailMat.Paper, new Vector3(0f, 0.12f, -0.025f), Quaternion.identity, new Vector3(0.128f, 0.138f, 0.13f), 9303, 0.05f, 6, 12, false);
-            }), Hood);
-            Paint(Part(f.head, "Face", m =>
-            {
-                m.Tint = Face;
-                m.Blob(DetailMat.Paper, new Vector3(0f, 0.1f, 0.06f), Quaternion.identity, new Vector3(0.085f, 0.1f, 0.075f), 9304, 0.04f, 6, 10, false);
-            }), Face);
-            f.eyes = Pivot(f.head, "Eyes", new Vector3(0f, 0.12f, 0.128f));
-            Part(f.eyes, "EyeShade", m =>
-            {
-                m.Tint = new Color(0.3f, 0.28f, 0.27f);
-                foreach (var x in new[] { -0.032f, 0.032f })
-                    m.Blob(DetailMat.Cable, new Vector3(x, 0f, 0f), Quaternion.identity, new Vector3(0.013f, 0.008f, 0.006f), 9305, 0f, 3, 6, false);
-            }, false);
+            f.head = Pivot(f.spine, "Head", new Vector3(0f, .64f, .01f));
+
 
             foreach (var side in new[] { -1f, 1f })
             {
                 var tag = side < 0f ? "L" : "R";
                 var shoulder = Pivot(f.spine, "Shoulder_" + tag, new Vector3(side * 0.22f, 0.5f, 0f));
-                Paint(Part(shoulder, "UpperArm_" + tag, m =>
-                {
-                    m.Tint = jacket;
-                    m.Blob(DetailMat.Paper, Vector3.zero, Quaternion.identity, new Vector3(0.075f, 0.07f, 0.075f), 9306, 0.05f, 4, 8, false);
-                    m.Cylinder(DetailMat.Paper, new Vector3(0f, 0.02f, 0f), new Vector3(0f, -0.29f, 0f), 0.066f, 0.056f, 8);
-                }), jacket);
                 var elbow = Pivot(shoulder, "Elbow_" + tag, new Vector3(0f, -0.29f, 0f));
-                Paint(Part(elbow, "Forearm_" + tag, m =>
-                {
-                    m.Tint = jacket;
-                    m.Cylinder(DetailMat.Paper, new Vector3(0f, 0.02f, 0f), new Vector3(0f, -0.26f, 0f), 0.056f, 0.047f, 8);
-                }), jacket);
                 var hand = Pivot(elbow, "Hand_" + tag, new Vector3(0f, -0.27f, 0f));
-                Paint(Part(hand, "Glove_" + tag, m =>
-                {
-                    m.Tint = Glove;
-                    m.Blob(DetailMat.Paper, new Vector3(0f, -0.04f, 0.01f), Quaternion.identity, new Vector3(0.045f, 0.06f, 0.032f), 9310, 0.1f, 4, 8, false);
-                }), Glove);
                 if (bandaged && side < 0f)
                 {
                     Part(hand, "Bandage_L", m => Bandage(m, new Vector3(0f, -0.04f, 0.01f), 0.05f, 0.07f, 0.11f));
                     Part(elbow, "Bite_L", m => Bite(m, new Vector3(0f, -0.2f, 0f), 0.05f));
                 }
                 var hip = Pivot(f.hips, "Hip_" + tag, new Vector3(side * 0.1f, -0.05f, 0f));
-                Paint(Part(hip, "Thigh_" + tag, m =>
-                {
-                    m.Tint = pants;
-                    m.Cylinder(DetailMat.Paper, new Vector3(0f, 0.03f, 0f), new Vector3(0f, -0.44f, 0f), 0.082f, 0.066f, 8);
-                }), pants);
                 var knee = Pivot(hip, "Knee_" + tag, new Vector3(0f, -0.44f, 0f));
-                Paint(Part(knee, "Shin_" + tag, m =>
-                {
-                    m.Tint = pants;
-                    m.Cylinder(DetailMat.Paper, new Vector3(0f, 0.02f, 0f), new Vector3(0f, -0.4f, 0f), 0.064f, 0.055f, 8);
-                    m.Tint = Glove;
-                    m.Box(DetailMat.Cable, new Vector3(0f, -0.45f, 0.04f), Quaternion.identity, new Vector3(0.11f, 0.09f, 0.27f));
-                }), pants);
                 if (side < 0f)
                 {
                     f.shoulderL = shoulder;
@@ -1273,6 +1221,33 @@ namespace Vesper.EditorCutscenes
                 }
             }
 
+            f.sync = Vesper.EditorArt.VesperHumanModels.AttachToFigure(f.root, f.hips, out f.visibleHandL, out f.visibleHandR,
+                bareheaded, ("Spine", f.spine, null, null), ("Head", f.head, null, null),
+                ("UpperArm_R", f.shoulderL, "LowerArm_R", f.elbowL),
+                ("LowerArm_R", f.elbowL, "Hand_R", f.handL),
+                ("UpperArm_L", f.shoulderR, "LowerArm_L", f.elbowR),
+                ("LowerArm_L", f.elbowR, "Hand_L", f.handR),
+                ("UpperLeg_R", f.hipL, "LowerLeg_R", f.kneeL), ("LowerLeg_R", f.kneeL, null, null),
+                ("UpperLeg_L", f.hipR, "LowerLeg_L", f.kneeR), ("LowerLeg_L", f.kneeR, null, null));
+            if (bareheaded)
+            {
+                var skull = System.Array.Find(f.root.GetComponentsInChildren<Transform>(), joint =>
+                    joint.name == "Head" && joint.parent.name == "Neck");
+                if (!skull) throw new System.InvalidOperationException("Missing head joint");
+                Paint(Part(skull, "Resting expression", mesh =>
+                {
+                    foreach (var side in new[] { -1f, 1f })
+                    {
+                        Vector3 Point(float x, float y, float z) => new Vector3(side * x, y, z);
+                        mesh.Tube(DetailMat.Paper, new[] { Point(.014f,.081f,.129f), Point(.029f,.078f,.122f),
+                            Point(.043f,.080f,.113f), Point(.050f,.083f,.106f) }, .0021f, 6);
+                        mesh.Tube(DetailMat.Paper, new[] { Point(.014f,.103f,.133f), Point(.033f,.107f,.127f),
+                            Point(.051f,.102f,.112f) }, .0032f, 6);
+                    }
+                    mesh.Tube(DetailMat.Paper, new[] { new Vector3(-.021f,.017f,.112f), new Vector3(0,.018f,.119f),
+                        new Vector3(.021f,.017f,.112f) }, .0017f, 6);
+                }, false), new Color(.155f, .092f, .072f));
+            }
             return f;
         }
 
@@ -1371,78 +1346,54 @@ namespace Vesper.EditorCutscenes
         private sealed class Beast
         {
             public Transform root;
-            public Transform visual;
-            public Transform spine;
-            public Transform neck;
-            public Transform head;
-            public Transform jaw;
-            public Transform shoulderL;
-            public Transform shoulderR;
-            public Transform elbowL;
-            public Transform elbowR;
-            public Transform hipL;
-            public Transform hipR;
-            public Transform kneeL;
-            public Transform kneeR;
+            private GameObject model;
+            private Transform spine;
+            private Transform head;
+            private Transform reference;
+            private readonly Dictionary<string, AnimationClip> clips = new();
 
-            public Vector3 Chest => spine.TransformPoint(0f, 0.25f, 0.45f);
-            public Vector3 HeadPoint => head.TransformPoint(0f, 0.02f, 0.12f);
+            public Vector3 Chest => spine != null ? spine.position : root.TransformPoint(0f, .94f, .08f);
+            public Vector3 HeadPoint => head != null ? head.position : root.TransformPoint(0f, 1.24f, .30f);
 
             public static Beast Spawn(Transform parent)
             {
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MutantPrefabBuilder.PrefabPath);
+                var prefab = Resources.Load<GameObject>("MonsterMutant7/Model");
                 if (prefab == null)
-                {
-                    var built = MutantPrefabBuilder.Build();
-                    prefab = built != null ? built.gameObject : null;
-                }
-
-                if (prefab == null)
-                    throw new System.InvalidOperationException("нет префаба мутанта " + MutantPrefabBuilder.PrefabPath);
-                var go = (GameObject)Object.Instantiate(prefab, parent);
-                go.name = "Mutant";
-                var b = new Beast { root = go.transform };
-                b.visual = Find(b.root, "Visual");
-                b.spine = Find(b.root, "SpineBone");
-                b.neck = Find(b.root, "NeckBone");
-                b.head = Find(b.root, "HeadBone");
-                b.jaw = Find(b.root, "JawBone");
-                b.shoulderL = Find(b.root, "Shoulder_L");
-                b.shoulderR = Find(b.root, "Shoulder_R");
-                b.elbowL = Find(b.root, "Elbow_L");
-                b.elbowR = Find(b.root, "Elbow_R");
-                b.hipL = Find(b.root, "Hip_L");
-                b.hipR = Find(b.root, "Hip_R");
-                b.kneeL = Find(b.root, "Knee_L");
-                b.kneeR = Find(b.root, "Knee_R");
-                return b;
+                    throw new System.InvalidOperationException("Сначала импортируйте Monster Mutant 7.");
+                var beast = new Beast { root = Pivot(parent, "Monster Mutant 7", Vector3.zero) };
+                var instance = Object.Instantiate(prefab, beast.root);
+                var animator = instance.GetComponentInChildren<Animator>(true);
+                beast.model = animator.gameObject;
+                animator.enabled = false;
+                beast.spine = Find(beast.model.transform, "Spine2");
+                beast.head = Find(beast.model.transform, "Head");
+                beast.reference = Find(beast.model.transform, "Reference");
+                return beast;
             }
 
-            private static Transform Find(Transform root, string name)
+            private static Transform Find(Transform parent, string name)
             {
-                foreach (var t in root.GetComponentsInChildren<Transform>(true))
-                {
-                    if (t.name == name)
-                        return t;
-                }
-
-                throw new System.InvalidOperationException("в префабе мутанта нет кости " + name);
+                foreach (var joint in parent.GetComponentsInChildren<Transform>(true))
+                    if (joint.name.Equals(name, System.StringComparison.OrdinalIgnoreCase) ||
+                        joint.name.EndsWith("_" + name, System.StringComparison.OrdinalIgnoreCase))
+                        return joint;
+                return null;
             }
 
-            public void Pose(float drop, float spineX, float spineY, float neckX, float jawX, float shL, float shR, float elL, float elR, float thighL, float thighR, float shinL, float shinR)
+            public void Pose(string name, float time, bool loop = false)
             {
-                visual.localPosition = new Vector3(0f, drop, 0f);
-                spine.localRotation = Quaternion.Euler(spineX, spineY, 0f);
-                neck.localRotation = Quaternion.Euler(neckX, 0f, 0f);
-                jaw.localRotation = Quaternion.Euler(jawX, 0f, 0f);
-                shoulderL.localRotation = Quaternion.Euler(shL, 0f, -8f);
-                shoulderR.localRotation = Quaternion.Euler(shR, 0f, 8f);
-                elbowL.localRotation = Quaternion.Euler(elL, 0f, 0f);
-                elbowR.localRotation = Quaternion.Euler(elR, 0f, 0f);
-                hipL.localRotation = Quaternion.Euler(thighL, 0f, 0f);
-                hipR.localRotation = Quaternion.Euler(thighR, 0f, 0f);
-                kneeL.localRotation = Quaternion.Euler(shinL, 0f, 0f);
-                kneeR.localRotation = Quaternion.Euler(shinR, 0f, 0f);
+                if (!clips.TryGetValue(name, out var clip))
+                {
+                    clip = Resources.Load<AnimationClip>("MonsterMutant7/" + name);
+                    if (clip == null)
+                        throw new System.InvalidOperationException("Отсутствует клип Monster Mutant 7/" + name);
+                    clips.Add(name, clip);
+                }
+
+                var sampleTime = loop ? Mathf.Repeat(time, clip.length) : Mathf.Clamp(time, 0f, clip.length - .001f);
+                clip.SampleAnimation(model, sampleTime);
+                var offset = reference.localPosition;
+                reference.localPosition = new Vector3(0f, offset.y, 0f);
             }
         }
 
@@ -1736,8 +1687,6 @@ namespace Vesper.EditorCutscenes
             private static readonly Vector3 TorchSpot = new Vector3(1.32f, 0.2f, 0.95f);
             private static readonly Vector3 WakeEye = new Vector3(1.72f, 0.17f, -0.42f);
             private static readonly Vector3 WakeLook = new Vector3(0.4f, 0.5f, -9f);
-            private static readonly Color HeroJacket = new Color(0.42f, 0.44f, 0.4f);
-            private static readonly Color HeroPants = new Color(0.36f, 0.36f, 0.34f);
 
             private Beast beast;
             private Figure companion;
@@ -1746,7 +1695,11 @@ namespace Vesper.EditorCutscenes
             private Light muzzleLight;
             private Torch torch;
             private Light bounce;
-            private Transform hero;
+            private Transform playerArms;
+            private Transform leftHand;
+            private Transform rightHand;
+            private Transform leftSleeve;
+            private Transform rightSleeve;
             private Glow glow;
             private Lids lids;
             private Overlay black;
@@ -1781,16 +1734,22 @@ namespace Vesper.EditorCutscenes
                 stage = target;
                 var cast = Pivot(stage.world, "Cast", Vector3.zero);
                 beast = Beast.Spawn(cast);
-                companion = BuildFigure(cast, "Companion", Jacket, Pants, true);
-                gun = Pivot(companion.handR, "Grip", new Vector3(0f, -0.095f, 0.06f));
+                companion = BuildFigure(cast, "Companion", true);
+                gun = Pivot(companion.visibleHandR, "Grip", Vector3.zero);
                 gun.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 muzzle = Pistol(gun, "Pistol");
                 torch = Torch.Build(cast, "Flashlight", 10f, 0.3f);
                 muzzleLight = Flash(cast, "MuzzleFlash");
-                hero = HeroBody(cast);
+                playerArms = Pivot(cast, "Player Arms", Vector3.zero);
+                leftHand = Finale.Hand(playerArms, "Left hand", false);
+                rightHand = Finale.Hand(playerArms, "Right hand", false);
+                leftSleeve = Finale.Sleeve(playerArms, "Left sleeve");
+                rightSleeve = Finale.Sleeve(playerArms, "Right sleeve");
+                Part(cast, "Blood on ballast", m => m.Disc(DetailMat.Blood,
+                    new Vector3(2.02f, .006f, .36f), .20f, .28f, 10f, 9410, 12));
                 bounce = Pivot(cast, "Bounce", new Vector3(1.72f, 0.95f, 0.3f)).gameObject.AddComponent<Light>();
                 bounce.type = LightType.Point;
-                bounce.color = new Color(1f, 0.86f, 0.7f);
+                bounce.color = new Color(.91f, .91f, .86f);
                 bounce.range = 1.9f;
                 bounce.shadows = LightShadows.None;
                 glow = new Glow(stage, "Beam", GlowTexture(), 4004);
@@ -1800,45 +1759,31 @@ namespace Vesper.EditorCutscenes
                 black = stage.Screen("Black", OverlayMaterial(4010), 0.1f);
             }
 
-            private static Transform HeroBody(Transform parent)
+            private void PosePlayerArms(float t, Vector3 eye, Quaternion view)
             {
-                var pivot = Pivot(parent, "HeroBody", Vector3.zero);
-                Paint(Part(pivot, "Body0", m =>
-                {
-                    m.Blob(DetailMat.Paper, new Vector3(1.75f, 0.075f, 0.1f), Quaternion.identity, new Vector3(0.21f, 0.085f, 0.3f), 9401, 0.06f, 6, 12, false);
-                    m.Cylinder(DetailMat.Paper, new Vector3(1.95f, 0.12f, -0.08f), new Vector3(2.04f, 0.12f, 0.18f), 0.062f, 0.055f, 8);
-                    m.Cylinder(DetailMat.Paper, new Vector3(2.04f, 0.12f, 0.18f), new Vector3(1.87f, 0.16f, 0.27f), 0.054f, 0.046f, 8);
-                    m.Cylinder(DetailMat.Paper, new Vector3(1.55f, 0.12f, -0.08f), new Vector3(1.49f, 0.11f, 0.16f), 0.062f, 0.055f, 8);
-                    m.Cylinder(DetailMat.Paper, new Vector3(1.49f, 0.11f, 0.16f), new Vector3(1.62f, 0.15f, 0.06f), 0.054f, 0.046f, 8);
-                }), HeroJacket);
-                Paint(Part(pivot, "Body1", m =>
-                {
-                    m.Blob(DetailMat.Paper, new Vector3(1.75f, 0.07f, 0.46f), Quaternion.identity, new Vector3(0.18f, 0.08f, 0.15f), 9402, 0.05f, 5, 10, false);
-                    m.Cylinder(DetailMat.Paper, new Vector3(1.66f, 0.09f, 0.55f), new Vector3(1.6f, 0.085f, 1f), 0.08f, 0.068f, 8);
-                    m.Cylinder(DetailMat.Paper, new Vector3(1.6f, 0.085f, 1f), new Vector3(1.56f, 0.07f, 1.42f), 0.066f, 0.056f, 8);
-                    m.Cylinder(DetailMat.Paper, new Vector3(1.85f, 0.09f, 0.55f), new Vector3(1.93f, 0.1f, 0.98f), 0.08f, 0.068f, 8);
-                    m.Cylinder(DetailMat.Paper, new Vector3(1.93f, 0.1f, 0.98f), new Vector3(2f, 0.07f, 1.4f), 0.066f, 0.056f, 8);
-                }), HeroPants);
-                Paint(Part(pivot, "Body2", m =>
-                {
-                    m.Box(DetailMat.Cable, new Vector3(1.555f, 0.1f, 1.48f), Quaternion.Euler(-12f, -4f, 0f), new Vector3(0.1f, 0.15f, 0.12f));
-                    m.Box(DetailMat.Cable, new Vector3(2.01f, 0.1f, 1.47f), Quaternion.Euler(-12f, 14f, 0f), new Vector3(0.1f, 0.15f, 0.12f));
-                    m.Blob(DetailMat.Paper, new Vector3(1.66f, 0.165f, 0.05f), Quaternion.Euler(0f, 30f, 0f), new Vector3(0.045f, 0.03f, 0.06f), 9403, 0.1f, 4, 8, false);
-                    m.Blob(DetailMat.Paper, new Vector3(1.82f, 0.17f, 0.29f), Quaternion.Euler(0f, -20f, 0f), new Vector3(0.05f, 0.032f, 0.065f), 9404, 0.1f, 4, 8, false);
-                }), Glove);
-                Part(pivot, "Body3", m =>
-                {
-                    m.Blob(DetailMat.Blood, new Vector3(1.81f, 0.138f, 0.31f), Quaternion.identity, new Vector3(0.12f, 0.012f, 0.1f), 9405, 0.35f, 4, 9, false);
-                    m.Blob(DetailMat.Blood, new Vector3(1.82f, 0.198f, 0.28f), Quaternion.Euler(0f, -20f, 0f), new Vector3(0.042f, 0.008f, 0.05f), 9406, 0.4f, 3, 7, false);
-                    m.Blob(DetailMat.Blood, new Vector3(1.86f, 0.18f, 0.24f), Quaternion.identity, new Vector3(0.02f, 0.012f, 0.03f), 9407, 0.4f, 3, 7, false);
-                    m.Blob(DetailMat.Blood, new Vector3(1.94f, 0.13f, 0.33f), Quaternion.Euler(0f, 0f, 60f), new Vector3(0.025f, 0.08f, 0.09f), 9408, 0.4f, 3, 7, false);
-                    m.Blob(DetailMat.Blood, new Vector3(1.63f, 0.135f, 0.4f), Quaternion.Euler(0f, 25f, 0f), new Vector3(0.05f, 0.01f, 0.08f), 9409, 0.4f, 3, 7, false);
-                });
-                Part(pivot, "Body4", m =>
-                {
-                    m.Disc(DetailMat.Blood, new Vector3(2.02f, 0.006f, 0.36f), 0.2f, 0.28f, 10f, 9410, 12);
-                });
-                return pivot;
+                var brace = Bump(Hit - .14f, 5.18f, t, .45f);
+                var wound = Bump(9.20f, 11.34f, t, .42f);
+                var wake = S(Wake + 1.65f, End, t);
+                playerArms.gameObject.SetActive(brace > .001f || wound > .001f || wake > .001f);
+                if (!playerArms.gameObject.activeSelf)
+                    return;
+
+                playerArms.SetPositionAndRotation(eye, view);
+                var breath = .009f * Mathf.Sin(t * 3.2f);
+                var left = Vector3.Lerp(new Vector3(-.26f, -.47f, .10f), new Vector3(-.20f, -.06f, .38f), brace);
+                var right = Vector3.Lerp(new Vector3(.26f, -.47f, .10f), new Vector3(.21f, -.075f, .39f), brace);
+                left = Vector3.Lerp(left, new Vector3(-.055f, -.095f, .33f), wound);
+                right = Vector3.Lerp(right, new Vector3(.13f, -.12f, .34f), wound);
+                left = Vector3.Lerp(left, new Vector3(-.18f, -.105f, .37f), wake);
+                right = Vector3.Lerp(right, new Vector3(.21f, -.21f, .29f), wake);
+                left.y += breath;
+                right.y += breath * .75f;
+                leftHand.localPosition = left;
+                rightHand.localPosition = right;
+                leftHand.localRotation = Quaternion.Euler(22f + 32f * wound, -15f, 12f);
+                rightHand.localRotation = Quaternion.Euler(25f + 28f * wound, 13f, -12f);
+                Finale.Place(leftSleeve, leftHand.position, playerArms.TransformPoint(-.29f, -.33f, -.03f));
+                Finale.Place(rightSleeve, rightHand.position, playerArms.TransformPoint(.29f, -.33f, -.03f));
             }
 
             public override List<Cue> Cues() => new List<Cue>
@@ -1869,64 +1814,56 @@ namespace Vesper.EditorCutscenes
                 var hero = new Vector3(StandEnd.x, 0f, StandEnd.z);
                 Vector3 position;
                 float yaw;
-                var roll = 0f;
+                string animation;
+                float sample;
+                var loop = false;
                 if (t < 1.7f)
                 {
-                    var rise = S(1f, 1.7f, t);
                     position = M0;
-                    yaw = Yaw(M0, hero);
-                    var jaw = 4f + 26f * S(1f, 1.25f, t) * (1f - S(1.45f, 1.7f, t));
-                    beast.Pose(Mathf.Lerp(-0.32f, -0.08f, rise), Mathf.Lerp(36f, 22f, rise), 0f, 6f * Mathf.Sin(t * 3f) - 10f * rise, jaw,
-                        Mathf.Lerp(-30f, -40f, rise), Mathf.Lerp(-30f, -40f, rise), -30f, -30f,
-                        Mathf.Lerp(-58f, -28f, rise), Mathf.Lerp(-58f, -28f, rise), Mathf.Lerp(84f, 42f, rise), Mathf.Lerp(84f, 42f, rise));
+                    yaw = Yaw(M0, M1);
+                    animation = "Alert";
+                    sample = t + .18f;
                 }
                 else if (t < 3.05f)
                 {
                     var k = Mathf.InverseLerp(1.7f, 3.05f, t);
-                    var e = Mathf.SmoothStep(0f, 1f, k) * 0.35f + k * 0.65f;
-                    position = Vector3.Lerp(M0, M1, e);
+                    var progress = Mathf.SmoothStep(0f, 1f, k) * .35f + k * .65f;
+                    position = Vector3.Lerp(M0, M1, progress);
                     yaw = Yaw(M0, M1);
-                    var phase = (t - 1.7f) * 2.8f * Mathf.PI * 2f;
-                    var sin = Mathf.Sin(phase);
-                    beast.Pose(-0.05f + 0.07f * Mathf.Abs(sin), 28f, 0f, -12f, 26f,
-                        -30f - 45f * sin, -30f + 45f * sin, -35f, -35f,
-                        -40f * sin, 40f * sin, 30f + 35f * Mathf.Max(0f, Mathf.Sin(phase + 1f)), 30f + 35f * Mathf.Max(0f, Mathf.Sin(phase + 1f + Mathf.PI)));
+                    animation = "Run";
+                    sample = progress * 3f * (14f / 24f);
+                    loop = true;
                 }
                 else if (t < 3.35f)
                 {
                     var k = Mathf.InverseLerp(3.05f, 3.35f, t);
-                    position = Vector3.Lerp(M1, M2, k) + Vector3.up * (0.35f * Mathf.Sin(k * Mathf.PI));
+                    position = Vector3.Lerp(M1, M2, k);
                     yaw = Yaw(M1, hero);
-                    beast.Pose(0f, 12f, 0f, -16f, 40f, -120f, -120f, -10f, -10f, 22f, 22f, 60f, 60f);
+                    animation = "Jump";
+                    sample = .18f + k * .34f;
                 }
                 else if (t < BeastFall)
                 {
                     var k = S(3.35f, 4.1f, t);
                     position = Vector3.Lerp(M2, M3, k);
-                    yaw = Mathf.LerpAngle(Yaw(M1, hero), 180f, k);
-                    var w = (t - 3.35f) * Mathf.PI * 2f * 2.2f;
-                    var hitA = Decay(t, ShotA, 0.14f);
-                    var hitB = Decay(t, ShotB, 0.1f);
-                    var spineX = Mathf.Lerp(12f, 38f + 6f * Mathf.Sin(w * 0.5f), k) - 14f * hitA;
-                    var neckX = Mathf.Lerp(-16f, 15f + 12f * Mathf.Sin(w * 0.5f + 1f), k);
-                    var jaw = Mathf.Lerp(40f, 25f + 15f * Mathf.Sin(w), k) + 15f * hitA;
-                    var shL = Mathf.Lerp(-120f, -75f + 45f * Mathf.Sin(w), k);
-                    var shR = Mathf.Lerp(-120f, -75f + 45f * Mathf.Sin(w + Mathf.PI), k);
-                    beast.Pose(Mathf.Lerp(0f, -0.15f, k), spineX, 26f * hitA - 18f * hitB, neckX, jaw, shL, shR, -35f, -35f,
-                        Mathf.Lerp(22f, -30f, k), Mathf.Lerp(22f, -30f, k), Mathf.Lerp(60f, 45f, k), Mathf.Lerp(60f, 45f, k));
-                    position += new Vector3(0.12f * hitA, 0f, 0.05f * hitB);
+                    yaw = Mathf.LerpAngle(Yaw(M1, hero), Yaw(M3, hero), k);
+                    var hitA = Decay(t, ShotA, .14f);
+                    var hitB = Decay(t, ShotB, .10f);
+                    position += new Vector3(.12f * hitA, 0f, .05f * hitB);
+                    animation = t >= ShotA ? "Hit" : "Attack";
+                    sample = t >= ShotB ? t - ShotB : t >= ShotA ? t - ShotA : t - 3.35f + .16f;
+                    loop = t < ShotA;
                 }
                 else
                 {
-                    var k = Mathf.Clamp01((t - BeastFall) / 0.7f);
-                    k *= k;
-                    position = M3 + new Vector3(0.45f * k, 0f, 0.15f * k);
-                    yaw = 180f + 20f * k;
-                    roll = -82f * k;
-                    beast.Pose(-0.15f, Mathf.Lerp(30f, 15f, k), -18f, Mathf.Lerp(10f, -10f, k), 32f, -40f, -20f, -15f, -15f, -30f, -10f, 45f, 20f);
+                    position = M3;
+                    yaw = Yaw(M3, hero);
+                    animation = "Death";
+                    sample = t - BeastFall;
                 }
 
-                beast.root.SetPositionAndRotation(position, Quaternion.AngleAxis(roll, Vector3.forward) * Quaternion.Euler(0f, yaw, 0f));
+                beast.root.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+                beast.Pose(animation, sample, loop);
             }
 
             private static Stance PressStance => new Stance
@@ -1948,7 +1885,7 @@ namespace Vesper.EditorCutscenes
                 Stance stance;
                 if (t < 1.2f)
                 {
-                    position = Vector3.Lerp(C0, C1, t / 1.2f);
+                    position = Vector3.Lerp(C0, C1, S(0f, 1.2f, t));
                     yaw = 0f;
                     stance = Stance.Walk(t * Mathf.PI * 2f * 0.9f, 1f);
                 }
@@ -1962,8 +1899,9 @@ namespace Vesper.EditorCutscenes
                 else if (t < 3.4f)
                 {
                     position = Vector3.Lerp(C1, AimSpot, S(1.8f, 3.3f, t));
-                    yaw = Yaw(C1, AimSpot);
-                    stance = Stance.Walk(t * Mathf.PI * 2f * 1.5f, 1.3f * (1f - S(3.1f, 3.4f, t)));
+                    yaw = Mathf.LerpAngle(Yaw(C1, beast.root.position), Yaw(C1, AimSpot), S(1.8f, 2.22f, t));
+                    yaw = Mathf.LerpAngle(yaw, Yaw(AimSpot, beast.Chest), S(3f, 3.4f, t));
+                    stance = Stance.Walk(t * Mathf.PI * 2f * 1.5f, 1.3f * S(1.8f, 2.15f, t) * (1f - S(3.1f, 3.4f, t)));
                 }
                 else if (t < 6.6f)
                 {
@@ -2039,7 +1977,8 @@ namespace Vesper.EditorCutscenes
 
             private void PoseTorch(float t, Vector3 eye)
             {
-                var inHand = companion.handL.TransformPoint(0f, -0.07f, 0.02f);
+                var hand = companion.visibleHandL;
+                var inHand = hand.position + (hand.position - hand.parent.position).normalized * .045f;
                 var ahead = companion.root.position + companion.root.forward * 4.5f;
                 ahead.y = 0f;
                 var aim = Vector3.Lerp(ahead, beast.Chest, S(3.2f, 3.7f, t) * (1f - S(6.7f, 7.2f, t)));
@@ -2073,21 +2012,28 @@ namespace Vesper.EditorCutscenes
             private static Vector3 CameraPosition(float t)
             {
                 if (t >= Wake)
-                    return WakeEye + Vector3.up * (0.004f * Mathf.Sin(t * 1.7f));
-                var walk = Mathf.Clamp01(t / 1.1f);
-                var stand = Vector3.Lerp(StandStart, StandEnd, 1f - (1f - walk) * (1f - walk));
-                stand.y += 0.022f * Mathf.Sin(t * Mathf.PI * 2f * 1.8f) * (1f - S(0.9f, 1.2f, t));
-                if (t <= Hit)
-                    return stand;
-                var k = Mathf.Clamp01((t - Hit) / (Land - Hit));
-                var p = new Vector3(Mathf.Lerp(StandEnd.x, Lying.x, S(0f, 1f, k)), Mathf.Lerp(StandEnd.y, Lying.y, k * k), Mathf.Lerp(StandEnd.z, Lying.z, Mathf.Sin(k * Mathf.PI * 0.5f)));
-                if (t > Land)
                 {
-                    p.y += 0.05f * Mathf.Abs(Mathf.Sin((t - Land) * 22f)) * Decay(t, Land, 0.1f);
-                    p.y += 0.008f * Mathf.Sin(t * Mathf.PI * 2f * 0.35f);
+                    var push = S(Wake + 1.3f, End, t);
+                    return WakeEye + new Vector3(.05f, .19f, .15f) * push +
+                        Vector3.up * (.004f * Mathf.Sin((t - Wake) * 2.4f));
                 }
 
-                return p + new Vector3(0f, 0.2f, -0.06f) * Down(t);
+                var walk = 1f - S(.76f, 1.14f, t);
+                var phase = t * Mathf.PI * 2f * 1.8f;
+                var stand = Vector3.Lerp(StandStart, StandEnd, S(0f, 1.1f, t));
+                stand += new Vector3(.013f * Mathf.Sin(phase * .5f), .014f * Mathf.Sin(phase), 0f) * walk;
+                if (t <= Hit)
+                    return stand;
+
+                var fall = Mathf.InverseLerp(Hit, Land, t);
+                var turn = S(0f, 1f, fall);
+                var p = new Vector3(Mathf.Lerp(StandEnd.x, Lying.x, turn),
+                    Mathf.Lerp(StandEnd.y, Lying.y, fall * fall),
+                    Mathf.Lerp(StandEnd.z, Lying.z, turn));
+                var grounded = Mathf.Max(0f, t - Land);
+                p.y += .035f * Mathf.Sin(grounded * 15f) * Mathf.Exp(-grounded * 8f);
+                p.y += .009f * Mathf.Sin(grounded * 2.5f) * S(Land, Land + .30f, t);
+                return p + new Vector3(0f, .115f, -.04f) * Down(t);
             }
 
             private static float Shake(float t)
@@ -2109,11 +2055,15 @@ namespace Vesper.EditorCutscenes
                     focus += Focus(Mathf.Max(0f, t - i * 0.08f));
                 focus *= 0.25f;
                 PoseActors(t);
+                companion.sync();
+                var shootingHand = companion.visibleHandR;
+                var grip = shootingHand.position + (shootingHand.position - shootingHand.parent.position).normalized * .064f;
+                var propRotation = companion.elbowR.rotation * Quaternion.Euler(90f, 0f, 0f);
+                gun.SetPositionAndRotation(grip + propRotation * new Vector3(0f, .044f, .032f), propRotation);
 
                 var position = CameraPosition(t);
                 PoseTorch(t, position);
                 var awake = t >= Wake;
-                hero.gameObject.SetActive(t >= Land - 0.05f);
                 companion.root.gameObject.SetActive(!awake);
                 beast.root.gameObject.SetActive(!awake);
                 torch.rig.gameObject.SetActive(!awake);
@@ -2125,14 +2075,15 @@ namespace Vesper.EditorCutscenes
                 if (awake)
                 {
                     var settle = S(Wake, End, t);
-                    var n = Noise3(t, 0.35f, 17) * 0.9f;
-                    rotation = Quaternion.LookRotation(WakeLook - position, Vector3.up) * Quaternion.Euler(n.x + 8f * (1f - settle), n.y, n.z + Mathf.Lerp(40f, 16f, settle));
+                    var n = Noise3(t, .35f, 17) * .55f;
+                    rotation = Quaternion.LookRotation(WakeLook - position, Vector3.up) *
+                        Quaternion.Euler(n.x + Mathf.Lerp(6f, -3f, settle), n.y, n.z + Mathf.Lerp(31f, 6f, settle));
                 }
                 else
                 {
                     var fall = Mathf.Clamp01((t - Hit) / (Land - Hit));
                     var roll = -10f * Mathf.Sin(Mathf.PI * fall) + 7f * S(Land, Land + 0.4f, t) * (1f - S(Approach, Kneel, t));
-                    var shake = Noise3(t, 11f, 3) * Shake(t) + Noise3(t, 1.2f, 8) * 0.7f;
+                    var shake = Noise3(t, 6.5f, 3) * (.63f * Shake(t)) + Noise3(t, .95f, 8) * .35f;
                     var look = focus - position;
                     if (look.sqrMagnitude < 0.01f)
                         look = Vector3.forward;
@@ -2141,6 +2092,7 @@ namespace Vesper.EditorCutscenes
                 }
 
                 stage.camera.transform.SetPositionAndRotation(position, rotation);
+                PosePlayerArms(t, position, rotation);
 
                 muzzleLight.transform.position = muzzle.position;
                 muzzleLight.intensity = 30f * (Decay(t, ShotA, 0.05f) + Decay(t, ShotB, 0.05f));
@@ -2180,10 +2132,7 @@ namespace Vesper.EditorCutscenes
             private const float DigEnd = DigStart + Digs * DigPeriod;
             private const float PlantEnd = DigEnd + 0.45f;
             private const float StakeIn = 13.4f;
-            private const float PushA = 13.7f;
-            private const float PushB = 14.15f;
-            private const float ChalkStart = 14.75f;
-            private const float ChalkEnd = 15.4f;
+            private const float PlantTime = 14.15f;
             private const float LookStart = 15.6f;
             private const float LookEnd = 18.9f;
             private const float RiseEnd = 19.8f;
@@ -2196,7 +2145,9 @@ namespace Vesper.EditorCutscenes
             private const float Land = 23.8f;
             private const float TitleStart = 29.7f;
             private const float TitleWrite = 2.4f;
-            private const float End = 32.5f;
+            private const float TitleReveal = 2.8f;
+            private const float TitleHold = 4f;
+            private const float End = TitleStart + TitleReveal + TitleHold;
             private static readonly float[] Pulses = { 24.1f, 25.3f, 26.7f, 28.1f, 29.4f };
             private static readonly float[] PulseStrength = { 1f, 0.8f, 0.6f, 0.4f, 0.25f };
             private static readonly Color FloodColor = new Color(1f, 0.98f, 0.92f);
@@ -2209,9 +2160,9 @@ namespace Vesper.EditorCutscenes
             private static readonly Vector3 Rest = Grave + new Vector3(0.45f, 0.35f, 0.3f);
             private static readonly Vector3 Carry = Grave + new Vector3(0.25f, 0.7f, 0.2f);
             private static readonly Vector3 Lie = new Vector3(Eye.x - Right.x * 0.8f, 0.14f, Eye.z - Right.z * 0.8f);
-            private static readonly Vector3 HeroFeet = Grave + new Vector3(0f, 0.15f, 0.95f);
-            private static readonly Vector3 HeroFace = Grave + new Vector3(0f, 0.27f, -0.75f);
-            private static readonly Vector3 KneelEye = Grave + new Vector3(0.3f, 0.8f, -1.24f);
+            private static readonly Vector3 HeroFeet = Grave + new Vector3(0f, -.43f, .90f);
+            private static readonly Vector3 HeroFace = Grave + new Vector3(0f, -.33f, -.77f);
+            private static readonly Vector3 KneelEye = Grave + new Vector3(.42f, .77f, -1.42f);
             private static readonly Vector3 KneelForward = Flat(HeroFace - KneelEye);
             private static readonly Vector3 KneelRight = Vector3.Cross(Vector3.up, KneelForward);
             private static readonly Vector3 StakeFoot = Grave + new Vector3(0.02f, 0f, -1.22f);
@@ -2229,8 +2180,7 @@ namespace Vesper.EditorCutscenes
             private Figure hero;
             private Torch torch;
             private Transform stake;
-            private Transform chalkMark;
-            private Transform chalk;
+            private Transform fill;
             private GameObject stakeDirt;
             private Transform magazine;
             private Transform handR;
@@ -2288,6 +2238,9 @@ namespace Vesper.EditorCutscenes
             {
                 stage = target;
                 var props = Pivot(stage.world, "Props", Vector3.zero);
+                fill = Pivot(props, "Earth in grave", Grave);
+                Part(fill, "Soil", m => m.Box(DetailMat.Dirt, new Vector3(0f, -.30f, -.05f),
+                    Quaternion.identity, new Vector3(1.01f, .60f, 2.11f)));
                 mound = Pivot(props, "Grave", Grave);
                 FinaleProps.Try("Video_Mound", () => FinaleProps.Mound(mound));
                 pile = Pivot(props, "Pile", PileCenter);
@@ -2303,9 +2256,6 @@ namespace Vesper.EditorCutscenes
                 stake.rotation = StakeRotation;
                 if (!FinaleProps.Try("Video_Stake", () => FinaleProps.Stake(stake, Vector3.zero, Vector3.zero, false, false)))
                     Part(stake, "Fallback", m => m.Box(DetailMat.Wood, new Vector3(0f, 0.25f, 0f), Quaternion.identity, new Vector3(0.05f, 0.56f, 0.04f)));
-                chalkMark = Pivot(stake, "ChalkMark", FinaleProps.StakeChalkTop);
-                var markRoot = chalkMark;
-                FinaleProps.Try("Video_ChalkMark", () => FinaleProps.ChalkMark(markRoot, Vector3.zero, Vector3.zero));
                 stakeDirt = Part(props, "StakeDirt", m =>
                 {
                     m.Tint = new Color(0.85f, 0.85f, 0.85f);
@@ -2317,7 +2267,7 @@ namespace Vesper.EditorCutscenes
                         Debug.LogWarning($"[VideoRender] Меш {renderer.sharedMesh.name} сохранён ассетом — сцена видео не безымянная?");
                 }
 
-                hero = BuildFigure(props, "Hero", new Color(0.42f, 0.44f, 0.4f), new Color(0.36f, 0.36f, 0.34f), false);
+                hero = BuildFigure(props, "Hero", false, bareheaded: true);
                 hero.root.SetPositionAndRotation(HeroFeet, Quaternion.Euler(-90f, 0f, 0f));
                 var lying = Stance.Stand;
                 lying.kneeL = 2f;
@@ -2330,7 +2280,7 @@ namespace Vesper.EditorCutscenes
                 lying.Apply(hero);
 
                 Lantern(props, "GroundLantern", Grave + new Vector3(-0.75f, 0f, -1.55f), 1.6f);
-                torch = Torch.Build(props, "Flashlight", 6f, 0.25f);
+                torch = Torch.Build(props, "Flashlight", .48f, .095f);
                 handR = Hand(props, "Hand_R", false);
                 handL = Hand(props, "Hand_L", true);
                 sleeveR = Sleeve(props, "Sleeve_R");
@@ -2339,12 +2289,6 @@ namespace Vesper.EditorCutscenes
                 Pistol(pistol, "Pistol");
                 magazine = Pivot(props, "Magazine", Vector3.zero);
                 Part(magazine, "Body", MagazineMesh);
-                chalk = Pivot(props, "Chalk", Vector3.zero);
-                Part(chalk, "Stick", m =>
-                {
-                    m.Tint = Color.white;
-                    m.Box(DetailMat.Chalk, new Vector3(0f, 0f, 0.022f), Quaternion.identity, new Vector3(0.011f, 0.011f, 0.045f));
-                });
                 shotLight = Flash(props, "ShotFlash");
                 handLight = Pivot(props, "HandLight", CrouchEye + CrouchForward * 0.12f - Vector3.up * 0.05f).gameObject.AddComponent<Light>();
                 handLight.type = LightType.Point;
@@ -2390,7 +2334,7 @@ namespace Vesper.EditorCutscenes
                 m.Cylinder(DetailMat.Metal, new Vector3(0f, 0.002f, 0.008f), new Vector3(0f, 0.0025f, 0.021f), 0.0046f, 0.0012f, 10);
             }
 
-            private static Transform Hand(Transform parent, string name, bool bandaged)
+            internal static Transform Hand(Transform parent, string name, bool bandaged)
             {
                 var pivot = Pivot(parent, name, Vector3.zero);
                 Paint(Part(pivot, "Glove", m =>
@@ -2408,7 +2352,7 @@ namespace Vesper.EditorCutscenes
                 return pivot;
             }
 
-            private static Transform Sleeve(Transform parent, string name)
+            internal static Transform Sleeve(Transform parent, string name)
             {
                 var pivot = Pivot(parent, name, Vector3.zero);
                 Paint(Part(pivot, "Cloth", m =>
@@ -2434,12 +2378,11 @@ namespace Vesper.EditorCutscenes
 
                 cues.Add(new Cue("step_gravel_6", PlantEnd - 0.05f, 0.35f, 0.3f));
                 cues.Add(new Cue("step_gravel_2", PlantEnd + 0.5f, 0.35f, 0f));
-                cues.Add(new Cue("shovel", PushA, 0.45f, -0.1f));
-                cues.Add(new Cue("shovel", PushB, 0.4f, -0.1f));
+                cues.Add(new Cue("shovel", PlantTime, 0.4f, -0.1f));
                 cues.Add(new Cue("step_gravel_8", LookEnd + 0.3f, 0.35f, 0.1f));
-                cues.Add(new Cue("click", MagOut, 0.7f, 0.25f));
-                cues.Add(new Cue("click", MagIn, 0.8f, 0.25f));
-                cues.Add(new Cue("weapon_switch_1", MagIn + 0.3f, 0.4f, 0.3f));
+                cues.Add(new Cue("pistol_mag_release", MagOut, 0.7f, 0.25f));
+                cues.Add(new Cue("pistol_mag_insert", MagIn, 0.8f, 0.25f));
+                cues.Add(new Cue("pistol_slide_rack", MagIn + 0.14f, 0.68f, 0.3f));
                 cues.Add(new Cue("gunshot", ShotTime, 1f, 0.2f));
                 cues.Add(new Cue("hit_3", Land, 0.6f, -0.2f));
                 var gains = new[] { 1.3f, 1.05f, 0.8f, 0.55f, 0.32f };
@@ -2520,24 +2463,9 @@ namespace Vesper.EditorCutscenes
                 return Quaternion.Slerp(a, b, S(22.05f, 22.6f, t));
             }
 
-            private static Vector3 EyeHand(float t)
-            {
-                var r0 = KneelEye + KneelRight * 0.32f - Vector3.up * 0.75f + KneelForward * 0.1f;
-                var r1 = HeroFace + Vector3.up * 0.17f - KneelForward * 0.1f;
-                var r2 = HeroFace + Vector3.up * 0.075f - KneelForward * 0.03f;
-                var r3 = HeroFace + Vector3.up * 0.07f + KneelForward * 0.05f;
-                if (t < CloseStart + 0.7f)
-                    return Vector3.Lerp(r0, r1, S(CloseStart, CloseStart + 0.7f, t));
-                if (t < CloseStart + 1.2f)
-                    return Vector3.Lerp(r1, r2, S(CloseStart + 0.7f, CloseStart + 1.2f, t));
-                if (t < CloseStart + 1.55f)
-                    return Vector3.Lerp(r2, r3, S(CloseStart + 1.2f, CloseStart + 1.55f, t));
-                return Vector3.Lerp(r3, r0, S(CloseStart + 1.55f, CloseStart + 2.3f, t));
-            }
-
             private static float Crouch(float t) => S(PlantEnd, PlantEnd + 0.8f, t) * (1f - S(LookEnd, RiseEnd, t));
 
-            private static float StakeSink(float t) => 0.3f * (1f - 0.5f * S(PushA - 0.2f, PushA, t) - 0.5f * S(PushB - 0.2f, PushB, t));
+            private static float StakeSink(float t) => 0.27f * (1f - S(StakeIn + .12f, PlantTime, t));
 
             private static Vector3 StakePosition(float t)
             {
@@ -2548,7 +2476,7 @@ namespace Vesper.EditorCutscenes
             private static Vector3 LookHand(float t)
             {
                 var raise = S(LookStart, LookStart + 0.6f, t) * (1f - S(LookEnd - 0.5f, LookEnd, t));
-                return CrouchEye + CrouchForward * 0.33f - CrouchRight * 0.05f + Vector3.up * Mathf.Lerp(-0.6f, -0.12f, raise);
+                return CrouchEye + CrouchForward * 0.33f - CrouchRight * 0.17f + Vector3.up * Mathf.Lerp(-0.6f, -0.12f, raise);
             }
 
             private Vector3 StakeCenter() => stake.TransformPoint(0f, 0.28f, 0f);
@@ -2570,7 +2498,7 @@ namespace Vesper.EditorCutscenes
                 var moundTop = Grave + new Vector3(0.1f, 0.2f, -0.2f);
                 var rails = new Vector3(0f, 0.5f, Grave.z + 1.6f);
                 var focus = Vector3.Lerp(moundTop, blade, 0.5f * (1f - S(DigEnd - 0.4f, DigEnd + 0.4f, t)));
-                var stakePoint = StakeFoot + Vector3.up * Mathf.Lerp(0.32f, 0.36f, S(ChalkStart, ChalkEnd, t));
+                var stakePoint = StakeFoot + Vector3.up * .35f;
                 focus = Vector3.Lerp(focus, stakePoint, Crouch(t));
                 focus = Vector3.Lerp(focus, LookHand(t), Bump(LookStart, LookEnd, t, 0.6f));
                 focus = Vector3.Lerp(focus, rails, 0.75f * S(LookEnd, RiseEnd + 0.4f, t));
@@ -2592,7 +2520,7 @@ namespace Vesper.EditorCutscenes
             private static Vector3 CameraAt(float t)
             {
                 if (t < Cut)
-                    return KneelEye + Noise3(t, 0.4f, 31) * 0.012f + Vector3.up * (0.006f * Mathf.Sin(t * Mathf.PI * 2f * 0.25f));
+                    return KneelEye + new Vector3(.10f, .10f, .07f) * S(3.4f, Cut, t) + Noise3(t, 0.4f, 31) * 0.012f + Vector3.up * (0.006f * Mathf.Sin(t * Mathf.PI * 2f * 0.25f));
                 return Vector3.Lerp(StandPosition(t), CrouchEye + Vector3.up * (0.006f * Mathf.Sin(t * 1.4f)), Crouch(t));
             }
 
@@ -2619,7 +2547,7 @@ namespace Vesper.EditorCutscenes
                 return sum;
             }
 
-            private static void Place(Transform sleeve, Vector3 hand, Vector3 shoulder)
+            internal static void Place(Transform sleeve, Vector3 hand, Vector3 shoulder)
             {
                 var delta = shoulder - hand;
                 sleeve.position = hand;
@@ -2641,11 +2569,12 @@ namespace Vesper.EditorCutscenes
                     load.SetActive(loaded);
                 }
 
+                fill.localPosition = Grave + Vector3.down * (.598f * (1f - grown));
+                mound.gameObject.SetActive(grown > .01f);
+                mound.localPosition = Grave + Vector3.down * (.598f * (1f - grown));
                 mound.localScale = new Vector3(Mathf.Lerp(0.8f, 1f, grown), Mathf.Lerp(0.04f, 1f, grown), Mathf.Lerp(0.88f, 1f, grown));
                 pile.localScale = new Vector3(Mathf.Lerp(1f, 0.8f, grown), Mathf.Lerp(1f, 0.68f, grown), Mathf.Lerp(1f, 0.8f, grown));
-                hero.root.position = HeroFeet + Vector3.down * (0.2f * grown);
-                hero.root.gameObject.SetActive(grown < 0.7f);
-                hero.eyes.localScale = new Vector3(1f, Mathf.Lerp(1f, 0.15f, S(CloseStart + 1.05f, CloseStart + 1.3f, t)), 1f);
+                hero.root.gameObject.SetActive(grown < .98f);
 
                 var yaw = Quaternion.Euler(0f, view.eulerAngles.y, 0f);
                 var shoulderR = eye + yaw * new Vector3(0.3f, -0.42f, 0f);
@@ -2661,11 +2590,7 @@ namespace Vesper.EditorCutscenes
 
                 stake.gameObject.SetActive(t >= StakeIn - 0.4f);
                 stake.SetPositionAndRotation(StakePosition(t), StakeRotation);
-                stakeDirt.SetActive(t >= PushB - 0.1f);
-                var progress = S(ChalkStart, ChalkEnd, t);
-                chalkMark.gameObject.SetActive(progress > 0.001f);
-                chalkMark.localScale = new Vector3(1f, Mathf.Max(0.001f, progress), 1f);
-                chalk.gameObject.SetActive(t >= ChalkStart - 0.35f && t < ChalkEnd + 0.4f);
+                stakeDirt.SetActive(t >= PlantTime - 0.1f);
                 magazine.gameObject.SetActive(t >= MagOut && t < MagIn);
 
                 if (t < Cut)
@@ -2675,12 +2600,6 @@ namespace Vesper.EditorCutscenes
                     torch.Aim(left, Vector3.Lerp(HeroFace, HeroFace + KneelForward * 0.6f + Vector3.down * 0.1f, lower));
                     leftRotation = torch.rig.rotation;
                     showL = true;
-                    if (t >= CloseStart && t < CloseStart + 2.3f)
-                    {
-                        right = EyeHand(t);
-                        rightRotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);
-                        showR = true;
-                    }
                 }
                 else
                 {
@@ -2696,17 +2615,11 @@ namespace Vesper.EditorCutscenes
                         showL = true;
                     }
 
-                    if (t >= StakeIn - 0.4f && t < ChalkEnd + 0.5f)
+                    if (t >= StakeIn - .4f && t < PlantTime + .55f)
                     {
-                        var top = stake.TransformPoint(0f, 0.56f, 0f) + Vector3.up * 0.07f;
-                        var tip = stake.TransformPoint(FinaleProps.StakeChalkTop + new Vector3(0f, -0.17f * progress, -0.006f));
-                        var reach = (CrouchRight * 0.8f + StakeFacing * 0.45f + Vector3.up * 0.25f).normalized;
-                        var grip = tip + reach * 0.07f;
-                        chalk.SetPositionAndRotation(tip, Quaternion.LookRotation(reach, Vector3.up));
-                        right = Vector3.Lerp(top, dropR, S(PushB, PushB + 0.25f, t));
-                        right = Vector3.Lerp(right, grip, S(ChalkStart - 0.5f, ChalkStart - 0.1f, t));
-                        right = Vector3.Lerp(right, dropR, S(ChalkEnd, ChalkEnd + 0.5f, t));
-                        rightRotation = Quaternion.LookRotation(Vector3.Lerp(CrouchForward, -reach, S(PushB, ChalkStart, t)), Vector3.up);
+                        var hold = stake.TransformPoint(0f, .46f, 0f);
+                        right = Vector3.Lerp(hold, dropR, S(PlantTime + .06f, PlantTime + .55f, t));
+                        rightRotation = Quaternion.LookRotation(CrouchForward, Vector3.up);
                         showR = true;
                     }
 
@@ -2760,7 +2673,7 @@ namespace Vesper.EditorCutscenes
                     position = CameraAt(t);
                     rotation = RotationAt(t);
                     var center = StakeCenter();
-                    var weight = Crouch(t) * S(StakeIn - 0.4f, StakeIn + 0.2f, t) * (1f - Bump(LookStart, LookEnd, t, 0.6f));
+                    var weight = Crouch(t) * S(StakeIn - .4f, StakeIn + .2f, t) * (1f - S(PlantTime + .45f, LookStart, t));
                     if (weight > 0.001f)
                     {
                         var local = Quaternion.Inverse(rotation) * (center - position);
@@ -2786,17 +2699,18 @@ namespace Vesper.EditorCutscenes
                     rotation = Quaternion.LookRotation(Forward, Vector3.up);
                 stage.camera.transform.SetPositionAndRotation(position, rotation);
                 PoseProps(t, position, rotation);
+                hero.sync();
                 shotLight.transform.position = Eye + Right * 0.2f + Forward * 0.05f;
                 shotLight.intensity = 40f * Decay(t, ShotTime, 0.05f);
                 shotLight.enabled = shotLight.intensity > 0.05f;
                 handLight.transform.position = CameraAt(Mathf.Min(t, FallStart)) + Vector3.down * 0.08f;
-                handLight.intensity = 0.9f * Bump(LookStart, LookEnd, t, 0.5f) + 0.6f * Bump(ChalkStart - 0.3f, ChalkEnd + 0.3f, t, 0.3f) + 1.2f * Bump(MagOut - 0.2f, MagIn + 0.1f, t, 0.3f);
+                handLight.intensity = 0.9f * Bump(LookStart, LookEnd, t, 0.5f) + 0.45f * Bump(StakeIn, PlantTime + .35f, t, .3f) + 1.2f * Bump(MagOut - 0.2f, MagIn + 0.1f, t, 0.3f);
                 handLight.enabled = handLight.intensity > 0.01f;
 
                 if (t < Cut)
                 {
                     var size = Mathf.Lerp(1.6f, 0.3f, S(0.5f, 2.2f, t));
-                    var alpha = Mathf.Lerp(1f, 0.32f, S(1.2f, 3.2f, t)) * (1f - S(CloseStart + 1.6f, Cut - 0.3f, t));
+                    var alpha = Mathf.Lerp(1f, 0f, S(1.2f, 3.2f, t)) * (1f - S(CloseStart + 1.6f, Cut - 0.3f, t));
                     glow.Set(HeroFace, size, new Color(1f, 0.96f, 0.88f, alpha));
                 }
                 else
@@ -2818,7 +2732,7 @@ namespace Vesper.EditorCutscenes
                 if (title != null)
                 {
                     var elapsed = t - TitleStart;
-                    var progress = elapsed < 0f ? 0f : elapsed < TitleWrite ? 0.62f * elapsed / TitleWrite : 0.62f + 0.38f * Mathf.Clamp01((elapsed - TitleWrite) / 6f);
+                    var progress = elapsed < 0f ? 0f : elapsed < TitleWrite ? 0.62f * elapsed / TitleWrite : 0.62f + 0.38f * Mathf.Clamp01((elapsed - TitleWrite) / (TitleReveal - TitleWrite));
                     title.Set(Color.white, progress);
                 }
 

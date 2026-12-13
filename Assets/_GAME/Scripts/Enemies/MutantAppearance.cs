@@ -24,22 +24,35 @@ namespace Vesper.Enemies
         private Renderer[] renderers;
         private MaterialPropertyBlock block;
         private Color shade;
+        private float transition;
         private Pose current = (Pose)(-1);
 
         internal Transform GuardMarkAnchor { get; private set; }
 
         internal bool Install(Transform oldVisual)
         {
-            var resource = nextVariant++ % 2 == 0 ? Worker : Guard;
+            bool worker = nextVariant++ % 2 == 0;
+            const string mutant7 = "MonsterMutant7/";
+            var resource = mutant7 + "Model";
             var prefab = Resources.Load<GameObject>(resource);
-            if (prefab == null)
+            var custom = prefab != null;
+            if (custom)
             {
-                Debug.LogWarning("[Mutant] Модель не импортирована: " + resource, this);
-                return false;
+                foreach (Pose pose in Enum.GetValues(typeof(Pose)))
+                    clips[(int)pose] = Resources.Load<AnimationClip>(mutant7 + pose);
             }
+            else
+            {
+                resource = worker ? Worker : Guard;
+                prefab = Resources.Load<GameObject>(resource);
+                if (prefab == null)
+                {
+                    Debug.LogWarning("[Mutant] Модель не импортирована: " + resource, this);
+                    return false;
+                }
 
-            var animationClips = Resources.LoadAll<AnimationClip>(resource);
-            BindClips(animationClips);
+                BindClips(Resources.LoadAll<AnimationClip>(resource));
+            }
             if (clips[(int)Pose.Idle] == null || clips[(int)Pose.Run] == null)
             {
                 Debug.LogWarning("[Mutant] Не найдены клипы Idle и Run: " + resource, this);
@@ -47,7 +60,7 @@ namespace Vesper.Enemies
             }
 
             var model = Instantiate(prefab, transform, false);
-            model.name = "Человекоподобный мутант";
+            model.name = custom ? "Monster Mutant 7" : "Человекоподобный мутант";
             renderers = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             if (renderers.Length == 0)
             {
@@ -66,9 +79,9 @@ namespace Vesper.Enemies
             }
 
             var center = transform.InverseTransformPoint(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
-            var scale = (resource == Worker ? 1.72f : 1.67f) / height;
+            var scale = custom ? 1f : (worker ? 1.72f : 1.67f) / height;
             model.transform.localScale = Vector3.one * scale;
-            model.transform.localPosition = -center * scale;
+            model.transform.localPosition = custom ? Vector3.zero : -center * scale;
             foreach (var renderer in oldVisual.GetComponentsInChildren<Renderer>(true))
                 renderer.enabled = false;
             foreach (var collider in model.GetComponentsInChildren<Collider>(true))
@@ -76,7 +89,7 @@ namespace Vesper.Enemies
 
             foreach (var joint in model.GetComponentsInChildren<Transform>(true))
             {
-                if (joint.name == "Torso" || joint.name == "Spine" || joint.name == "Body")
+                if (joint.name == "Torso" || joint.name == "Spine" || joint.name.EndsWith("_Spine2", StringComparison.OrdinalIgnoreCase) || joint.name == "Body")
                 {
                     GuardMarkAnchor = joint;
                     if (joint.name != "Body")
@@ -84,7 +97,7 @@ namespace Vesper.Enemies
                 }
             }
 
-            shade = resource == Worker ? new Color(.70f, .73f, .68f) : new Color(.68f, .70f, .69f);
+            shade = custom ? new Color(.86f, .85f, .81f) : worker ? new Color(.70f, .73f, .68f) : new Color(.68f, .70f, .69f);
             block = new MaterialPropertyBlock();
             SetHit(0f);
             if (clips[(int)Pose.Idle].legacy)
@@ -138,14 +151,14 @@ namespace Vesper.Enemies
                 Mutant.State.Dead => Pose.Death,
                 Mutant.State.Leap => Pose.Jump,
                 Mutant.State.Attack or Mutant.State.Cling => Pose.Attack,
-                Mutant.State.Chase when speed > 3.1f => Pose.Run,
+                Mutant.State.Chase when speed > (current == Pose.Run ? 2.45f : 2.85f) => Pose.Run,
                 Mutant.State.Chase when speed > .22f => Pose.Walk,
                 _ => Pose.Idle
             };
             if (clips[(int)pose] == null)
                 pose = Pose.Idle;
-            var rate = pose == Pose.Run ? Mathf.Clamp(speed / 4.4f, .72f, 1.23f)
-                : pose == Pose.Walk ? Mathf.Clamp(speed / 1.9f, .63f, 1.35f) : 1f;
+            var rate = pose == Pose.Run ? Mathf.Clamp(speed / 4.25f, .76f, 1.42f)
+                : pose == Pose.Walk ? Mathf.Clamp(speed / 1.12f, .48f, 1.65f) : 1f;
 
             if (legacy != null)
             {
@@ -159,15 +172,23 @@ namespace Vesper.Enemies
                 var track = tracks[(int)pose];
                 if (pose != current)
                 {
-                    for (var i = 0; i < tracks.Length; i++)
-                    {
-                        if (tracks[i].IsValid())
-                            tracks[i].Pause();
-                        mixer.SetInputWeight(i, 0f);
-                    }
-                    track.SetTime(0f);
+                    var stride = pose is Pose.Walk or Pose.Run;
+                    var match = stride && current is Pose.Walk or Pose.Run;
+                    var phase = match ? tracks[(int)current].GetTime() / clips[(int)current].length % 1d : 0d;
+                    track.SetTime(phase * clips[(int)pose].length);
                     track.Play();
-                    mixer.SetInputWeight((int)pose, 1f);
+                    transition = (int)current < 0 ? 0f : stride ? .19f : .10f;
+                }
+                var blend = transition <= 0f ? 1f : Mathf.Clamp01(Time.deltaTime / transition);
+                transition = Mathf.Max(0f, transition - Time.deltaTime);
+                for (var i = 0; i < tracks.Length; i++)
+                {
+                    if (!tracks[i].IsValid())
+                        continue;
+                    var weight = Mathf.Lerp(mixer.GetInputWeight(i), i == (int)pose ? 1f : 0f, blend);
+                    mixer.SetInputWeight(i, weight);
+                    if (weight == 0f && i != (int)pose)
+                        tracks[i].Pause();
                 }
                 var elapsed = track.GetTime();
                 var duration = clips[(int)pose].length;
