@@ -49,7 +49,7 @@ namespace Vesper.EditorCutscenes
                 pulse = false,
                 onStart = true,
                 line = "[ВИДЕО ПРОЛОГА]",
-                voices = new[] { V(9.5f, "voice_companion_prologue", "Зажми. Сильнее зажми. Сейчас… сейчас что-нибудь придумаем.", 4.8f) },
+                voices = new[] { V(9.5f, "voice_companion_prologue", "\u0427\u0451\u0440\u0442, \u0437\u0430\u0436\u043c\u0438, \u0441\u0438\u043b\u044c\u043d\u0435\u0435 \u0437\u0430\u0436\u043c\u0438. \u0421\u0435\u0439\u0447\u0430\u0441\u2026 \u0441\u0435\u0439\u0447\u0430\u0441 \u0447\u0442\u043e-\u043d\u0438\u0431\u0443\u0434\u044c \u043f\u0440\u0438\u0434\u0443\u043c\u0430\u0435\u043c.", 4.8f) },
                 marks = new[]
                 {
                     M(0f, CutsceneMotionKind.Level, 0f, 0f, 0.5f, 1f, "старт, капсула в 0"),
@@ -68,7 +68,7 @@ namespace Vesper.EditorCutscenes
                 pulse = true,
                 onStart = false,
                 line = "[ВИДЕО ФИНАЛА]",
-                voices = new[] { V(15.9f, "voice_companion_grave", "Меня тоже зацепило. Я ненадолго.", 3.6f) },
+                voices = new[] { V(15.9f, "voice_companion_grave", "\u0425\u043e\u0442\u044c \u0442\u0435\u0431\u044f \u043f\u043e-\u0447\u0435\u043b\u043e\u0432\u0435\u0447\u0435\u0441\u043a\u0438\u2026 \u041c\u0435\u043d\u044f \u0442\u043e\u0436\u0435 \u0437\u0430\u0446\u0435\u043f\u0438\u043b\u043e. \u0421\u043a\u043e\u0440\u043e \u043a \u0432\u0430\u043c.", 3.6f) },
                 marks = new[]
                 {
                     M(0f, CutsceneMotionKind.Level, 0f, 0f, 0.5f, 1f, "старт, капсула в 0"),

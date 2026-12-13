@@ -127,7 +127,8 @@ namespace Vesper.Finale
             FinaleEvents.RaiseActivated(this);
             FinaleEvents.RaiseStarted();
             var director = EventDirector.Instance;
-            if (director == null || !director.Trigger(TrackEventKind.Finale))
+            if (FinaleSequence.Instance?.Running != true &&
+                (director == null || !director.Trigger(TrackEventKind.Finale)))
                 Debug.LogWarning("[Transmitter] Событие Finale не запущено (нет EventDirector или оно уже было).", this);
             return true;
         }

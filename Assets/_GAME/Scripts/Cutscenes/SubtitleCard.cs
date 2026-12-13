@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -48,6 +50,60 @@ namespace Vesper.Cutscenes
             instance.gameObject.SetActive(true);
             instance.SyncTexture();
             Shown++;
+        }
+
+        [Serializable]
+        private sealed class TimedLine
+        {
+            public float time;
+            public string text;
+        }
+
+        [Serializable]
+        private sealed class VoiceTrack
+        {
+            public string id;
+            public TimedLine[] lines;
+        }
+
+        [Serializable]
+        private sealed class VoiceIndex
+        {
+            public VoiceTrack[] tracks;
+        }
+
+        private static VoiceIndex voiceIndex;
+
+        public static Coroutine PlayTimed(MonoBehaviour owner, string id, string fallback, float duration)
+        {
+            if (voiceIndex == null)
+            {
+                var asset = Resources.Load<TextAsset>("VoiceSubtitles");
+                if (asset != null)
+                    voiceIndex = JsonUtility.FromJson<VoiceIndex>(asset.text);
+            }
+
+            var track = voiceIndex?.tracks == null ? null : Array.Find(voiceIndex.tracks, entry => entry.id == id);
+            if (track?.lines == null || track.lines.Length == 0)
+            {
+                Show(fallback, duration);
+                return null;
+            }
+
+            return owner.StartCoroutine(ShowTimed(track.lines, duration));
+        }
+
+        private static IEnumerator ShowTimed(TimedLine[] lines, float duration)
+        {
+            var start = Time.time;
+            for (var i = 0; i < lines.Length && lines[i].time < duration; i++)
+            {
+                var line = lines[i];
+                while (Time.time - start < line.time)
+                    yield return null;
+                var end = i + 1 == lines.Length ? duration : Mathf.Min(duration, lines[i + 1].time);
+                Show(line.text, Mathf.Max(.1f, end - (Time.time - start)));
+            }
         }
 
         public static void Hide()

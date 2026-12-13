@@ -105,9 +105,6 @@ namespace Vesper.Finale
 
         private void OnFinaleStarted()
         {
-            var cutscenes = CutscenePlayer.Instance;
-            if (cutscenes != null && !cutscenes.IsDisabled("Finale"))
-                return;
             if (routine == null)
                 routine = StartCoroutine(Routine());
         }
@@ -128,7 +125,17 @@ namespace Vesper.Finale
             Heartbeats = 0;
             Current = Stage.Record;
             yield return new WaitForSeconds(recordDelay);
+            Vesper.Events.EventDirector.Instance?.StopNarration();
             yield return PlayRecord();
+
+            var cutscenes = CutscenePlayer.Instance;
+            if (cutscenes != null && !cutscenes.IsDisabled("Finale") &&
+                Vesper.Events.EventDirector.Instance?.Trigger(Vesper.Events.TrackEventKind.Finale) == true)
+            {
+                Current = Stage.Done;
+                routine = null;
+                yield break;
+            }
 
             Current = Stage.LightsOut;
             var lights = BaseLights.Instance;
@@ -187,15 +194,20 @@ namespace Vesper.Finale
             if (voice.clip != null)
                 voice.Play();
             var start = Time.time;
-            for (var i = 0; i < RecordLines.Length; i++)
+            if (!RecordIsStub && record == null)
+                SubtitleCard.PlayTimed(this, RecordId, string.Empty, RecordSeconds);
+            else
             {
-                var (time, line) = RecordLines[i];
-                if (time >= RecordSeconds)
-                    break;
-                while (Time.time - start < time)
-                    yield return null;
-                var until = i + 1 < RecordLines.Length ? Mathf.Min(RecordLines[i + 1].time, RecordSeconds) : RecordSeconds;
-                SubtitleCard.Show(line, Mathf.Max(0.1f, until - (Time.time - start)));
+                for (var i = 0; i < RecordLines.Length; i++)
+                {
+                    var (time, line) = RecordLines[i];
+                    if (time >= RecordSeconds)
+                        break;
+                    while (Time.time - start < time)
+                        yield return null;
+                    var until = i + 1 < RecordLines.Length ? Mathf.Min(RecordLines[i + 1].time, RecordSeconds) : RecordSeconds;
+                    SubtitleCard.Show(line, Mathf.Max(.1f, until - (Time.time - start)));
+                }
             }
 
             while (Time.time - start < RecordSeconds)

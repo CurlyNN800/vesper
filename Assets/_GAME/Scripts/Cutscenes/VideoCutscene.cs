@@ -328,7 +328,7 @@ namespace Vesper.Cutscenes
             }
 
             if (!string.IsNullOrEmpty(line.subtitle))
-                SubtitleCard.Show(line.subtitle, seconds);
+                SubtitleCard.PlayTimed(this, stub ? string.Empty : line.resourceId, line.subtitle, seconds);
             VoicesPlayed++;
             if (stub)
                 VoiceStubs++;

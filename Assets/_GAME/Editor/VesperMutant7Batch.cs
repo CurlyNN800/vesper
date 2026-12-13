@@ -31,6 +31,66 @@ internal static class VesperMutant7Batch
         }
     }
 
+    public static void BuildVoice()
+    {
+        try
+        {
+            ValidateVoice();
+            VesperBuild.BatchTo("Build-Voice");
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    [Serializable]
+    private sealed class VoiceIndex
+    {
+        public VoiceTrack[] tracks;
+    }
+
+    [Serializable]
+    private sealed class VoiceTrack
+    {
+        public string id;
+        public float seconds;
+        public VoiceLine[] lines;
+    }
+
+    [Serializable]
+    private sealed class VoiceLine
+    {
+        public float time;
+        public string text;
+    }
+
+    private static void ValidateVoice()
+    {
+        var index = Resources.Load<TextAsset>("VoiceSubtitles");
+        var tracks = index == null ? null : JsonUtility.FromJson<VoiceIndex>(index.text)?.tracks;
+        if (tracks == null || tracks.Length != 20 || tracks.Select(track => track.id).Distinct().Count() != 20)
+            throw new InvalidOperationException("Voice build needs 20 distinct subtitle tracks.");
+
+        foreach (var track in tracks)
+        {
+            var clip = Resources.Load<AudioClip>("Audio/" + track.id);
+            if (clip == null || Mathf.Abs(clip.length - track.seconds) > .06f ||
+                track.lines.Length == 0 || track.lines[0].time != 0f)
+                throw new InvalidOperationException("Audio and subtitle timing do not match for " + track.id);
+            var prior = -1f;
+            foreach (var line in track.lines)
+            {
+                if (line.time <= prior || line.time >= clip.length || string.IsNullOrWhiteSpace(line.text))
+                    throw new InvalidOperationException("Invalid subtitle timing for " + track.id);
+                prior = line.time;
+            }
+        }
+
+        Debug.Log("[VESPER VOICE] Checked all 20 imported clips against their subtitle timestamps.");
+    }
+
     public static void BuildPov()
     {
         try
